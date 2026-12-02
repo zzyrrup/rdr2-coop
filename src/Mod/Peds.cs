@@ -233,34 +233,42 @@ namespace RDR2Coop.Mod
             if (Exists(me)) PED.SET_PED_CAN_BE_KNOCKED_OFF_VEHICLE(me, 0);
         }
 
-        // Puts `ped` in a seat unless it is already there; false while the seat is taken.
-        // Off a hold, the get-in plays first. If it does not take, they are put in the seat.
+        // Puts `ped` in a seat unless it is already there; false while the seat is taken
+        // by someone we can see. They are put in the seat. A walk up to it left wagon
+        // riders stepping in place on the bed.
         public static bool SitIn(int ped, int vehicle, int seat)
         {
             if (!Exists(ped) || !Exists(vehicle)) return false;
-            if (seat < -1 || seat >= VEHICLE.GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS(vehicle)) return false;   // a seat from the network it hasn't got
+            if (seat < -1 || seat >= VEHICLE.GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS(vehicle)) return false;
             int there = VEHICLE.GET_PED_IN_VEHICLE_SEAT(vehicle, seat);
-            if (there == ped) { _boarding.Remove(ped); return true; }
-            if (there != 0) return false;
             bool held = MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet
                 || MissionProbe.InMissionScene || MissionProbe.ReleaseTick;
-            if (!held)
+            if (there == ped)
             {
-                long now = System.Environment.TickCount;
-                if (!_boarding.TryGetValue(ped, out long since))
-                {
-                    TASK.TASK_ENTER_VEHICLE(ped, vehicle, 3000, seat, 1.5f, 1, 0);
-                    _boarding[ped] = now;
-                    return false;
-                }
-                if (now - since < 3000 && !PED.IS_PED_IN_VEHICLE(ped, vehicle, false)) return false;
                 _boarding.Remove(ped);
-                TASK.TASK_WARP_PED_INTO_VEHICLE(ped, vehicle, seat);
-                return VEHICLE.GET_PED_IN_VEHICLE_SEAT(vehicle, seat) == ped;
+                PED.SET_PED_CAN_BE_KNOCKED_OFF_VEHICLE(ped, 1);
+                return true;
             }
+            if (there != 0)
+            {
+                if (there == PLAYER.PLAYER_PED_ID() || ENTITY.IS_ENTITY_VISIBLE(there)) return false;
+                Delete(there);
+            }
+            _boarding.Remove(ped);
+            if (held)
+            {
+                PED.SET_PED_INTO_VEHICLE(ped, vehicle, seat);
+                return true;
+            }
+            PED.SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(ped, true);
             PED.SET_PED_INTO_VEHICLE(ped, vehicle, seat);
-            return true;
+            if (VEHICLE.GET_PED_IN_VEHICLE_SEAT(vehicle, seat) != ped)
+                TASK.TASK_WARP_PED_INTO_VEHICLE(ped, vehicle, seat);
+            PED.SET_PED_CAN_BE_KNOCKED_OFF_VEHICLE(ped, 1);
+            return VEHICLE.GET_PED_IN_VEHICLE_SEAT(vehicle, seat) == ped;
         }
+
+        public static void LeftSeat(int ped) => _boarding.Remove(ped);
 
         // Damage trap: a huge health pool so the local game never kills the
         // ped; each tick the lost health is read, reported and refilled.

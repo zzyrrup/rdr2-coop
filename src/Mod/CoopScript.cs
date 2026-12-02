@@ -109,7 +109,7 @@ namespace RDR2Coop.Mod
         readonly Cutscenes _cutscenes = new Cutscenes();
         readonly MissionRoles _missionRoles = new MissionRoles();
         HostWorld _hostWorld;
-        bool _travelPending, _teleportPending, _debtHid, _debtSaid;
+        bool _travelPending, _teleportPending;
         readonly MissionProbe _missionProbe = new MissionProbe();
         MissionRecorder _missionRec;   // beta logs on: the memory of game scripts that start while we play, for mapping them (Net/MissionTape.cs)
         readonly MissionBlock _missionBlock = new MissionBlock();
@@ -1368,7 +1368,6 @@ namespace RDR2Coop.Mod
                        : owner != myId ? _mirror.CombatNear(me.Position, 150f) : _owned.CombatNear(me.Position, 60f, now);
             if (!TableGames.Busy) _down.Tick(owner != myId, ownerPos, fight, ownerHidden, _link.NameOf(owner), partnerIds.Count, allOthersDown, now);
             _spectate.Tick(_down.IsDown || me.IsDead, _link, id => _remotes.TryGetValue(id, out var sr) && sr.Puppet != null && sr.Puppet.Exists ? sr.Puppet.Handle : 0, now);
-            WatchDebt(me);
             var downed = DownedNear(me.Position);
             if (downed != 0 && now - _lastRevivePrompt > 2000)
             {
@@ -2018,13 +2017,6 @@ namespace RDR2Coop.Mod
             _doors.Clear();    // doors back as our own game had them
             _party?.Leave();   // never leave us faded, frozen or without control
             _contests.Clear(_link);   // the contest we host is called off; its blips and markers go
-            if (_debtHid)
-            {
-                ENTITY.SET_ENTITY_VISIBLE(PLAYER.PLAYER_PED_ID(), true);
-                ENTITY.SET_ENTITY_COLLISION(PLAYER.PLAYER_PED_ID(), true, false);
-                PLAYER.SET_PLAYER_CONTROL(Game.Player.Handle, true, 0, false);
-                _debtHid = false;
-            }
             _spectate.Stop();   // the game's own camera back
             _pings.Clear(); _gifts.Clear();   // gifts nobody answered come back
             _emotes.Clear();
@@ -2102,59 +2094,6 @@ namespace RDR2Coop.Mod
             foreach (uint h in _doorShops)
                 if (SCRIPTS.GET_NUMBER_OF_THREADS_RUNNING_THE_SCRIPT_WITH_THIS_HASH(h) > 0) return true;
             return false;
-        }
-
-        // Testing aid: there in one go, horse and all, on the ground.
-        static uint[] _debtScripts;
-
-        // Thomas Downes (the ledger, then the debt at his homestead). Not in the story list:
-        // that list starts the checkpoint holds. The guest watches the host's Arthur do it.
-        static bool DebtScript()
-        {
-            if (_debtScripts == null)
-                _debtScripts = new[] { "rcm_down1", "rcm_down2", "rcm_down3" }.Select(MISC.GET_HASH_KEY).ToArray();
-            foreach (uint h in _debtScripts)
-                if (SCRIPTS.GET_NUMBER_OF_THREADS_RUNNING_THE_SCRIPT_WITH_THIS_HASH(h) > 0) return true;
-            return false;
-        }
-
-        void WatchDebt(Ped me)
-        {
-            if (me == null || !me.Exists()) return;
-            bool quiet = Cutscenes.Playing || MissionProbe.InMissionScene || MissionProbe.HostQuiet
-                || MissionProbe.RestartHold || MissionProbe.EntityHold;
-            int hostPed = 0;
-            if (!_link.IAmHost && !quiet && DebtScript()
-                && _remotes.TryGetValue(_link.HostId, out var dw) && dw.Puppet != null && dw.Puppet.Exists)
-                hostPed = dw.Puppet.Handle;
-            if (hostPed != 0)
-            {
-                string name = _link.NameOf(_link.HostId);
-                _spectate.WatchMission(hostPed, name);
-                if (!_debtHid)
-                {
-                    _debtHid = true;
-                    ENTITY.SET_ENTITY_VISIBLE(me.Handle, false);
-                    ENTITY.SET_ENTITY_COLLISION(me.Handle, false, false);
-                    AUDIO.STOP_PED_SPEAKING(me.Handle, true);
-                    if (!_debtSaid)
-                    {
-                        _debtSaid = true;
-                        Say("Co-op: watching " + name + " collect the debt");
-                    }
-                }
-                PLAYER.SET_PLAYER_CONTROL(Game.Player.Handle, false, 0, false);
-                return;
-            }
-            if (!_debtHid) return;
-            _spectate.EndMissionWatch();
-            if (Cutscenes.Playing || MissionProbe.InMissionScene) return;   // the scene still has us hidden
-            ENTITY.SET_ENTITY_VISIBLE(me.Handle, true);
-            ENTITY.SET_ENTITY_COLLISION(me.Handle, true, false);
-            AUDIO.STOP_PED_SPEAKING(me.Handle, false);
-            PLAYER.SET_PLAYER_CONTROL(Game.Player.Handle, true, 0, false);
-            _debtHid = false;
-            if (!quiet && !DebtScript()) _debtSaid = false;
         }
 
         // A partner we can stand next to, for the co-op menu. Null hides the row.

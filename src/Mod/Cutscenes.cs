@@ -447,10 +447,8 @@ namespace RDR2Coop.Mod
         {
             var given = new List<string>();
             if (_last == null || _scene == 0) return given;
-            bool hostBound = false;
             foreach (var p in _last.Parts)
             {
-                if (p.Value == CutsceneMsg.Host) hostBound = true;
                 if (PropPart(p.Key)) continue;
                 if (HorsePart(p.Key) && p.Value == CutsceneMsg.Host) continue;
                 int h = p.Value == CutsceneMsg.Host ? standIn(host) : mirror.HandleOf(p.Value);
@@ -465,18 +463,6 @@ namespace RDR2Coop.Mod
                 }
                 Scripted.Add(h);
                 given.Add(p.Key);
-            }
-            // Downes scenes often send no player part during the settle. The guest watches the host's Arthur.
-            if (!hostBound && _label != null && _label.IndexOf("down", StringComparison.OrdinalIgnoreCase) >= 0)
-            {
-                int h = standIn(host);
-                if (h != 0 && !Scripted.Contains(h))
-                {
-                    ANIMSCENE.SET_ANIM_SCENE_ENTITY(_scene, "ARTHUR", h, 0);
-                    PED._SET_PED_PROMPT_NAME(h, "Arthur");
-                    Scripted.Add(h);
-                    given.Add("ARTHUR");
-                }
             }
             if (given.Count > 0 && _started)
                 CoopScript.Log($"cutscene: {_label} more parts in the scene: {string.Join(", ", given)}");
