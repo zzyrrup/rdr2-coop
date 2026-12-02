@@ -3166,6 +3166,12 @@ static class NetTests
         Check(step == StanceStep.None && t.Update(PoseFlags.None, true, 9200) == StanceStep.CheckLevel, "level check a second after the climb");
         Check(t.Update(PoseFlags.Climbing, false, 9300) == StanceStep.Hold, "out of reach: no climb, but it still waits");
 
+        var late = new StanceTracker();
+        late.Update(PoseFlags.None, false, 0);
+        Check(late.Update(PoseFlags.Climbing, false, 100) == StanceStep.Hold, "a vault starts out of reach");
+        Check(late.Update(PoseFlags.Climbing, true, 200) == (StanceStep.Climb | StanceStep.Hold), "the vault plays once the stand-in is close");
+        Check((late.Update(PoseFlags.Climbing, true, 300) & StanceStep.Climb) == 0, "that vault is not ordered again");
+
         var f = new StanceTracker();
         f.Update(PoseFlags.None, true, 0);
         for (long ms = 100; ms < 900; ms += 100) Check(f.Update(PoseFlags.Falling, true, ms) == StanceStep.None, "a short drop: nothing");

@@ -6,7 +6,8 @@
 // line through them. During a mission those pins come off and only her yellow
 // line stays. A guest in the mission party who gets to
 // one first can ask the host over ([Gameplay] MissionSteps): the host sees a
-// prompt and only moves if they press Y. Guests can't do a mission step (talk,
+// prompt and only moves if they press JoinMission (F3). It waits a moment, so
+// it does not fight TeleportToPartner. Guests can't do a mission step (talk,
 // open, pick up) for the host: the prompt only answers the host's own buttons
 // where the host stands, and the scene after it moves the host's character.
 using System;
@@ -24,6 +25,7 @@ namespace RDR2Coop.Mod
         public const float DefaultRadius = 8f;   // map points don't say how big their area is
         const float HostFarAway = 30f;
         const int AskEveryMs = 15000, OfferMs = 12000, SendEveryMs = 3000, ReadEveryMs = 2000, RepeatChangeMs = 10000;
+        const int JoinDelayMs = 3000;   // after F3, so a teleport on the other key is not the same move
 
         // Host: our mission markers as last shared.
         List<Objective> _sent = new List<Objective>();
@@ -42,6 +44,7 @@ namespace RDR2Coop.Mod
         string _detail = "";   // "saloon1 2": her mission and its stage, beside the sentence
         Vec3? _route;
         public System.Windows.Forms.Keys Key = System.Windows.Forms.Keys.F5;
+        public System.Windows.Forms.Keys JoinKey = System.Windows.Forms.Keys.F3;
         bool _hostBusy;
         Vec3? _assistAt;
         string _assistName = "";
@@ -86,7 +89,7 @@ namespace RDR2Coop.Mod
 
         // Host: a guest asked us over.
         byte _askedBy;
-        long _offerUntil, _lastSay;
+        long _offerUntil, _lastSay, _goAt, _assistGoAt;
         bool _goPending, _moving;
         public bool MayStart = true;   // false until both players have readied, when there are two
         bool _readySaid;
@@ -120,17 +123,26 @@ namespace RDR2Coop.Mod
             }
             else if (_assistPending)
             {
-                _assistPending = false;
-                _readySaid = false;
-                if (!MissionProbe.InMissionScene && _assistAt.HasValue)
+                if (_assistGoAt == 0)
                 {
-                    var dest = CoopScript.ToGame(_assistAt.Value);
-                    if (Game.Player.Character.Position.DistanceTo(dest) > 18f)
-                        GoTo(dest, _assistName, $"Co-op: {_assistName} is doing this step with you");
-                    else Say($"Co-op: {_assistName} is doing this step with you");
-                    _pressFrames = 45;
-                    _saidPress = false;
-                    CoopScript.Log($"mission step: with {_assistName} at {dest}");
+                    _assistGoAt = now + JoinDelayMs;
+                    Say($"Co-op: joining {_assistName} at this step in a moment");
+                }
+                if (now >= _assistGoAt)
+                {
+                    _assistPending = false;
+                    _assistGoAt = 0;
+                    _readySaid = false;
+                    if (!MissionProbe.InMissionScene && _assistAt.HasValue)
+                    {
+                        var dest = CoopScript.ToGame(_assistAt.Value);
+                        if (Game.Player.Character.Position.DistanceTo(dest) > 18f)
+                            GoTo(dest, _assistName, $"Co-op: {_assistName} is doing this step with you");
+                        else Say($"Co-op: {_assistName} is doing this step with you");
+                        _pressFrames = 45;
+                        _saidPress = false;
+                        CoopScript.Log($"mission step: with {_assistName} at {dest}");
+                    }
                 }
             }
             if (MissionProbe.InMissionScene) _pressFrames = 0;
@@ -237,11 +249,18 @@ namespace RDR2Coop.Mod
             if (_askedBy == 0) return;
             // A mission of ours started meanwhile (the markers were where missions start), or an activity
             // of ours did (Y isn't ours then): the offer is over.
-            if (now > _offerUntil || MissionProbe.StoryMission || Activities.Busy) { _askedBy = 0; _goPending = false; return; }
+            if ((now > _offerUntil && !_goPending) || MissionProbe.StoryMission || Activities.Busy) { _askedBy = 0; _goPending = false; _goAt = 0; return; }
             if (_goPending && !MayStart) { if (!MissionProbe.ReleaseTick) SayReady(); }
             else if (_goPending)
             {
+                if (_goAt == 0)
+                {
+                    _goAt = now + JoinDelayMs;
+                    Say($"Co-op: joining {link.NameOf(_askedBy)} in a moment");
+                }
+                if (now < _goAt) return;
                 _goPending = false;
+                _goAt = 0;
                 _readySaid = false;
                 var st = stateOf(_askedBy);
                 if (st.HasValue) GoTo(CoopScript.ToGame(st.Value.Position), link.NameOf(_askedBy));
@@ -251,7 +270,7 @@ namespace RDR2Coop.Mod
             if (now - _lastSay > 2500)
             {
                 _lastSay = now;
-                Say($"Co-op: {link.NameOf(_askedBy)} is at one of your mission markers - press Y to join them");
+                Say($"Co-op: {link.NameOf(_askedBy)} is at one of your mission markers - press {JoinKey} to join them");
             }
         }
 
@@ -297,7 +316,7 @@ namespace RDR2Coop.Mod
             if (me.DistanceTo(CoopScript.ToGame(h.Position)) < HostFarAway || now - _lastAskMs < AskEveryMs) return;
             _lastAskMs = now;
             link.SendParty(new PartyMsg { Kind = PartyKind.AtObjective });
-            Say($"Co-op: you're at {link.NameOf(link.HostId)}'s mission marker - {link.NameOf(link.HostId)} can press Y to join you");
+            Say($"Co-op: you're at {link.NameOf(link.HostId)}'s mission marker - {link.NameOf(link.HostId)} can press {JoinKey} to join you");
         }
 
         // An older host's objective packet is the start list, never a route through every mission.
@@ -628,6 +647,7 @@ namespace RDR2Coop.Mod
             _assistAt = at;
             _assistName = link.NameOf(from);
             _assistPending = true;
+            _assistGoAt = 0;
             CoopScript.Log($"{_assistName} is at the step: going there");
         }
 
@@ -668,11 +688,22 @@ namespace RDR2Coop.Mod
             CoopScript.Log($"{link.NameOf(from)} asked us to the mission marker");
         }
 
+        // A teleport to a partner cancels a join that has not moved yet.
+        public void CancelJoin()
+        {
+            if (_moving) return;
+            _goPending = false;
+            _assistPending = false;
+            _goAt = 0;
+            _assistGoAt = 0;
+        }
+
         // True when the key was ours.
         public bool OnKey(System.Windows.Forms.Keys key)
         {
-            if (key != System.Windows.Forms.Keys.Y || _askedBy == 0) return false;
-            _goPending = true;   // moved from the tick, not inside the key handler
+            if (JoinKey == System.Windows.Forms.Keys.None || key != JoinKey || _askedBy == 0 || _goPending) return false;
+            _goPending = true;   // moved from the tick, after JoinDelayMs, not inside the key handler
+            _goAt = 0;
             return true;
         }
 
@@ -699,6 +730,8 @@ namespace RDR2Coop.Mod
             ClearRoute();
             _askedBy = 0;
             _goPending = false;
+            _goAt = 0;
+            _assistGoAt = 0;
             _assistPending = false;
             _pressFrames = 0;
             if (_moving) { _moving = false; CAM.DO_SCREEN_FADE_IN(0); }

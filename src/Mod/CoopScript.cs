@@ -109,7 +109,7 @@ namespace RDR2Coop.Mod
         readonly Cutscenes _cutscenes = new Cutscenes();
         readonly MissionRoles _missionRoles = new MissionRoles();
         HostWorld _hostWorld;
-        bool _travelPending;
+        bool _travelPending, _teleportPending, _debtHid, _debtSaid;
         readonly MissionProbe _missionProbe = new MissionProbe();
         MissionRecorder _missionRec;   // beta logs on: the memory of game scripts that start while we play, for mapping them (Net/MissionTape.cs)
         readonly MissionBlock _missionBlock = new MissionBlock();
@@ -134,8 +134,8 @@ namespace RDR2Coop.Mod
         readonly DoorSync _doors = new DoorSync();
         long _lastMountCheck, _lastMountSent;
         uint _mountSig;
-        Vector3 _travelTo;
-        string _travelName = "";
+        Vector3 _travelTo, _teleportAt;
+        string _travelName = "", _teleportName = "";
         long _lastRevivePrompt;
         bool _enrageNoticeShown;
         long _lastLookCheck;
@@ -219,6 +219,7 @@ namespace RDR2Coop.Mod
             _partyKey = ParseKey(ini.Get("Keys", "MissionParty", ""), Keys.None);   // F8 is ScriptHookRDR2DotNet's console: the co-op menu has it
             _reviveKey = ParseKey(ini.Get("Keys", "Revive", "F7"), Keys.F7);
             _assist.Key = ParseKey(ini.Get("Keys", "MissionStep", "F5"), Keys.F5);
+            _assist.JoinKey = ParseKey(ini.Get("Keys", "JoinMission", "F3"), Keys.F3);
             _chat.Key = ParseKey(ini.Get("Keys", "Chat", "T"), Keys.T);   // T: free in story mode (Red Dead Online's chat key)
             _ride.Key = ParseKey(ini.Get("Keys", "RideDouble", ""), Keys.None);   // the game's mount key by their horse does it too
             _travelKey = ParseKey(ini.Get("Keys", "TravelTo", ""), Keys.None);
@@ -768,12 +769,16 @@ namespace RDR2Coop.Mod
                     if (_link.IAmHost && _link.State == LinkState.Connected)
                     {
                         _cutscenes.HoldNotice(_link, now);
-                        // Her speakers stay on through the settle and the scene. This
-                        // reads the capture map only. Asking the game who is talking
-                        // here is what closed her, and stopping the send for those
-                        // 20 s is the 501-frame hole on his side.
+                        // Live lines stay on through a checkpoint retry. A cutscene's own
+                        // dialogue already plays on the other screen, so the relay stops
+                        // for the scene (and the two seconds after it). This reads the
+                        // capture map only. Asking the game who is talking here is what
+                        // closed her.
                         if (MissionProbe.RunningName != null)
-                            _speech.Tick(_link, true, false);
+                        {
+                            bool scene = MissionProbe.InMissionScene || MissionProbe.HostQuiet;
+                            _speech.Tick(_link, !scene, scene);
+                        }
                         if (_haveState && now - _lastSendMs >= _sendEveryMs)
                         {
                             _lastSendMs = now;
@@ -791,6 +796,12 @@ namespace RDR2Coop.Mod
             TryAutoConnect();
             if (_link == null) { _hostWorld?.Tick(null, now); return; }
             if (_travelPending) { _travelPending = false; TravelTo(_travelTo, _travelName); }
+            if (_teleportPending && !MissionProbe.InMissionScene && !MissionProbe.HostQuiet && !Cutscenes.Playing)
+            {
+                _teleportPending = false;
+                _assist.CancelJoin();
+                TravelTo(_teleportAt, _teleportName, "teleported to");
+            }
             if (_roomByName != null) JoinRoomByName();
             long gap = _lastTickMs == 0 ? 0 : now - _lastTickMs;
             _lastTickMs = now;
@@ -1355,6 +1366,7 @@ namespace RDR2Coop.Mod
                        : owner != myId ? _mirror.CombatNear(me.Position, 150f) : _owned.CombatNear(me.Position, 60f, now);
             if (!TableGames.Busy) _down.Tick(owner != myId, ownerPos, fight, ownerHidden, _link.NameOf(owner), partnerIds.Count, allOthersDown, now);
             _spectate.Tick(_down.IsDown || me.IsDead, _link, id => _remotes.TryGetValue(id, out var sr) && sr.Puppet != null && sr.Puppet.Exists ? sr.Puppet.Handle : 0, now);
+            WatchDebt(me);
             var downed = DownedNear(me.Position);
             if (downed != 0 && now - _lastRevivePrompt > 2000)
             {
@@ -1970,13 +1982,33 @@ namespace RDR2Coop.Mod
             }
             else if (e.KeyCode == _teleportKey)
             {
-                // To the nearest other player we can see.
+                if (MissionProbe.InMissionScene || MissionProbe.HostQuiet || Cutscenes.Playing)
+                {
+                    Say("Co-op: wait until the scene ends");
+                    return;
+                }
+                // The stand-in only exists nearby. Far partners still have a last position, which is when this is useful.
                 var me = Game.Player.Character;
-                var target = _remotes.Values.Where(r => r.Puppet != null && r.Puppet.Exists)
-                    .OrderBy(r => r.Puppet.Position.DistanceTo(me.Position)).FirstOrDefault();
-                if (target == null) { Say("Co-op: nobody close enough to teleport to"); return; }
-                var to = target.Puppet.Position + new Vector3(1.5f, 1.5f, 0f);
-                ENTITY.SET_ENTITY_COORDS(RideDouble.Mover(me), to, false, false, false, false);
+                Vector3 at = default;
+                string name = null;
+                float best = float.MaxValue;
+                foreach (var kv in _remotes)
+                {
+                    var r = kv.Value;
+                    Vector3 p;
+                    if (r.Puppet != null && r.Puppet.Exists) p = r.Puppet.Position;
+                    else if (r.HasLast) p = ToGame(r.Last.Position);
+                    else continue;
+                    float d = p.DistanceTo(me.Position);
+                    if (d >= best) continue;
+                    best = d;
+                    at = p;
+                    name = _link.NameOf(kv.Key);
+                }
+                if (name == null) { Say("Co-op: nobody to teleport to"); return; }
+                _teleportAt = at + new Vector3(1.5f, 1.5f, 0f);
+                _teleportName = name;
+                _teleportPending = true;
             }
         }
 
@@ -1997,6 +2029,13 @@ namespace RDR2Coop.Mod
             _doors.Clear();    // doors back as our own game had them
             _party?.Leave();   // never leave us faded, frozen or without control
             _contests.Clear(_link);   // the contest we host is called off; its blips and markers go
+            if (_debtHid)
+            {
+                ENTITY.SET_ENTITY_VISIBLE(PLAYER.PLAYER_PED_ID(), true);
+                ENTITY.SET_ENTITY_COLLISION(PLAYER.PLAYER_PED_ID(), true, false);
+                PLAYER.SET_PLAYER_CONTROL(Game.Player.Handle, true, 0, false);
+                _debtHid = false;
+            }
             _spectate.Stop();   // the game's own camera back
             _pings.Clear(); _gifts.Clear();   // gifts nobody answered come back
             _emotes.Clear();
@@ -2077,7 +2116,59 @@ namespace RDR2Coop.Mod
         }
 
         // Testing aid: there in one go, horse and all, on the ground.
-        static unsafe void TravelTo(Vector3 at, string name)
+        static uint[] _debtScripts;
+
+        // Thomas Downes (the ledger, then the debt at his homestead). Not in the story list:
+        // that list starts the checkpoint holds. The guest watches the host's Arthur do it.
+        static bool DebtScript()
+        {
+            if (_debtScripts == null)
+                _debtScripts = new[] { "rcm_down1", "rcm_down2", "rcm_down3" }.Select(MISC.GET_HASH_KEY).ToArray();
+            foreach (uint h in _debtScripts)
+                if (SCRIPTS.GET_NUMBER_OF_THREADS_RUNNING_THE_SCRIPT_WITH_THIS_HASH(h) > 0) return true;
+            return false;
+        }
+
+        void WatchDebt(Ped me)
+        {
+            if (me == null || !me.Exists()) return;
+            bool quiet = Cutscenes.Playing || MissionProbe.InMissionScene || MissionProbe.HostQuiet
+                || MissionProbe.RestartHold || MissionProbe.EntityHold;
+            int hostPed = 0;
+            if (!_link.IAmHost && !quiet && DebtScript()
+                && _remotes.TryGetValue(_link.HostId, out var dw) && dw.Puppet != null && dw.Puppet.Exists)
+                hostPed = dw.Puppet.Handle;
+            if (hostPed != 0)
+            {
+                string name = _link.NameOf(_link.HostId);
+                _spectate.WatchMission(hostPed, name);
+                if (!_debtHid)
+                {
+                    _debtHid = true;
+                    ENTITY.SET_ENTITY_VISIBLE(me.Handle, false);
+                    ENTITY.SET_ENTITY_COLLISION(me.Handle, false, false);
+                    AUDIO.STOP_PED_SPEAKING(me.Handle, true);
+                    if (!_debtSaid)
+                    {
+                        _debtSaid = true;
+                        Say("Co-op: watching " + name + " collect the debt");
+                    }
+                }
+                PLAYER.SET_PLAYER_CONTROL(Game.Player.Handle, false, 0, false);
+                return;
+            }
+            if (!_debtHid) return;
+            _spectate.EndMissionWatch();
+            if (Cutscenes.Playing || MissionProbe.InMissionScene) return;   // the scene still has us hidden
+            ENTITY.SET_ENTITY_VISIBLE(me.Handle, true);
+            ENTITY.SET_ENTITY_COLLISION(me.Handle, true, false);
+            AUDIO.STOP_PED_SPEAKING(me.Handle, false);
+            PLAYER.SET_PLAYER_CONTROL(Game.Player.Handle, true, 0, false);
+            _debtHid = false;
+            if (!quiet && !DebtScript()) _debtSaid = false;
+        }
+
+        static unsafe void TravelTo(Vector3 at, string name, string verb = "travelled to")
         {
             var me = Game.Player.Character;
             int mover = RideDouble.Mover(me);
@@ -2090,7 +2181,7 @@ namespace RDR2Coop.Mod
             if (MISC.GET_GROUND_Z_FOR_3D_COORD(at.X, at.Y, at.Z + 20f, &z, false))
                 ENTITY.SET_ENTITY_COORDS(mover, new Vector3(at.X, at.Y, z + 0.5f), false, false, false, false);
             CAM.DO_SCREEN_FADE_IN(600);
-            Say("Co-op: travelled to " + name);
+            Say("Co-op: " + verb + " " + name);
         }
 
         static int Clamp(int v, int lo, int hi) => Math.Max(lo, Math.Min(hi, v));

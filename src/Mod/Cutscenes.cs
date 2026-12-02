@@ -34,6 +34,7 @@ namespace RDR2Coop.Mod
         // Host
         long _lastSentMs, _heldAtMs;
         string _sentLabel, _list;
+        bool _listFromSettle;   // HoldNotice sent NormalStart before the real playback list could be read
         CutsceneMsg _held;
         ulong[] _mem;
         uint _listHash;
@@ -73,9 +74,15 @@ namespace RDR2Coop.Mod
                 QuietEnded(link);
                 return;
             }
-            if (label == _sentLabel && now - _lastSentMs < CutsceneMsg.SendEveryMs) return;
+            if (label == _sentLabel && !_listFromSettle && now - _lastSentMs < CutsceneMsg.SendEveryMs) return;
             _lastSentMs = now;
-            if (label != _sentLabel) _list = PlaybackList(mission, scene, label) ?? "NormalStart";
+            if (label != _sentLabel || _listFromSettle)
+            {
+                string found = PlaybackList(mission, scene, label);
+                _listFromSettle = false;
+                if (!string.IsNullOrEmpty(found)) _list = found;
+                else if (label != _sentLabel) _list = "NormalStart";
+            }
             var m = new CutsceneMsg { Label = label, List = _list, Time = ANIMSCENE._GET_ANIM_SCENE_TIME(scene) };
             ReadPhases(scene, label, m);
             unsafe
@@ -127,6 +134,7 @@ namespace RDR2Coop.Mod
             var m = new CutsceneMsg { Label = label, List = "NormalStart", Time = 0f };
             _sentLabel = label;
             _list = m.List;
+            _listFromSettle = true;
             _held = m;
             _heldAtMs = now;
             _lastSentMs = now;
@@ -152,6 +160,7 @@ namespace RDR2Coop.Mod
                 link.SendNotice(Protocol.Broadcast, NoticeKind.Cutscene, new CutsceneMsg { Label = _sentLabel, End = true }.Write());
             _sentLabel = null;
             _held = null;
+            _listFromSettle = false;
         }
 
         // Player parts, then the scene's own cast. The mission table and other running scripts are
@@ -312,7 +321,9 @@ namespace RDR2Coop.Mod
             _wasLate = !atStart;
             _sawStart = atStart;
             if (_failedLabel == _last.Label && !restart) return;
-            if (_scene == 0 && begun > 3f)
+            // A debt scene is short. Joining one a few seconds in still plays it, then the rate
+            // catches the host. Past 12 s is a long scene we were not there for (SAL1_INT).
+            if (_scene == 0 && begun > 12f)
             {
                 if (_played != _last.Label)
                 {
@@ -363,6 +374,15 @@ namespace RDR2Coop.Mod
             // says "NormalStart", 5.7 s, from 1 s on); only when ours ends first do we go on to the host's current one.
             foreach (var n in _last.Next.Concat(new[] { _last.List }))
                 if (n != _playing && _requested.Add(n)) ANIMSCENE.REQUEST_ANIM_SCENE_PLAY_LIST(_scene, n);
+            // The settle notice says NormalStart. Once the real list arrives, take it before this copy gets going.
+            if (_playing != _last.List && !string.IsNullOrEmpty(_last.List)
+                && ANIMSCENE._GET_ANIM_SCENE_TIME(_scene) < 2f
+                && ANIMSCENE._IS_ANIM_SCENE_PLAYBACK_LIST_PHASE_LOADED(_scene, _last.List))
+            {
+                ANIMSCENE.SET_ANIM_SCENE_PLAY_LIST(_scene, _last.List, true);
+                _playing = _last.List;
+                CoopScript.Log($"cutscene: {_label} onto '{_playing}' (the list from the settle was a placeholder)");
+            }
             if (ANIMSCENE.IS_ANIM_SCENE_FINISHED(_scene, false) || ANIMSCENE.HAS_ANIM_SCENE_EXITED(_scene, false))
             {
                 string next = _last.Next.Concat(new[] { _last.List }).FirstOrDefault(n => n != _playing && ANIMSCENE._IS_ANIM_SCENE_PLAYBACK_LIST_PHASE_LOADED(_scene, n));
@@ -427,8 +447,10 @@ namespace RDR2Coop.Mod
         {
             var given = new List<string>();
             if (_last == null || _scene == 0) return given;
+            bool hostBound = false;
             foreach (var p in _last.Parts)
             {
+                if (p.Value == CutsceneMsg.Host) hostBound = true;
                 if (PropPart(p.Key)) continue;
                 if (HorsePart(p.Key) && p.Value == CutsceneMsg.Host) continue;
                 int h = p.Value == CutsceneMsg.Host ? standIn(host) : mirror.HandleOf(p.Value);
@@ -443,6 +465,18 @@ namespace RDR2Coop.Mod
                 }
                 Scripted.Add(h);
                 given.Add(p.Key);
+            }
+            // Downes scenes often send no player part during the settle. The guest watches the host's Arthur.
+            if (!hostBound && _label != null && _label.IndexOf("down", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                int h = standIn(host);
+                if (h != 0 && !Scripted.Contains(h))
+                {
+                    ANIMSCENE.SET_ANIM_SCENE_ENTITY(_scene, "ARTHUR", h, 0);
+                    PED._SET_PED_PROMPT_NAME(h, "Arthur");
+                    Scripted.Add(h);
+                    given.Add("ARTHUR");
+                }
             }
             if (given.Count > 0 && _started)
                 CoopScript.Log($"cutscene: {_label} more parts in the scene: {string.Join(", ", given)}");

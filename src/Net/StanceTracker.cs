@@ -33,6 +33,7 @@ namespace RDR2Coop.Net
         PoseFlags _last;
         long _lastMs = -BreakMs - 1, _holdUntil, _climbSince = -1, _fallSince = -1, _checkAt = -1;
         bool _limp;   // this knock-over or fall has had its ragdoll
+        bool _climbIssued;   // this vault already played once the stand-in was close enough
         int _cover;   // 1 enter, -1 leave, 0 none. One task each.
 
         // pose: theirs now; near: the stand-in is within reach of where they are (moves play only then).
@@ -44,6 +45,7 @@ namespace RDR2Coop.Net
                 _limp = (pose & (PoseFlags.Ragdoll | PoseFlags.Falling)) != 0;
                 _holdUntil = 0;
                 _cover = 0;
+                _climbIssued = false;
                 _climbSince = _fallSince = _checkAt = -1;
             }
             var rose = pose & ~_last;
@@ -61,11 +63,20 @@ namespace RDR2Coop.Net
             if ((pose & PoseFlags.Cover) != 0) step |= StanceStep.Hold;   // stay in the cover, don't stream through the wall
             if ((rose & PoseFlags.Jumping) != 0 && near && now >= _holdUntil) { step |= StanceStep.Jump; _holdUntil = now + JumpMs; }
 
-            if ((pose & PoseFlags.Climbing) == 0) _climbSince = -1;
+            if ((pose & PoseFlags.Climbing) == 0) { _climbSince = -1; _climbIssued = false; }
             else if ((rose & PoseFlags.Climbing) != 0)
             {
                 _climbSince = now;
-                if (near && now >= _holdUntil) { step |= StanceStep.Climb; _holdUntil = now + ClimbMs; }
+                _climbIssued = false;
+                if (near && now >= _holdUntil) { step |= StanceStep.Climb; _holdUntil = now + ClimbMs; _climbIssued = true; }
+            }
+            // A short vault is over before a stand-in more than 3 m back gets the rising edge.
+            // One climb once it is close, still during the same vault, and not again.
+            else if (!_climbIssued && _climbSince >= 0 && near && now >= _holdUntil)
+            {
+                step |= StanceStep.Climb;
+                _holdUntil = now + ClimbMs;
+                _climbIssued = true;
             }
 
             // Limp once per knock-over or fall; out of reach it skips that one (it would collapse somewhere else).

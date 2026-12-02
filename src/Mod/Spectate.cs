@@ -29,7 +29,7 @@ namespace RDR2Coop.Mod
         byte _who;          // whose stand-in that is
         string _whoName = "";   // kept: once they've left, the roster no longer has it
         float _width;
-        bool _can, _next, _stop, _sceneSaid;   // keys and the menu only set these: the tick does the work
+        bool _can, _next, _stop, _sceneSaid, _mission;   // keys and the menu only set these: the tick does the work
         long _checkedMs;
         List<(string text, Color color)> _line;
 
@@ -45,10 +45,31 @@ namespace RDR2Coop.Mod
 
         public void MenuAct() { if (Watching) _stop = true; else _next = true; }
 
+        // Thomas Downes: the guest watches the host's Arthur. Not the downed-player watch.
+        public void WatchMission(int ped, string name)
+        {
+            _mission = true;
+            if (ped == 0) return;
+            if (_cam == 0 || _ped != ped) Watch(ped);
+            _whoName = name ?? "";
+        }
+
+        public void EndMissionWatch()
+        {
+            if (!_mission && _cam == 0) return;
+            _mission = false;
+            Stop();
+        }
+
         // Every tick while connected. downOrDead: DownState.IsDown or our character is dead.
         // puppetOf: a partner's stand-in handle, 0 when there's none (too far, or not spawned yet).
         public void Tick(bool downOrDead, ServerLink link, Func<byte, int> puppetOf, long now)
         {
+            if (_mission)
+            {
+                if (Watching) foreach (uint input in Pause) PAD.DISABLE_CONTROL_ACTION(0, input, false);
+                return;
+            }
             bool scene = MissionProbe.InMissionScene || Cutscenes.Playing;
             if (downOrDead && scene)
             {
