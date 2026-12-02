@@ -285,9 +285,9 @@ namespace RDR2Coop.Mod
 
         void Update(EntityState e, IDictionary<byte, Puppet> puppets, long now)
         {
-            // The owner's own horse while they're on foot: their stand-in's horse already
-            // waits where they got off (0.8.0), so a copy would be a second horse.
-            if ((e.Flags & EntityFlags.PlayerHorse) != 0 && puppets.TryGetValue(_ownerId, out var op) && op.HasWaitingHorse)
+            // The owner's own horse while their stand-in still has one of that breed
+            // beside it: during the get-off, and after, while it waits. A copy is a second horse.
+            if ((e.Flags & EntityFlags.PlayerHorse) != 0 && puppets.TryGetValue(_ownerId, out var op) && op.StandsFor(e.Model, e.Position))
             {
                 if (_mirrors.ContainsKey(e.Id)) Remove(e.Id);
                 return;

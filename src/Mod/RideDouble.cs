@@ -215,6 +215,7 @@ namespace RDR2Coop.Mod
                 {
                     if (!_leaving.TryGetValue(id, out long started))
                     {
+                        HorseDup.Arm(c.horse, now);
                         TASK.TASK_DISMOUNT_ANIMAL(p.Handle, 0, 0, 0, 0, 0);
                         _leaving[id] = now;
                         return true;
@@ -344,7 +345,11 @@ namespace RDR2Coop.Mod
         {
             if (Quiet() || _leftAt != 0) return;
             _leftAt = now;
-            if (PED.IS_PED_ON_MOUNT(me)) TASK.TASK_DISMOUNT_ANIMAL(me, 0, 0, 0, 0, 0);
+            if (PED.IS_PED_ON_MOUNT(me))
+            {
+                HorseDup.Arm(PED.GET_MOUNT(me), now);
+                TASK.TASK_DISMOUNT_ANIMAL(me, 0, 0, 0, 0, 0);
+            }
         }
 
         // Names come from strangers: no game markup in what we draw.

@@ -18,6 +18,15 @@ namespace RDR2Coop.Mod
         public int HorseHandle => _horse;
         public bool HasWaitingHorse => !_wasMounted && Peds.Exists(_horse);   // their horse stands where they got off
         public uint HorseModel => _horseModel;
+
+        // Their stand-in already shows this horse (in the saddle, getting off, or left standing).
+        // The owner's real one must not be spawned on top of it.
+        public bool StandsFor(uint model, Vec3 at)
+        {
+            if (!Peds.Exists(_horse) || model == 0) return false;
+            if (_horseModel != 0 && _horseModel != model) return false;
+            return Peds.Position(_horse).DistanceTo(CoopScript.ToGame(at)) <= 25f;
+        }
         int _ped;
         int _horse;
         uint _horseModel;
@@ -701,6 +710,7 @@ namespace RDR2Coop.Mod
                 {
                     if (!_dismounting)
                     {
+                        HorseDup.Arm(_horse, now);
                         TASK.TASK_DISMOUNT_ANIMAL(_ped, 0, 0, 0, 0, 0);
                         _dismounting = true;
                         _dismountMs = now;
@@ -799,6 +809,7 @@ namespace RDR2Coop.Mod
             {
                 if (!_dismounting)
                 {
+                    HorseDup.Arm(horse, now);
                     TASK.TASK_DISMOUNT_ANIMAL(_ped, 0, 0, 0, 0, 0);
                     _dismounting = true;
                     _dismountMs = now;
