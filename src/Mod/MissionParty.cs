@@ -43,11 +43,11 @@ namespace RDR2Coop.Mod
         public bool IsMember => _mode == Mode.Member;
         public bool Near { get; private set; }   // a member within reach of the host (not asked to come over first)
         public bool IsHosting => _mode == Mode.Hosting;
-        public bool MayStartMission { get; private set; } = true;   // two players: false until both have readied
+        public bool MayStartMission { get; private set; } = true;   // the guest is in the mission; nobody waits on a ready-up
         readonly MissionReady _ready = new MissionReady();
         readonly List<byte> _roster = new List<byte>();
         bool _wasStory;
-        long _readySay;
+        long _broughtMs;
         public string Status => _mode == Mode.Hosting ? $"mission party on ({_members.Count} with you)"
                               : _mode == Mode.Member ? (_prompt.Asking ? "asked to go to the host (Y/N)" : "in the host's mission party")
                               : _hostOff ? "mission party off" : "no mission party";
@@ -184,31 +184,20 @@ namespace RDR2Coop.Mod
             _ready.Mark(link.MyId);
             RefreshReady();
             link.SendParty(new PartyMsg { Kind = PartyKind.Ready, PartyId = _partyId });
-            Say(MayStartMission ? "Co-op: both ready. The mission can start." : "Co-op: you're ready. The mission waits for them.");
-            CoopScript.Log(MayStartMission ? "mission ready: both" : "mission ready: us");
+            Say("Co-op: you're in the mission.");
+            CoopScript.Log("mission ready: us");
         }
 
-        void RefreshReady() => MayStartMission = _roster.Count <= 1 || _ready.CanStart(_roster);
+        void RefreshReady() => MayStartMission = true;
 
         void NoteReady(ServerLink link, bool story, long now)
         {
-            if (!story && _wasStory) _ready.Reset();   // the next mission asks again
+            if (!story && _wasStory) _ready.Reset();
             _wasStory = story;
             _roster.Clear();
             foreach (var e in link.Roster) if (e.Id != 0 && !_roster.Contains(e.Id)) _roster.Add(e.Id);
             if (link.MyId != 0 && !_roster.Contains(link.MyId)) _roster.Add(link.MyId);
             RefreshReady();
-            // Free roam has no mission to join. The line stays off so it does not
-            // take Y from the teleport countdown while their world is loading.
-            if (!story || MayStartMission || _roster.Count <= 1) return;
-            if (MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet
-                || MissionProbe.InMissionScene || MissionProbe.ReleaseTick)
-                return;
-            if (now - _readySay < 4000) return;
-            _readySay = now;
-            Say(_ready.Has(link.MyId)
-                ? "Co-op: you're ready. The mission waits for them."
-                : "Co-op: press Y when you're ready. The mission waits until both of you are.");
         }
 
         // hostState: the host's latest state (null if we have none yet).
@@ -258,25 +247,18 @@ namespace RDR2Coop.Mod
             Near = !far;
             NoteScene(host, now);
 
-            // Far from the host and about to be faded out or moved: ask first. Close by, we're in their world already.
-            // During her mission the timer does not drag them. Y still goes. Nothing restarts the mission.
-            // Both have to be ready before that mission fetches anyone. While that question is up, or while
-            // their world is still on the way, this countdown stays off: Y belongs to the mission, and the
-            // load already brings us over.
-            bool heldBack = story && !MayStartMission;
-            bool wanted = far && !_hidden && !_require && !heldBack && !HostWorld.Taking;
-            bool go = _prompt.Tick(wanted, now, !story) || (_goNow && wanted && !heldBack);
+            // Far from the host and about to be faded out or moved: ask first in free roam. Close by, we're in their world already.
+            // During her mission the guest is already in it. Far means they were left behind, so they are brought.
+            // Nothing restarts the mission.
+            bool wanted = far && !_hidden && !_require && !HostWorld.Taking;
+            bool go = (story && wanted) || _prompt.Tick(wanted && !story, now, true) || (_goNow && wanted);
             _goNow = false;
             if (wanted && !go && !_travelDue)
             {
-                if (heldBack) return;   // Y readies them; the mission is not fetched yet
                 if (_prompt.Asking && now - _lastSay > 2500)   // keep the question on screen: other subtitles would replace it
                 {
                     _lastSay = now;
-                    if (story)
-                        Say($"Co-op: {link.NameOf(_host)} is far. Press Y to go to them. Staying does not restart the mission.");
-                    else
-                        Say($"Co-op: going to {link.NameOf(_host)} in {_prompt.SecondsLeft(now)} s - press N to stay here, Y to go now");
+                    Say($"Co-op: going to {link.NameOf(_host)} in {_prompt.SecondsLeft(now)} s - press N to stay here, Y to go now");
                 }
                 return;
             }
@@ -291,10 +273,9 @@ namespace RDR2Coop.Mod
             if (_hidden)
             {
                 // The cutscene or transition is over: join the host, then show.
-                // Not until both have readied: the mission does not fetch them early.
                 // A fast travel waits while this player is down.
                 bool waitTravel = _travelDue && (guestDown || TravelHeld());
-                if (!heldBack && !waitTravel && !HostWorld.Taking && me.Position.DistanceTo(CoopScript.ToGame(host.Position)) > 20f && !SnowBlocked(host))
+                if (!waitTravel && !HostWorld.Taking && me.Position.DistanceTo(CoopScript.ToGame(host.Position)) > 20f && !SnowBlocked(host))
                 {
                     if (MoveTo(host, link)) _travelDue = false;
                 }
@@ -315,9 +296,11 @@ namespace RDR2Coop.Mod
                 }
                 return;
             }
-            if (heldBack) return;
             if (far && !HostWorld.Taking && !SnowBlocked(host))
             {
+                // A spot that has not loaded yet must not fade them again every tick.
+                if (story && now - _broughtMs < 8000) return;
+                if (story) _broughtMs = now;
                 CAM.DO_SCREEN_FADE_OUT(300);
                 for (int i = 0; i < 20 && !CAM.IS_SCREEN_FADED_OUT(); i++) Script.Yield();
                 MoveTo(host, link);

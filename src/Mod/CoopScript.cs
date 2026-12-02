@@ -938,6 +938,13 @@ namespace RDR2Coop.Mod
             // Bubbles: our own world always runs; linked players' worlds show next to it. The old area owner stays only
             // as the lead (trains, doors, law, respawn) and for the host's story missions (strict follow, as before).
             bool hostInMission = _remotes.TryGetValue(_link.HostId, out var hm) && hm.HasLast && (hm.Last.Flags & StateFlags.InMission) != 0;
+            // Free roam lets go at 300 m. A story mission sits on that edge (the jail break did), the area flipped,
+            // and her lawmen were wiped. The guest stays in her world for the whole mission.
+            if (!_link.IAmHost && hostInMission && _party.IsMember && owner == myId && hm.HasLast
+                && Vec3.Distance(myPos, hm.Last.Position) <= 800f
+                && others.TryGetValue(_link.HostId, out var hostNear) && !hostNear.Away)
+                owner = _link.HostId;
+            MirrorWorld.HostStory = !_link.IAmHost && hostInMission && _party.IsMember;
             bool nearHost = owner == _link.HostId;   // the host's game runs our area (Authority's own distance), as strict follow always meant
             // Every player in the session has to have it on (StateFlags.Bubbles), or the old shared area runs for everyone
             // (someone still joining, with no state yet, doesn't flip it off for a frame).
@@ -1275,6 +1282,7 @@ namespace RDR2Coop.Mod
             // The browser has the keys. In a mini-game or activity (a card table, fishing, the bath...) no ride starts
             // (and F stays the game's): it counts as being down.
             if (!_browser.IsOpen) _ride.Tick(me.Handle, _down.IsDown || Activities.Busy, puppets, id => _remotes[id].Last, _link, now);
+            HorseDup.Tick(now);
             Trace("tick: share with enRage");
             ShareWithEnrage(puppets.Where(kv => kv.Value.Exists).Select(kv => (kv.Value.Handle, _link.NameOf(kv.Key))), (bubble ? _bubbleMirrors.Values.SelectMany(m => m.CopyHandles()) : _mirror.CopyHandles()).Concat(Carrying.Copies), now);
 

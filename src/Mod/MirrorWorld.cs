@@ -120,6 +120,10 @@ namespace RDR2Coop.Mod
         /// world; nothing of ours is suppressed, cleared or hidden here then (the crowd rule in CoopScript decides).</summary>
         public static bool Bubbles;
 
+        /// <summary>The host is in a story mission and this guest is in the party. Her enemies stay when no copy is standing in yet.</summary>
+        public static bool HostStory;
+        bool _fightSaid;
+
         /// <summary>Everything this mirror made (copies, their vehicles, stand-in drivers, trains): our own world never
         /// sends these on (bubbles).</summary>
         public IEnumerable<int> MadeHandles() =>
@@ -285,9 +289,9 @@ namespace RDR2Coop.Mod
 
         void Update(EntityState e, IDictionary<byte, Puppet> puppets, long now)
         {
-            // The owner's own horse while they're on foot: their stand-in's horse already
-            // waits where they got off (0.8.0), so a copy would be a second horse.
-            if ((e.Flags & EntityFlags.PlayerHorse) != 0 && puppets.TryGetValue(_ownerId, out var op) && op.HasWaitingHorse)
+            // The owner's own horse while their stand-in still has one of that breed
+            // beside it: during the get-off, and after, while it waits. A copy is a second horse.
+            if ((e.Flags & EntityFlags.PlayerHorse) != 0 && puppets.TryGetValue(_ownerId, out var op) && op.StandsFor(e.Model, e.Position))
             {
                 if (_mirrors.ContainsKey(e.Id)) Remove(e.Id);
                 return;
@@ -1006,6 +1010,14 @@ namespace RDR2Coop.Mod
         public int BodyOf(ushort id) => _mirrors.TryGetValue(id, out var m) && Peds.Exists(m.Ped) ? m.Ped : 0;
 
         public IEnumerable<(uint model, Vector3 pos)> CopyModels() => _mirrors.Values.Where(m => Peds.Exists(m.Ped)).Select(m => (m.Model, Peds.Position(m.Ped)));
+
+        // Her copy of this person is already here. The guest's own one would be a second body.
+        bool CopyStandsFor(uint model, Vector3 at)
+        {
+            foreach (var c in CopyModels())
+                if (c.model == model && c.pos.DistanceTo(at) < 15f) return true;
+            return false;
+        }
         public IEnumerable<int> CopyHandles() => _mirrors.Values.Select(m => m.Ped).Where(Peds.Exists);
 
         public int VehicleHandle(ushort id) => id != 0 && _vehicles.TryGetValue(id, out var mv) && Peds.Exists(mv.Veh) ? mv.Veh
@@ -1292,6 +1304,7 @@ namespace RDR2Coop.Mod
         // joins at the camp he sees double NPCs"). [Gameplay] OwnMissionsAsGuest=Yes keeps them as before.
         void ClearLocalPeds(IEnumerable<Puppet> puppets)
         {
+            if (!HostStory) _fightSaid = false;
             var me = Game.Player.Character;
             var keep = new HashSet<int>(_mirrors.Values.Select(m => m.Ped)) { me.Handle };
             foreach (var p in puppets) { keep.Add(p.Handle); keep.Add(p.HorseHandle); }
@@ -1360,10 +1373,30 @@ namespace RDR2Coop.Mod
                         int rel = PED.GET_RELATIONSHIP_BETWEEN_PEDS(h, me.Handle);
                         if (rel == 4 || rel == 5 || PED.IS_PED_IN_COMBAT(h, me.Handle))
                         {
-                            _hidden.Remove(h);
-                            ENTITY.SET_ENTITY_AS_MISSION_ENTITY(h, true, true);   // ours to delete (it's the hideout script's)
-                            Peds.Delete(h);
-                            removedHostile++;
+                            // Her lawmen. Deleting them every second is why they phase out and cannot be fought.
+                            // A copy already standing there is the shared one; this one would be a second body.
+                            if (HostStory && !CopyStandsFor(model, Peds.Position(h)))
+                            {
+                                if (_hidden.Remove(h))
+                                {
+                                    ENTITY.FREEZE_ENTITY_POSITION(h, false);
+                                    ENTITY.SET_ENTITY_COLLISION(h, true, true);
+                                    ENTITY.SET_ENTITY_VISIBLE(h, true);
+                                    ENTITY.RESET_ENTITY_ALPHA(h);
+                                }
+                                if (!_fightSaid)
+                                {
+                                    _fightSaid = true;
+                                    CoopScript.Log("guest clear: the mission's enemies stay, so you can fight them");
+                                }
+                            }
+                            else
+                            {
+                                _hidden.Remove(h);
+                                ENTITY.SET_ENTITY_AS_MISSION_ENTITY(h, true, true);   // ours to delete (it's the hideout script's)
+                                Peds.Delete(h);
+                                removedHostile++;
+                            }
                         }
                         else if (Hide(h)) hid++;
                         continue;
