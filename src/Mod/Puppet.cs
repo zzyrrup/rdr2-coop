@@ -99,12 +99,19 @@ namespace RDR2Coop.Mod
             if (held != weapon && held != 0 && held != unarmed
                 && !WEAPON.IS_WEAPON_A_GUN(held) && !WEAPON.IS_WEAPON_BOW(held) && !WEAPON.IS_WEAPON_MELEE_WEAPON(held))
                 WEAPON.REMOVE_WEAPON_FROM_PED(_ped, held, true, 0);
+            // The lasso is not a gun draw. Forcing it in again cancels the spin.
+            if (LassoThrow.IsLasso(weapon))
+            {
+                Peds.DrawLasso(_ped, weapon);
+                if (WEAPON.HAS_PED_GOT_WEAPON(_ped, weapon, 0, false)) { _equipMisses = 0; return true; }
+                _equipMisses++;
+                return false;
+            }
             // Checked, not assumed: the stand-in often stayed empty-handed (a partner's Cattleman, M1899 and lasso, 30 Oct:
             // "can't see his friend's weapons"); given with ammo, and after a few misses taken away and given afresh.
             // The first try plays the draw. A miss forces it into the hand so it still shows.
-            bool force = _equipMisses > 0 || LassoThrow.IsLasso(weapon);
-            // The lasso's rope sits on its own point. Point 0 leaves the coil in the wrong place.
-            int point = LassoThrow.IsLasso(weapon) ? 5 : 0;
+            bool force = _equipMisses > 0;
+            int point = 0;
             if (!WEAPON.HAS_PED_GOT_WEAPON(_ped, weapon, 0, false) || force)
                 WEAPON.GIVE_WEAPON_TO_PED(_ped, weapon, 100, force, false, point, false, 0.5f, 1f, 0, false, 0f, false);
             WEAPON.SET_PED_INFINITE_AMMO(_ped, true, weapon);
@@ -451,7 +458,8 @@ namespace RDR2Coop.Mod
             if (MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet
                 || MissionProbe.InMissionScene || MissionProbe.ReleaseTick)
                 return _lassoing && now - _lassoMs < 1200 && NearPacket(s);
-            if (Peds.CurrentWeapon(_ped) != s.Weapon) return false;
+            Peds.DrawLasso(_ped, s.Weapon);
+            if (!WEAPON.HAS_PED_GOT_WEAPON(_ped, s.Weapon, 0, false)) return false;
             if (_lassoing && now - _lassoMs < 1200) return NearPacket(s);
             int victim = LassoVictim(s, _lassoVictim);
             if (victim == 0) return false;
@@ -511,7 +519,8 @@ namespace RDR2Coop.Mod
             if (_hogtying && _hogtieVictim != 0 && Peds.Exists(_hogtieVictim)
                 && (PED.IS_PED_BEING_HOGTIED(_hogtieVictim) || PED.IS_PED_HOGTIED(_hogtieVictim)))
                 return true;
-            if (Peds.CurrentWeapon(_ped) != s.Weapon) return false;
+            Peds.DrawLasso(_ped, s.Weapon);
+            if (!WEAPON.HAS_PED_GOT_WEAPON(_ped, s.Weapon, 0, false)) return false;
             int victim = 0;
             float best = 3.5f;
             int me = PLAYER.PLAYER_PED_ID();
@@ -525,6 +534,8 @@ namespace RDR2Coop.Mod
                 victim = h;
             }
             if (victim == 0) return false;
+            PED._SET_PED_CAN_BE_LASSOED(victim, true);
+            TASK.TASK_HOGTIEABLE(victim);
             TASK.TASK_HOGTIE_TARGET_PED(_ped, victim);
             _hogtying = true;
             _hogtieVictim = victim;

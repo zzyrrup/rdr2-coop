@@ -266,15 +266,10 @@ namespace RDR2Coop.Mod
                 return now < _lassoUntil;
             }
             if (tying || !lasso) { StopLasso(ped, onHorse); return false; }
-            // The spin never started while the hand was still empty, so the other screen saw no wind-up.
-            if (Peds.CurrentWeapon(ped) != s.Weapon)
-            {
-                if (!WEAPON.HAS_PED_GOT_WEAPON(ped, s.Weapon, 0, false))
-                    WEAPON.GIVE_WEAPON_TO_PED(ped, s.Weapon, 1, true, false, 5, false, 0.5f, 1f, 0, false, 0f, false);
-                WEAPON.SET_CURRENT_PED_WEAPON(ped, s.Weapon, true, 5, false, false);
-            }
-            if (Peds.CurrentWeapon(ped) != s.Weapon) return false;
-            WEAPON.SET_PED_CURRENT_WEAPON_VISIBLE(ped, true, false, false, false);
+            // Point 5, once. A repeated give was wiping the spin, so the other
+            // screen stayed empty-handed while this one had the loop in the air.
+            Peds.DrawLasso(ped, s.Weapon);
+            if (!WEAPON.HAS_PED_GOT_WEAPON(ped, s.Weapon, 0, false)) return false;
             DropMiss(ped, now, catching);
             bool toss = LassoThrow.Throw(_lassoWas, winding, true);
             _lassoWas = winding;

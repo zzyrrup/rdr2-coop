@@ -61,10 +61,38 @@ namespace RDR2Coop.Mod
 
         public static bool Exists(int ped) => ped != 0 && ENTITY.DOES_ENTITY_EXIST(ped);
 
+        // Point 0 is the gun. The lasso is attach point 5, and a point-0 read
+        // stays WEAPON_UNARMED while the coil is out. That read is what left
+        // both screens saying the stand-in held A2719263.
         public static unsafe uint CurrentWeapon(int ped)
         {
             uint hash = 0;
+            if (WEAPON.GET_CURRENT_PED_WEAPON(ped, &hash, true, 5, false) && WEAPON._IS_WEAPON_LASSO(hash))
+                return hash;
+            try
+            {
+                uint held = WEAPON._GET_PED_CURRENT_HELD_WEAPON(ped);
+                if (held != 0 && WEAPON._IS_WEAPON_LASSO(held)) return held;
+            }
+            catch (System.Exception) { }
+            hash = 0;
             return WEAPON.GET_CURRENT_PED_WEAPON(ped, &hash, true, 0, false) ? hash : 0;
+        }
+
+        // RDO's lasso lives on WEAPON_ATTACH_POINT_LASSO (5). Giving it again
+        // every tick restarts the draw and the rope never stays out. The catch
+        // is TASK_LASSO_PED, which is the local form of NetworkLassoAttach.
+        // The knot is TASK_HOGTIE_TARGET_PED; that task spawns the hogtie ropes
+        // (S_ROPEHOGTIEHANDS01X, S_ROPEHOGTIELEGS01X).
+        public static void DrawLasso(int ped, uint weapon)
+        {
+            if (ped == 0 || !LassoThrow.IsLasso(weapon)) return;
+            PED.SET_PED_CONFIG_FLAG(ped, 249, false);   // PCF_BlockWeaponSwitching
+            if (!WEAPON.HAS_PED_GOT_WEAPON(ped, weapon, 0, false))
+                WEAPON.GIVE_WEAPON_TO_PED(ped, weapon, 1, true, false, 5, false, 0.5f, 1f, 0, false, 0f, false);
+            if (CurrentWeapon(ped) != weapon)
+                WEAPON.SET_CURRENT_PED_WEAPON(ped, weapon, true, 5, false, false);
+            WEAPON.SET_PED_CURRENT_WEAPON_VISIBLE(ped, true, false, false, false);
         }
 
         public static Vector3 Position(int ped) => ENTITY.GET_ENTITY_COORDS(ped, true, true);
