@@ -82,16 +82,13 @@ namespace RDR2Coop.Mod
             if (_note != null) { CoopScript.Log(_note); _note = null; }
             if (_fail != null) { CoopScript.Log("speech tap: " + _fail); _fail = null; _capFailAt = Environment.TickCount; }
             if (!link.IAmHost) return;
-            bool mission = MissionProbe.RunningName != null;
-            // The line is in her speakers for the whole mission. Gating this on
-            // "someone is talking" is what left the listener off for the ride.
-            // The name goes null four seconds before the recap. The tap stays up
-            // through that wait so Finish can send the card first.
-            if (!mission || quiet)
+            // Letterboxed scenes already have their own track. Live lines, in a
+            // mission or out of one, keep the listener. Stopping it whenever the
+            // story script's name was empty is what left the guest with silence
+            // on the ride and in camp.
+            if (quiet)
             {
-                _live = false;
-                Arm(false);
-                if (!mission && release) StopCapture();
+                if (_live) { _live = false; Arm(false); }
                 return;
             }
             EnsureCapture();

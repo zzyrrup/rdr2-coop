@@ -405,7 +405,10 @@ namespace RDR2Coop.Mod
             bool atStart = begun <= 3f;
             // Time back at the opening, after she was already past it, is a new start
             // of this label only. A resend, a reconnect, or a late packet past 3s is not.
-            bool restart = atStart && _wasLate && _played == _last.Label;
+            // A notice that snaps back to 0 while this scene is already playing is a
+            // resend, not a new take. Rebuilding it played the opening under the line
+            // the guest had already heard. A real restart comes after this one has stopped.
+            bool restart = _scene == 0 && atStart && _wasLate && _played == _last.Label;
             if (restart) { _played = null; _failedLabel = null; _saidReplay = false; }
             _wasLate = !atStart;
             _sawStart = atStart;

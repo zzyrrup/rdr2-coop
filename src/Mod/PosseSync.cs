@@ -48,7 +48,7 @@ namespace RDR2Coop.Mod
         int _captionUntil, _capSend;
         uint _capMiss;
         readonly PossePlay.Reel _lines = new PossePlay.Reel();
-        bool _cueQueued, _lineLocal;
+        bool _cueQueued;
         int _cueAt;
         PossePlay.Dlg _cue;
         readonly HashSet<uint> _gaveUp = new HashSet<uint>();
@@ -201,6 +201,8 @@ namespace RDR2Coop.Mod
                         }
                     }
                 }
+                else if (myPed != 0)
+                    ShareLine(link, myPed, now);   // camp, the road, a stranger: no story script required
             }
             if (!link.IAmHost && _failPending && !quiet) ApplyFail();
             if (!quiet && !(link.IAmHost && FreshMission(20000)))
@@ -232,13 +234,9 @@ namespace RDR2Coop.Mod
             if (CompleteCard) MissionAssist.CompleteBand(true);
             else MissionAssist.CompleteBand(false);
             if (!link.IAmHost && _lines.Visible(Environment.TickCount))
-            {
-                if (!_lineLocal && SpeechTap.AudioLive) DrawSpoken(_lines.Speaker, _lines.Text, true);
-            }
-            else if (!quiet && _captionUntil != 0 && unchecked(Environment.TickCount - _captionUntil) < 0 && ShowCaption(link))
-            {
-                if (link.IAmHost || SpeechTap.AudioLive) DrawCaption();
-            }
+                DrawSpoken(_lines.Speaker, _lines.Text, true);
+            else if (!quiet && _captionUntil != 0 && unchecked(Environment.TickCount - _captionUntil) < 0 && (!link.IAmHost || ShowCaption(link)))
+                DrawCaption();
             else if (_captionUntil != 0 && unchecked(Environment.TickCount - _captionUntil) >= 0) { _caption = null; _captionUntil = 0; }
         }
 
@@ -321,7 +319,6 @@ namespace RDR2Coop.Mod
                         _cue = spoken;
                         _cueQueued = true;
                         _cueAt = Environment.TickCount;
-                        _lineLocal = false;
                     }
                 }
                 else if (spoken.End && _lines.Seq == spoken.Seq)
@@ -392,7 +389,6 @@ namespace RDR2Coop.Mod
             Heard = false;
             _lines.Clear();
             _cueQueued = false;
-            _lineLocal = false;
             _dlgOpen = false;
             _dlgHash = 0;
             _dlgSeq = 0;
@@ -615,41 +611,22 @@ namespace RDR2Coop.Mod
             return AUDIO._IS_PED_IN_ANY_CONVERSATION(ped, false);
         }
 
-        // Lenny, Dutch, Molly, or someone riding in Arthur's group. A stranger
-        // talking in the street does not open her speakers.
+        // Whoever is actually speaking near Arthur: Hosea, a stranger, a debtor.
+        // Players are the other machine's stand-ins and are not a second copy of her line.
         static int SpeakerNear(int myPed)
         {
             var me = ENTITY.GET_ENTITY_COORDS(myPed, true, false);
-            var list = EntityScan.Peds(new[] { me }, 30f);
-            int group = PLAYER.GET_PLAYER_GROUP(PLAYER.PLAYER_ID());
+            var list = EntityScan.Peds(new[] { me }, 40f);
             int seen = 0;
-            for (int i = 0; i < list.Count && seen < 6; i++)
+            for (int i = 0; i < list.Count && seen < 24; i++)
             {
                 int h = list[i];
                 if (h == 0 || h == myPed || ENTITY.IS_ENTITY_DEAD(h)) continue;
+                if (PED.IS_PED_A_PLAYER(h)) continue;
                 seen++;
-                uint model = ENTITY.GET_ENTITY_MODEL(h);
-                bool voice = VoiceModel(model) || PED.IS_PED_GROUP_MEMBER(h, group, false);
-                if (voice && LineLive(h)) return h;
+                if (LineLive(h)) return h;
             }
             return 0;
-        }
-
-        static uint[] _voice;
-        static bool VoiceModel(uint model)
-        {
-            if (model == 0) return false;
-            if (_voice == null)
-            {
-                _voice = new[]
-                {
-                    MISC.GET_HASH_KEY("CS_Lenny"), MISC.GET_HASH_KEY("CS_lenny"), MISC.GET_HASH_KEY("Lenny"),
-                    MISC.GET_HASH_KEY("CS_Dutch"), MISC.GET_HASH_KEY("CS_dutch"), MISC.GET_HASH_KEY("Dutch"),
-                    MISC.GET_HASH_KEY("CS_MollyOshea"), MISC.GET_HASH_KEY("MollyOshea"),
-                };
-            }
-            for (int i = 0; i < _voice.Length; i++) if (_voice[i] != 0 && _voice[i] == model) return true;
-            return false;
         }
 
         // Her mission plays the line on her peds. The playing line's hash is the subtitle,
@@ -1254,8 +1231,7 @@ namespace RDR2Coop.Mod
                 || MissionProbe.InMissionScene || MissionProbe.ReleaseTick || Cutscenes.Playing)
                 return;
             _cueQueued = false;
-            if (unchecked(Environment.TickCount - _cueAt) > 8000) { _lineLocal = false; return; }
-            _lineLocal = false;
+            if (unchecked(Environment.TickCount - _cueAt) > 8000) return;
             if (_cue.LineId == 0 || string.IsNullOrEmpty(_cue.Text) || _gaveUp.Contains(_cue.LineId)) return;
             int ped = 0;
             if (puppets != null && puppets.TryGetValue(link.HostId, out var hp) && hp.Exists) ped = hp.Handle;
@@ -1270,7 +1246,6 @@ namespace RDR2Coop.Mod
                 return;
             }
             Speak(ped, _cue.Text);
-            _lineLocal = true;
             if (speech != null) speech.PreferLocal(5000);
             CoopScript.Log("speech: local cue " + _cue.LineId.ToString("X8"));
         }

@@ -9,6 +9,7 @@
 // game build by MissionProbe); nothing else in it is touched.
 using System.Collections.Generic;
 using RDR2;
+using RDR2.Native;
 using RDR2Coop.Net;
 
 namespace RDR2Coop.Mod
@@ -19,8 +20,10 @@ namespace RDR2Coop.Mod
         const int RescanMs = 2000;      // the scripts rewrite an entry when a mission becomes available
 
         readonly Dictionary<int, (float x, float y, float z)> _saved = new Dictionary<int, (float, float, float)>();
-        bool _on, _warned;
-        long _lastScan;
+        readonly HashSet<uint> _own = new HashSet<uint>();
+        bool _on, _warned, _ownReady;
+        long _lastScan, _lastStop;
+        string _stopped;
 
         public bool On => _on;
 
@@ -32,8 +35,64 @@ namespace RDR2Coop.Mod
                 if (guest && !_warned) { _warned = true; CoopScript.Log("own missions NOT blocked as a guest: the script globals don't match this game build, so a mission started next to the host runs twice"); }
                 return;
             }
-            if (guest) { if (!_on || now - _lastScan > RescanMs) { _lastScan = now; Block(); } }
+            if (guest)
+            {
+                if (!_on || now - _lastScan > RescanMs) { _lastScan = now; Block(); }
+                // A conversation volume still launches the script when the marker point
+                // has been moved. That second copy is the doubled cutscene, the guest's
+                // own objective, and the fail menu. The host's mission is the one that plays.
+                StopOwn(now);
+            }
             else if (_on) Restore();
+        }
+
+        // Story scripts and stranger jobs (rcm_). Not shops, not the main thread.
+        void EnsureOwn()
+        {
+            if (_ownReady) return;
+            _ownReady = true;
+            foreach (var n in MissionProbe.Names)
+                if (!string.IsNullOrEmpty(n)) _own.Add(MISC.GET_HASH_KEY(n));
+            foreach (var n in MissionMap.Scripts())
+            {
+                if (string.IsNullOrEmpty(n)) continue;
+                if (n.StartsWith("rcm_", System.StringComparison.OrdinalIgnoreCase) || _own.Contains(MISC.GET_HASH_KEY(n)))
+                    _own.Add(MISC.GET_HASH_KEY(n));
+            }
+        }
+
+        void StopOwn(long now)
+        {
+            if (MissionProbe.RestartHold || MissionProbe.EntityHold || MissionProbe.HostQuiet) return;
+            if (now - _lastStop < 500) return;
+            _lastStop = now;
+            EnsureOwn();
+            if (_own.Count == 0) return;
+            int killed = 0;
+            uint which = 0;
+            try
+            {
+                SCRIPTS.SCRIPT_THREAD_ITERATOR_RESET();
+                for (int id; (id = SCRIPTS.SCRIPT_THREAD_ITERATOR_GET_NEXT_THREAD_ID()) != 0 && killed < 8;)
+                {
+                    uint h = SCRIPTS._GET_HASH_OF_THREAD(id);
+                    if (h == 0 || !_own.Contains(h)) continue;
+                    SCRIPTS.TERMINATE_THREAD(id);
+                    killed++;
+                    which = h;
+                }
+            }
+            catch (System.Exception e)
+            {
+                CoopScript.Log("own mission stop: " + e.Message);
+                return;
+            }
+            if (killed == 0) { _stopped = null; return; }
+            MissionProbe.HoldRestart();
+            string tag = which.ToString("X8");
+            if (_stopped == tag) return;
+            _stopped = tag;
+            CoopScript.Log($"own mission stopped on the guest ({killed}): the host's mission is the one that plays");
         }
 
         unsafe void Block()
