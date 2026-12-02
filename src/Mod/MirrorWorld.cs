@@ -47,6 +47,7 @@ namespace RDR2Coop.Mod
             public bool? Guarded;        // can't be hurt here (the owner's horse, a mission ally); null: not set yet
             public EntityAction Action;
             public uint Scenario;
+            public bool Frozen;          // net_entity_brain brain_isDisabled
         }
 
         sealed class MirrorVehicle
@@ -343,6 +344,8 @@ namespace RDR2Coop.Mod
             }
             bool quiet = MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet
                 || MissionProbe.InMissionScene || MissionProbe.ReleaseTick;
+            byte heardHp = m.SeenHealth ? m.Health : (byte)255;
+            var heardAct = m.Action;
             if (!quiet && m.SeenHealth && !e.Dead && e.HealthPct + 8 < m.Health)
             {
                 AUDIO.PLAY_PAIN(m.Ped, e.HealthPct < 30 ? 8 : 1, 1f, false, false);
@@ -350,6 +353,9 @@ namespace RDR2Coop.Mod
             }
             m.Health = e.HealthPct;
             m.SeenHealth = true;
+            RdoBrain.Note(e);
+            if (!quiet && !e.Dead && (e.Flags & EntityFlags.Protected) != 0)
+                RdoBrain.Ally(m.Ped, e, heardHp, heardAct, now);
 
             // The same named outfit as in the owner's game (not a random one).
             if (e.Outfit != 0 && e.Outfit != m.Outfit)
@@ -1092,6 +1098,17 @@ namespace RDR2Coop.Mod
         bool ActOut(Mirror m, EntityState e, IDictionary<byte, Puppet> puppets, long now)
         {
             var action = e.Action;
+            bool hold = MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet
+                || MissionProbe.InMissionScene || MissionProbe.ReleaseTick;
+            if (m.Frozen && action != EntityAction.Frozen)
+            {
+                if (hold) action = EntityAction.Frozen;
+                else
+                {
+                    try { ENTITY.FREEZE_ENTITY_POSITION(m.Ped, false); } catch { }
+                    m.Frozen = false;
+                }
+            }
             // Some scenarios walk about (carrying, patrolling): just follow those.
             if (action == EntityAction.Scenario && e.Velocity.Length > 0.6f) action = EntityAction.None;
             uint scenario = action == EntityAction.Scenario ? e.Scenario : 0;
@@ -1116,6 +1133,18 @@ namespace RDR2Coop.Mod
                     if (drifted) TASK.CLEAR_PED_TASKS(m.Ped, false, false);
                     PlayScenario(m.Ped, scenario, at, e.Heading);
                     m.LastTaskMs = now;
+                    break;
+                case EntityAction.Frozen:   // net_entity_brain brain_isDisabled
+                    if (!hold)
+                    {
+                        try
+                        {
+                            if (!m.Frozen) { ENTITY.FREEZE_ENTITY_POSITION(m.Ped, true); m.Frozen = true; }
+                            if (Peds.Position(m.Ped).DistanceTo(at) > 2f)
+                                ENTITY._SET_ENTITY_COORDS_AND_HEADING(m.Ped, at, e.Heading, false, false, false);
+                        }
+                        catch { }
+                    }
                     break;
                 case EntityAction.HandsUp:
                     if (changed) TASK.TASK_HANDS_UP(m.Ped, -1, 0, -1, false);

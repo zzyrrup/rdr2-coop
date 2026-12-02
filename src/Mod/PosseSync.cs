@@ -295,6 +295,7 @@ namespace RDR2Coop.Mod
                 _musicSeq = seq;
                 if (ev == _playing || MissionProbe.InMissionScene || MissionProbe.SceneSettling) return;
                 AUDIO.PREPARE_MUSIC_EVENT(ev);
+                if (ev == "MP_BH_MISSION_COMPLETE_MUSIC") CompleteScene();   // player_camp
                 if (!AUDIO.TRIGGER_MUSIC_EVENT(ev))
                 {
                     if (_refused.Add(ev)) CoopScript.Log("posse music: " + ev + " is not a piece in this game");
@@ -1605,6 +1606,20 @@ namespace RDR2Coop.Mod
             CoopScript.Log("mission card armed: " + mission);
         }
 
+        // player_camp names the two scenes that open the mission-complete card.
+        static void CompleteScene()
+        {
+            if (MissionProbe.InMissionScene || MissionProbe.SceneSettling || MissionProbe.EntityHold
+                || MissionProbe.RestartHold || MissionProbe.HostQuiet || MissionProbe.ReleaseTick)
+                return;
+            try
+            {
+                AUDIO.START_AUDIO_SCENE("Mission_Complete_Sounds");
+                AUDIO.START_AUDIO_SCENE("Mission_Complete_Enter");
+            }
+            catch { }
+        }
+
         void Finish(ServerLink link)
         {
             _tracking = false;
@@ -1644,6 +1659,7 @@ namespace RDR2Coop.Mod
             _seq++;
             _sent = "MP_BH_MISSION_COMPLETE_MUSIC";   // net_fetch
             link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, PossePlay.MusicLine(_seq, _sent));
+            CompleteScene();   // player_camp Mission_Complete_Sounds, Mission_Complete_Enter
             int cheer = RdoFeel.Index("GENERIC_CHEER");   // net_coach_holdup
             if (cheer >= 0) link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, "rdo " + cheer.ToString());
             CoopScript.Log("mission complete: " + card.Mission + " " + card.Rank + " " + seconds + "s");

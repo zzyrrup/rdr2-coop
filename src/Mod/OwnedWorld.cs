@@ -78,6 +78,8 @@ namespace RDR2Coop.Mod
 
             var scanAt = followerPositions.Select(CoopScript.ToGame).Concat(new[] { me.Position }).ToList();
             var candidates = new List<Candidate>();
+            bool quiet = MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet
+                || MissionProbe.InMissionScene || MissionProbe.ReleaseTick;
             foreach (int h in EntityScan.Peds(scanAt, EntitySelector.Radius))
             {
                 if (skip.Contains(h) || !Peds.Exists(h) || PED.IS_PED_A_PLAYER(h)) continue;
@@ -88,6 +90,11 @@ namespace RDR2Coop.Mod
                 // A card table's players stay in our game (each game seats its own; copies would sit on theirs), unless they fight.
                 if (TableGames.CardPlayer(h) && !PED.IS_PED_IN_COMBAT(h, 0)) continue;
                 if (ShopStaff.Is(h)) continue;   // each game keeps its own clerk; a copy cannot open the shop
+                // net_entity_brain brain_isHidden: a mission script that has hidden this ped
+                // keeps it. The other game must not draw a person the owner cannot see.
+                if (!quiet && !ENTITY.IS_ENTITY_DEAD(h) && PED.IS_PED_HUMAN(h) && ENTITY.IS_ENTITY_A_MISSION_ENTITY(h)
+                    && !ENTITY.IS_ENTITY_VISIBLE(h) && !ENTITY.IS_ENTITY_VISIBLE_TO_SCRIPT(h))
+                    continue;
                 bool fighting = IsHostile(h, meH, followers.Values);
                 candidates.Add(new Candidate
                 {
@@ -287,6 +294,14 @@ namespace RDR2Coop.Mod
             e.Outfit = PED._GET_PED_META_OUTFIT_HASH(h);
             if (!c.Dead) e.Action = ActionOf(h, out e.Scenario);
             if (!c.Dead && e.Action == EntityAction.None && h != 0 && h == striking) e.Action = EntityAction.Struck;
+            // net_entity_brain brain_isDisabled: a script-frozen ped stays put on the other screen.
+            if (!c.Dead && e.Action == EntityAction.None
+                && !MissionProbe.EntityHold && !MissionProbe.RestartHold && !MissionProbe.HostQuiet
+                && !MissionProbe.InMissionScene && !MissionProbe.ReleaseTick)
+            {
+                try { if (ENTITY._IS_ENTITY_FROZEN(h)) e.Action = EntityAction.Frozen; }
+                catch { }
+            }
             int veh = Peds.VehicleOf(h);
             if (veh != 0 && (_vehicles.Contains(veh) || (Sync.Trains && _trainIds.Contains(veh))))   // a wagon we send, or a train's engine
             {

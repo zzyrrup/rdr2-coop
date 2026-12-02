@@ -61,6 +61,25 @@ namespace RDR2Coop.Mod
             "PLAYER_HELPED_TOWN",            // 45 net_fetch
             "PLAYER_DISMISSES",              // 46 shop_camp_butchertable
             "PLAYER_HOLDUP_ROB",             // 47 shop_camp_butchertable
+            "NSHM_HORSE_MOUNTED_POSSE_MEMBER", // 48 net_player_vehicle
+            "NSHM_HORSE_OWNER_KICKED_YOU",   // 49 net_player_vehicle
+            "NSHM_HORSE_PARLEYED_WITH_OWNER", // 50 net_player_vehicle
+            "NET_CAMP_ILO_WHITE_FLAG_RAISE", // 51 net_camp
+            "NET_CAMP_ILO_WHITE_FLAG_LOWER", // 52 net_camp
+            "GREET_RT_FRIENDLY",             // 53 net_coach_holdup
+            "PLAYER_SURRENDER_BREAK_OUT",    // 54 net_bounty_wagon
+            "PLAYER_STOPS_AIM",              // 55 beat_chain_gang
+            "PLAYER_AIMS",                   // 56 beat_chain_gang
+            "PLAYER_FOLLOWING",              // 57 beat_chain_gang
+            "PLAYER_ENTER_DOCTOR_CATALOG_INJURED", // 58 shop_doctor
+            "PLAYER_ENTER_DOCTOR_CATALOG_HEALTHY", // 59 shop_doctor
+            "PLAYER_ENTER_GUNSMITH_CATALOG", // 60 shop_gunsmith
+            "PLAYER_FINISH_GUN_CUSTOMIZATION", // 61 shop_gunsmith
+            "PLAYER_LOITERING",              // 62 net_fetch
+            "PLAYER_ACTING_WEIRD",           // 63 net_fetch
+            "MOONSHINE_DISCARD",             // 64 moonshine_drink_item
+            "MOONSHINE_ACCEPT",              // 65 net_moonshine_property
+            "MOONSHINE_ANTAGONIZE",          // 66 net_moonshine_property
         };
 
         public static int Index(string line)
@@ -76,8 +95,10 @@ namespace RDR2Coop.Mod
         uint[] _sit, _shops;
         bool _wasDrink, _wasSmoke, _wasEat, _wasArmed, _wasRagdoll, _wasCombat, _wasItem, _wasAim, _wasShot, _wasLasso;
         bool _wasDead, _wasKo, _wasMount, _wasVeh, _wasSit, _wasShop, _honorKnown, _wasSkin, _stared, _wantedKnown;
+        bool _wasParley, _wasGun, _surrendered;
         int _lastHp, _honor, _wanted;
-        long _stareAt;
+        long _stareAt, _nearMs, _stillMs, _idleMs;
+        uint _doc, _gun;
         long _sayMs;
         int _due = -1;
         byte _who;
@@ -106,6 +127,7 @@ namespace RDR2Coop.Mod
                 _said = true;
                 CoopScript.Log("voice: " + Lines[cue] + " plays here");
             }
+            RdoBrain.OnCue(puppet.Handle, cue);
         }
 
         public unsafe void Tick(ServerLink link, int ped, IDictionary<byte, Puppet> puppets, long now)
@@ -141,6 +163,8 @@ namespace RDR2Coop.Mod
                     MISC.GET_HASH_KEY("shop_doctor"),
                     MISC.GET_HASH_KEY("shop_butcher"),
                 };
+                _doc = MISC.GET_HASH_KEY("shop_doctor");
+                _gun = MISC.GET_HASH_KEY("shop_gunsmith");
             }
             bool drink = Using(ped, _drink) || Using(ped, _drunk);
             bool smoke = Using(ped, _smoke) || Using(ped, _cigar);
@@ -184,6 +208,8 @@ namespace RDR2Coop.Mod
             if (lasso) try { hog = PED.IS_PED_HOGTIED(caught); } catch { }
             if (_sit != null) foreach (uint h in _sit) if (Using(ped, h)) sit = true;
             shop = ShopUp();
+            bool doc = ScriptUp(_doc), gun = ScriptUp(_gun);
+            bool parley = PlayerTruce.HoldFire;
             int honor = 0, wanted = 0, loot = 0;
             try { honor = MissionProbe.GInt(HonorTag.Global); } catch { }
             try { wanted = LAW.GET_WANTED_SCORE(PLAYER.PLAYER_ID()); } catch { }
@@ -194,6 +220,8 @@ namespace RDR2Coop.Mod
             if (dead && !_wasDead) cue = 28;                  // generic_mission PLAYER_DEAD
             else if (ko && !_wasKo) cue = 29;                 // generic_mission PLAYER_KO
             else if (whistle) cue = HorseDead(ped) ? 14 : 16;
+            else if (greet && parley) cue = 53;               // net_coach_holdup GREET_RT_FRIENDLY
+            else if (greet && Using(ped, _drunk)) cue = 63;   // net_fetch PLAYER_ACTING_WEIRD
             else if (greet) cue = Greet(ped, puppets, honor, hp);
             else if (antag) cue = armed ? 21 : (honor < 0 ? 20 : 22);
             else if (drink && !_wasDrink) cue = Near(ped, puppets) ? 3 : (Using(ped, _drunk) ? 38 : 0);
@@ -203,7 +231,10 @@ namespace RDR2Coop.Mod
             else if (lasso && !_wasLasso) cue = hog ? 36 : 11; // camp_horseshoeoverlook or net_coach_holdup
             else if (shot && !_wasShot) cue = Shot(aimed);
             else if (aim && !_wasAim && shop) cue = 47;       // shop_camp_butchertable PLAYER_HOLDUP_ROB
+            else if (aim && !_wasAim && Downed(aimed)) cue = 56;   // beat_chain_gang PLAYER_AIMS
             else if (aim && !_wasAim) cue = armed ? 24 : 12;  // net_fetch
+            else if (_wasAim && !aim) cue = 55;               // beat_chain_gang PLAYER_STOPS_AIM
+            else if (_surrendered && shot) cue = 54;          // net_bounty_wagon PLAYER_SURRENDER_BREAK_OUT
             else if (armed && !_wasArmed) cue = 4;
             else if (ragdoll && !_wasRagdoll) cue = 7;
             else if (combat && !_wasCombat) cue = armed ? 15 : 8;
@@ -212,16 +243,30 @@ namespace RDR2Coop.Mod
             else if (_lastHp > 0 && hp > 0 && hp < _lastHp - 8 && (sit || drink || smoke)) cue = 44;   // camp_horseshoeoverlook GENERIC_INTERRUPT
             else if (_lastHp > 0 && hp > 0 && hp < _lastHp - 20) cue = 23;   // net_fetch GENERIC_FRIGHTENED_MED
             else if (_lastHp > 0 && hp > 0 && hp < _lastHp - 8) cue = 13;
+            else if (mounted && !_wasMount && !OwnHorse(ped) && parley) cue = 50;   // net_player_vehicle
+            else if (mounted && !_wasMount && !OwnHorse(ped)) cue = 48;             // net_player_vehicle
+            else if (_wasMount && !mounted && ragdoll) cue = 49;   // net_player_vehicle NSHM_HORSE_OWNER_KICKED_YOU
             else if (_wasMount && !mounted) cue = 31;         // beat_moonshine_camp GENERIC_GOODBYE
             else if (!_wasVeh && veh && !mounted) cue = 30;   // net_fetch NICE_WAGON
             else if (sit && !_wasSit) cue = 32;               // player_camp PLAYER_SIT
+            else if (parley && !_wasParley) cue = 51;         // net_camp NET_CAMP_ILO_WHITE_FLAG_RAISE
+            else if (_wasParley && !parley) cue = 52;         // net_camp NET_CAMP_ILO_WHITE_FLAG_LOWER
+            else if (_wasDrink && !drink) cue = 64;           // moonshine_drink_item MOONSHINE_DISCARD
+            else if (_honorKnown && honor > _honor && Near(ped, puppets)) cue = 65;   // net_moonshine_property
+            else if (_honorKnown && honor < _honor && Near(ped, puppets)) cue = 66;   // net_moonshine_property
             else if (_honorKnown && honor > _honor) cue = 33; // player_horse
             else if (_honorKnown && honor < _honor) cue = 34;
+            else if (shop && !_wasShop && doc && Hurt(ped, hp)) cue = 58;   // shop_doctor
+            else if (shop && !_wasShop && doc) cue = 59;      // shop_doctor
+            else if (shop && !_wasShop && gun) cue = 60;      // shop_gunsmith
             else if (shop && !_wasShop) cue = 35;             // shop_camp_butchertable
+            else if (_wasGun && !gun) cue = 61;               // shop_gunsmith PLAYER_FINISH_GUN_CUSTOMIZATION
             else if (_wasShop && !shop) cue = 46;             // shop_camp_butchertable PLAYER_DISMISSES
             else if (skin && !_wasSkin) cue = 42;             // camp_horseshoeoverlook GREET_PLAYER_DEAD_BODY
             else if (_wasArmed && !armed && wanted > 0) cue = 43;   // net_fetch PLAYER_SURRENDER
             else if (_wantedKnown && _wanted > 0 && wanted == 0) cue = 45;   // net_fetch PLAYER_HELPED_TOWN
+            else if (Following(ped, puppets, combat, now)) cue = 57;   // beat_chain_gang PLAYER_FOLLOWING
+            else if (Loitering(ped, puppets, now)) cue = 62;  // net_fetch PLAYER_LOITERING
             else if (cue < 0) cue = Stare(ped, aim, shot, aimed, now);
 
             _wasDrink = drink;
@@ -240,7 +285,12 @@ namespace RDR2Coop.Mod
             _wasVeh = veh;
             _wasSit = sit;
             _wasShop = shop;
+            _wasGun = gun;
+            _wasParley = parley;
             _wasSkin = skin;
+            if (cue == 43) _surrendered = true;
+            if (wanted == 0) _surrendered = false;
+            if (cue == 57 || cue == 62) { _idleMs = now + 20000; _nearMs = 0; _stillMs = 0; }
             _wanted = wanted;
             _wantedKnown = true;
             _honor = honor;
@@ -306,6 +356,97 @@ namespace RDR2Coop.Mod
                     if (h != 0 && SCRIPTS.GET_NUMBER_OF_THREADS_RUNNING_THE_SCRIPT_WITH_THIS_HASH(h) > 0) return true;
             }
             catch { }
+            return false;
+        }
+
+        bool ScriptUp(uint hash)
+        {
+            if (hash == 0) return false;
+            try { return SCRIPTS.GET_NUMBER_OF_THREADS_RUNNING_THE_SCRIPT_WITH_THIS_HASH(hash) > 0; }
+            catch { return false; }
+        }
+
+        static bool OwnHorse(int ped)
+        {
+            int mount = 0;
+            try { mount = PED.GET_MOUNT(ped); } catch { return true; }
+            if (mount == 0) return true;
+            int last = 0, mine = 0;
+            try { last = PED._GET_LAST_MOUNT(ped); } catch { }
+            try
+            {
+                var horse = RDR2.Game.Player.ActiveHorse;
+                if (horse != null) mine = horse.Handle;
+            }
+            catch { }
+            return mount == mine || mount == last;
+        }
+
+        static bool Downed(int aimed)
+        {
+            if (aimed == 0) return false;
+            try
+            {
+                if (!ENTITY.IS_ENTITY_A_PED(aimed)) return false;
+                return PED.IS_PED_HOGTIED(aimed) || TASK.IS_PED_CUFFED(aimed);
+            }
+            catch { return false; }
+        }
+
+        static bool Hurt(int ped, int hp)
+        {
+            int max = 0;
+            try { max = PED.GET_PED_MAX_HEALTH(ped); } catch { }
+            return max > 0 && hp > 0 && hp * 2 < max;
+        }
+
+        bool Following(int ped, IDictionary<byte, Puppet> puppets, bool combat, long now)
+        {
+            if (combat || unchecked((int)now - (int)_idleMs) < 0) { _nearMs = 0; return false; }
+            if (!Near(ped, puppets)) { _nearMs = 0; return false; }
+            float sp = 0;
+            try { sp = ENTITY.GET_ENTITY_SPEED(ped); } catch { }
+            if (sp < 0.4f) { _nearMs = 0; return false; }
+            if (_nearMs == 0) _nearMs = now;
+            return unchecked((int)now - (int)_nearMs) > 4000;
+        }
+
+        bool Loitering(int ped, IDictionary<byte, Puppet> puppets, long now)
+        {
+            if (unchecked((int)now - (int)_idleMs) < 0) return false;
+            float sp = 1f;
+            try { sp = ENTITY.GET_ENTITY_SPEED(ped); } catch { }
+            if (sp > 0.3f) { _stillMs = 0; return false; }
+            if (_stillMs == 0) { _stillMs = now; return false; }
+            if (unchecked((int)now - (int)_stillMs) < 8000) return false;
+            _stillMs = now;
+            return BesideSomeone(ped, puppets);
+        }
+
+        static bool BesideSomeone(int ped, IDictionary<byte, Puppet> puppets)
+        {
+            var at = Peds.Position(ped);
+            System.Collections.Generic.List<int> list;
+            try { list = EntityScan.Peds(new[] { at }, 6f); }
+            catch { return false; }
+            for (int i = 0; i < list.Count; i++)
+            {
+                int h = list[i];
+                if (h == 0 || h == ped) continue;
+                try
+                {
+                    if (!PED.IS_PED_HUMAN(h) || PED.IS_PED_A_PLAYER(h) || ENTITY.IS_ENTITY_DEAD(h)) continue;
+                }
+                catch { continue; }
+                if (puppets != null)
+                {
+                    bool stand = false;
+                    foreach (var p in puppets.Values)
+                        if (p != null && p.Handle == h) stand = true;
+                    if (stand) continue;
+                }
+                if (Peds.Position(h).DistanceTo(at) < 4f) return true;
+            }
             return false;
         }
 

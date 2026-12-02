@@ -30,6 +30,7 @@ namespace RDR2Coop.Net
         Ragdoll = 4,      // knocked over, falling
         Hogtied = 5,
         Lassoed = 9,      // the rope is on them; older builds treat an unknown action as down
+        Frozen = 10,      // net_entity_brain brain_isDisabled: the owner's script froze it
         Grappled = 6,     // tackled or held: the copy stays in the hold
         KnockedOut = 7,   // fistfight knockout: stays down on every screen
         Struck = 8,       // the owner just punched this ped: the copy flinches
