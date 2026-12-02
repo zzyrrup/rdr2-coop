@@ -80,6 +80,7 @@ namespace RDR2Coop.Mod
         }
 
         static readonly Dictionary<int, int> _coil = new Dictionary<int, int>();
+        static readonly Dictionary<int, int> _coilBorn = new Dictionary<int, int>();
 
         // True only when a coil object exists. A weapon hash is not one: the
         // stand-in can read as holding the lasso while the hand is empty.
@@ -89,6 +90,13 @@ namespace RDR2Coop.Mod
         public static unsafe bool DrawLasso(int ped, uint weapon)
         {
             if (ped == 0 || !LassoThrow.IsLasso(weapon)) return false;
+            // A writhing or ragdolled ped drops every coil this makes. One dropped
+            // coil a tick is the pile of lassos on the ground.
+            try
+            {
+                if (TASK.IS_PED_IN_WRITHE(ped) || PED.IS_PED_RAGDOLL(ped)) return false;
+            }
+            catch (System.Exception) { }
             if (!WEAPON._HAS_WEAPON_ASSET_LOADED(weapon))
             {
                 WEAPON._REQUEST_WEAPON_ASSET(weapon, 31, false);
@@ -111,6 +119,9 @@ namespace RDR2Coop.Mod
                 return true;
             }
             if (_coil.TryGetValue(ped, out int made) && Exists(made)) return true;
+            // The last coil fell off. Making another every tick leaves them in a pile.
+            if (_coilBorn.TryGetValue(ped, out int born) && unchecked(System.Environment.TickCount - born) < 8000)
+                return false;
             var at = ENTITY.GET_ENTITY_COORDS(ped, true, true);
             int obj = WEAPON._CREATE_WEAPON_OBJECT(weapon, 1, at, true, 1f);
             if (!Exists(obj)) return false;
@@ -120,11 +131,13 @@ namespace RDR2Coop.Mod
             ENTITY.ATTACH_ENTITY_TO_ENTITY(obj, ped, bone, 0f, 0f, 0f, 0f, 0f, 0f, false, false, false, false, 2, true, false, false);
             ENTITY.SET_ENTITY_VISIBLE(obj, true);
             _coil[ped] = obj;
+            _coilBorn[ped] = System.Environment.TickCount;
             return true;
         }
 
         public static unsafe void StowCoil(int ped)
         {
+            _coilBorn.Remove(ped);
             if (!_coil.TryGetValue(ped, out int obj)) return;
             _coil.Remove(ped);
             if (Exists(obj)) ENTITY.DELETE_ENTITY(&obj);

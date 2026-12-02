@@ -631,6 +631,15 @@ namespace RDR2Coop.Mod
             }
         }
 
+        // The rope task only lands when the stand-in is next to the ped. Never the local player.
+        static void Beside(int ped, int target)
+        {
+            if (ped == 0 || ped == PLAYER.PLAYER_PED_ID() || !Peds.Exists(ped) || !Peds.Exists(target)) return;
+            var at = Peds.Position(target);
+            if (Peds.Position(ped).DistanceTo(at) <= 2.4f) return;
+            ENTITY.SET_ENTITY_COORDS(ped, new RDR2.Math.Vector3(at.X + 1.2f, at.Y, at.Z), false, false, false, false);
+        }
+
         // A guest hogtied or lassoed their copy of one of our NPCs: the real one gets the same rope.
         public void ApplyAction(GuestAction a, Puppet actor)
         {
@@ -642,7 +651,18 @@ namespace RDR2Coop.Mod
                 int caught = _ids.HandleFor(a.EntityId);
                 if (!Peds.Exists(caught) || ENTITY.IS_ENTITY_DEAD(caught) || PED.IS_PED_LASSOED(caught) || PED.IS_PED_HOGTIED(caught)) return;
                 int who = actor != null && actor.Exists ? actor.Handle : 0;
-                if (Peds.Exists(who)) TASK.TASK_LASSO_PED(who, caught);
+                PED._SET_PED_CAN_BE_LASSOED(caught, true);
+                PED.SET_PED_CAN_RAGDOLL(caught, true);
+                if (!MissionProbe.StoryMission)
+                    PED.SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(caught, false);
+                if (Peds.Exists(who))
+                {
+                    Beside(who, caught);
+                    Peds.DrawLasso(who, LassoThrow.Lasso);
+                    PED.SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(who, false);
+                    PED.SET_PED_KEEP_TASK(who, true);
+                    TASK.TASK_LASSO_PED(who, caught);
+                }
                 CoopScript.Log($"lassoed {ENTITY.GET_ENTITY_MODEL(caught):X8} for a guest");
                 return;
             }
@@ -676,7 +696,20 @@ namespace RDR2Coop.Mod
                     CoopScript.Log($"mission: ignored a guest hogtie on non-hostile {ENTITY.GET_ENTITY_MODEL(ped):X8}");
                     return;
                 }
-                TASK.TASK_KNOCKED_OUT_AND_HOGTIED(ped, 0f, 1);
+                PED._SET_PED_CAN_BE_LASSOED(ped, true);
+                PED.SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(ped, false);
+                int tier = actor != null && actor.Exists ? actor.Handle : 0;
+                if (Peds.Exists(tier))
+                {
+                    Beside(tier, ped);
+                    Peds.DrawLasso(tier, LassoThrow.Lasso);
+                    PED.SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(tier, false);
+                    PED.SET_PED_KEEP_TASK(tier, true);
+                    TASK.TASK_HOGTIEABLE(ped);
+                    TASK.TASK_HOGTIE_TARGET_PED(tier, ped);
+                }
+                if (!PED.IS_PED_HOGTIED(ped) && !PED.IS_PED_BEING_HOGTIED(ped))
+                    TASK.TASK_KNOCKED_OUT_AND_HOGTIED(ped, 0f, 1);
                 CoopScript.Log($"hogtied {ENTITY.GET_ENTITY_MODEL(ped):X8} for a guest");
                 return;
             }

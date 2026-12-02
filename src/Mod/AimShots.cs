@@ -273,7 +273,8 @@ namespace RDR2Coop.Mod
                 _lassoWas = winding;
                 return now < _lassoUntil;
             }
-            if (tying || !lasso) { StopLasso(ped, onHorse); return false; }
+            if (!lasso) { StopLasso(ped, onHorse); return false; }
+            if (tying) return false;
             if (!Peds.DrawLasso(ped, s.Weapon))
             {
                 if (_coilWait == 0) _coilWait = now;

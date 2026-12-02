@@ -152,6 +152,9 @@ namespace RDR2Coop.Mod
         PlayerState _sentState;
         bool _haveState;
         bool _wildSent;
+        bool _ownWasOn, _ownMountFlag, _ownArmed;
+        int _ownMount;
+        long _ownArmPending;
         Vec3 _rejectAt;
         long _rejectSince;
         long _drunkMs, _wantedMs;
@@ -1375,6 +1378,7 @@ namespace RDR2Coop.Mod
             // The browser has the keys. In a mini-game or activity (a card table, fishing, the bath...) no ride starts
             // (and F stays the game's): it counts as being down.
             if (!_browser.IsOpen) _ride.Tick(me.Handle, _down.IsDown || Activities.Busy, puppets, id => _remotes[id].Last, _link, now);
+            GuardOwnHorse(me.Handle, now);
             HorseDup.Tick(now);
             Trace("tick: share with enRage");
             ShareWithEnrage(puppets.Where(kv => kv.Value.Exists).Select(kv => (kv.Value.Handle, _link.NameOf(kv.Key))), (bubble ? _bubbleMirrors.Values.SelectMany(m => m.CopyHandles()) : _mirror.CopyHandles()).Concat(Carrying.Copies), now);
@@ -1849,12 +1853,28 @@ namespace RDR2Coop.Mod
                 catch (Exception) { }
                 try
                 {
-                    if (s.Weapon == LassoThrow.Lasso || s.Weapon == LassoThrow.Reinforced)
+                    int caught = 0;
+                    try { caught = PED._GET_LASSO_TARGET(me.Handle); }
+                    catch (Exception) { caught = 0; }
+                    bool lasso = s.Weapon == LassoThrow.Lasso || s.Weapon == LassoThrow.Reinforced;
+                    if ((caught == 0 || !Peds.Exists(caught)) && lasso)
+                        caught = RopeTarget(me.Handle);
+                    bool held = caught != 0 && Peds.Exists(caught) && !ENTITY.IS_ENTITY_DEAD(caught);
+                    if (held && !lasso)
                     {
-                        int caught = PED._GET_LASSO_TARGET(me.Handle);
-                        bool held = caught != 0 && Peds.Exists(caught) && !ENTITY.IS_ENTITY_DEAD(caught);
-                        bool tying = held && PED.IS_PED_BEING_HOGTIED(caught);
-                        if (HogtieBind.Send(s.Weapon, tying))
+                        s.Weapon = LassoThrow.Lasso;
+                        lasso = true;
+                    }
+                    if (lasso)
+                    {
+                        bool tying = false, knotted = false;
+                        if (held)
+                        {
+                            try { tying = PED.IS_PED_BEING_HOGTIED(caught); } catch (Exception) { }
+                            try { knotted = PED.IS_PED_HOGTIED(caught); } catch (Exception) { }
+                        }
+                        bool close = held && Peds.Position(me.Handle).DistanceTo(Peds.Position(caught)) < 4f;
+                        if (HogtieBind.Send(s.Weapon, tying || (knotted && close)))
                         {
                             s.Pose |= PoseFlags.Hogtying;
                             s.AimAt = ToNet(Peds.Position(caught));
@@ -2075,6 +2095,90 @@ namespace RDR2Coop.Mod
             if (_speedCapSaid || now - _fastSince < 5000) return;
             _speedCapSaid = true;
             Log("other mods: speed cap off");
+        }
+
+        // PCF_DisableMountSpawning while this player is in the saddle, and a watch
+        // for the horse the game still spawns when they get off. The flag goes on
+        // once per mount, not every tick. A one-frame flicker does not arm the watch.
+        void GuardOwnHorse(int ped, long now)
+        {
+            if (ped == 0) return;
+            bool on = false;
+            int mount = 0;
+            try
+            {
+                on = PED.IS_PED_ON_MOUNT(ped);
+                if (on) mount = PED.GET_MOUNT(ped);
+            }
+            catch (Exception) { return; }
+            if (on && mount != 0 && mount != _ownMount)
+            {
+                _ownMount = mount;
+                _ownArmPending = 0;
+                _ownArmed = false;
+                try { PED.SET_PED_CONFIG_FLAG(ped, 307, true); _ownMountFlag = true; }
+                catch (Exception) { }
+            }
+            if (!on && (_ownWasOn || _ownArmPending != 0) && !_ownArmed)
+            {
+                if (_ownArmPending == 0) _ownArmPending = now;
+                if (now - _ownArmPending >= 300)
+                {
+                    int left = _ownMount;
+                    if (!Peds.Exists(left))
+                    {
+                        try { left = PED._GET_LAST_MOUNT(ped); }
+                        catch (Exception) { left = 0; }
+                    }
+                    if (Peds.Exists(left)) HorseDup.Arm(left, now);
+                    _ownArmed = true;
+                    Log("horse: getting off, holding back a second horse");
+                }
+            }
+            if (on)
+            {
+                _ownArmPending = 0;
+                _ownArmed = false;
+            }
+            if (!on && _ownMountFlag && _ownArmed && _ownArmPending != 0 && now - _ownArmPending > 8000)
+            {
+                try { PED.SET_PED_CONFIG_FLAG(ped, 307, false); }
+                catch (Exception) { }
+                _ownMountFlag = false;
+                _ownMount = 0;
+                _ownArmed = false;
+                _ownArmPending = 0;
+            }
+            _ownWasOn = on;
+        }
+
+        // The ped this player already has on a rope, when the lasso-target read is empty.
+        static int RopeTarget(int me)
+        {
+            if (me == 0) return 0;
+            int found = 0;
+            int seen = 0;
+            try
+            {
+                foreach (int h in EntityScan.Peds(new[] { Peds.Position(me) }, 18f))
+                {
+                    if (h == me || !Peds.Exists(h)) continue;
+                    if (++seen > 12) break;
+                    int who = 0;
+                    try { who = PED._GET_LASSOER_OF_PED(h); }
+                    catch (Exception) { who = 0; }
+                    if (who != me)
+                    {
+                        try { who = PED._GET_LASSOED_LASSOER(h); }
+                        catch (Exception) { who = 0; }
+                    }
+                    if (who != me) continue;
+                    found = h;
+                    break;
+                }
+            }
+            catch (Exception) { return 0; }
+            return found;
         }
 
         // The weapon actually in the hand. A gun in the holster is not one.

@@ -1223,7 +1223,22 @@ namespace RDR2Coop.Mod
                         if (now - m.LastTaskMs > 2000)
                         {
                             m.LastTaskMs = now;
-                            TASK.TASK_KNOCKED_OUT_AND_HOGTIED(m.Ped, 0f, 1);
+                            PED._SET_PED_CAN_BE_LASSOED(m.Ped, true);
+                            PED.SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(m.Ped, false);
+                            TASK.TASK_HOGTIEABLE(m.Ped);
+                            int binder = 0;
+                            if (puppets != null && puppets.TryGetValue(_ownerId, out var tying) && tying.Exists && tying.Lassoing)
+                                binder = tying.Handle;
+                            if (binder != 0 && binder != PLAYER.PLAYER_PED_ID())
+                            {
+                                var body = Peds.Position(m.Ped);
+                                if (Peds.Position(binder).DistanceTo(body) > 2.4f)
+                                    ENTITY.SET_ENTITY_COORDS(binder, new Vector3(body.X + 1.2f, body.Y, body.Z), false, false, false, false);
+                                Peds.DrawLasso(binder, LassoThrow.Lasso);
+                                TASK.TASK_HOGTIE_TARGET_PED(binder, m.Ped);
+                            }
+                            if (!PED.IS_PED_HOGTIED(m.Ped) && !PED.IS_PED_BEING_HOGTIED(m.Ped))
+                                TASK.TASK_KNOCKED_OUT_AND_HOGTIED(m.Ped, 0f, 1);
                         }
                         break;
                     }
@@ -1249,10 +1264,13 @@ namespace RDR2Coop.Mod
                     roper = RoperFor(puppets, roper, at);
                     if (roper != 0)
                     {
-                        if (!WEAPON.HAS_PED_GOT_WEAPON(roper, LassoThrow.Lasso, 0, false))
-                            WEAPON.GIVE_WEAPON_TO_PED(roper, LassoThrow.Lasso, 1, true, false, 5, false, 0.5f, 1f, 0, false, 0f, false);
-                        WEAPON.SET_CURRENT_PED_WEAPON(roper, LassoThrow.Lasso, true, 5, false, false);
-                        WEAPON.SET_PED_CURRENT_WEAPON_VISIBLE(roper, true, false, false, false);
+                        if (roper != PLAYER.PLAYER_PED_ID())
+                        {
+                            var body = Peds.Position(m.Ped);
+                            if (Peds.Position(roper).DistanceTo(body) > 2.4f)
+                                ENTITY.SET_ENTITY_COORDS(roper, new Vector3(body.X + 1.2f, body.Y, body.Z), false, false, false, false);
+                        }
+                        Peds.DrawLasso(roper, LassoThrow.Lasso);
                         PED.SET_PED_CAN_RAGDOLL(m.Ped, true);
                         PED._SET_PED_CAN_BE_LASSOED(m.Ped, true);
                         PED.SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(m.Ped, false);
