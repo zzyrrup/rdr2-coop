@@ -14,6 +14,18 @@ namespace RDR2Coop.Mod
         public const float TeleportDistance = 8f;   // further than this: snap, don't walk
         public static int RetaskEveryMs = 150;      // re-issuing a task every frame resets its animation
 
+        // RDO corrects a remote ped on a coarse tick and lets the walk play.
+        // Restarting the task every frame is what made copies slide and cut through cover.
+        const int MeshHoldMs = 800;
+        const int HorseHoldMs = 450;
+        struct Step { public float Gap; public bool Mesh; }
+        static readonly Dictionary<int, Step> _step = new Dictionary<int, Step>();
+        static bool _meshSaid;
+
+        static bool SceneQuiet() =>
+            MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet
+            || MissionProbe.InMissionScene || MissionProbe.SceneSettling || MissionProbe.ReleaseTick;
+
         // Model streaming is asynchronous; ask and check, giving up after a
         // short wait so a bad model can't hang the game tick.
         public static bool Load(uint model)
@@ -91,8 +103,6 @@ namespace RDR2Coop.Mod
                 standing = false;
                 return 0;
             }
-            if (gap < 3f && now - lastTaskMs < RetaskEveryMs) return lastTaskMs;
-
             if (speed < 0.3f && gap < (horse ? 1f : 0.6f))
             {
                 // One standing order, then leave it be so its idle animations
@@ -106,17 +116,58 @@ namespace RDR2Coop.Mod
                 return now;
             }
 
-            // Aim a little ahead so the ped doesn't stop and start between
-            // snapshots. Blend 1 = walk, 2 = run/canter, 3 = sprint/gallop.
-            var ahead = CoopScript.ToGame(position + velocity * (horse ? 0.6f : 0.5f));
-            // The velocity is the sender's, unclamped. A horse past a stock gallop
-            // takes the next gait (4) so it keeps stepping instead of sliding.
+            // Blend 1 = walk, 2 = run/canter, 3 = sprint/gallop. RAGE sets this on the
+            // task that is already playing. A new task every packet is what slid them.
             float blend = gap > snapAt ? 3f
                         : horse ? (speed > 14f ? 4f : speed > 9f ? 3f : speed > 3.5f ? 2f : 1f)
                                 : (speed > 5.5f ? 3f : speed > 2.2f ? 2f : 1f);
-            TASK.TASK_GO_STRAIGHT_TO_COORD(ped, ahead, blend, -1, heading, horse ? 0.5f : 0.2f, 0);
+            int hold = horse ? HorseHoldMs : MeshHoldMs;
+            if (!standing && lastTaskMs != 0 && now - lastTaskMs < hold && gap < (horse ? 10f : 8f))
+            {
+                Pace(ped, blend);
+                return lastTaskMs;
+            }
+
+            // A short lead, one or two snapshots, the way a RAGE clone predicts.
+            // Half a second ahead made them run past the real spot and turn around.
+            var ahead = CoopScript.ToGame(position + velocity * (horse ? 0.35f : 0.15f));
+            // On foot, walk the navmesh the way RDO does, so a lawman goes around the
+            // jail instead of through the wall. A mesh that made no progress (an interior
+            // with no mesh) falls back to the straight walk. Horses stay on the straight
+            // order: the owner's samples already are the path, and a road route would
+            // pull them off the trail she actually rode. No mesh query during a scene hold.
+            bool mesh = false;
+            if (!horse && !SceneQuiet())
+            {
+                mesh = true;
+                if (_step.TryGetValue(ped, out var prev) && prev.Mesh && gap > prev.Gap - 0.25f)
+                    mesh = false;
+            }
+            if (mesh)
+            {
+                // Same arguments as the game's own navmesh go-to: stop within a metre,
+                // flag 4, heading 40000 so the walk does not spin at the end.
+                TASK.TASK_FOLLOW_NAV_MESH_TO_COORD(ped, ahead, blend, -1, 1.0f, 4, 40000f);
+                if (!_meshSaid)
+                {
+                    _meshSaid = true;
+                    CoopScript.Log("path: on-foot copies follow the navmesh, and that walk is left alone until the route changes");
+                }
+            }
+            else TASK.TASK_GO_STRAIGHT_TO_COORD(ped, ahead, blend, -1, heading, horse ? 0.5f : 0.2f, 0);
+            _step[ped] = new Step { Gap = gap, Mesh = mesh };
+            if (_step.Count > 400) _step.Clear();
             standing = false;
             return now;
+        }
+
+        // The gait of the task already playing. A new task would restart the step.
+        // Not during a scene hold: that tick stays off ped natives it did not already need.
+        static void Pace(int ped, float blend)
+        {
+            if (SceneQuiet() || !Exists(ped)) return;
+            PED.SET_PED_MAX_MOVE_BLEND_RATIO(ped, blend);
+            TASK.SET_PED_DESIRED_MOVE_BLEND_RATIO(ped, blend);
         }
 
         // A mounted ped ridden after a networked position by ordering the rider, never the horse, and never moved by
@@ -125,7 +176,6 @@ namespace RDR2Coop.Mod
         {
             if (lastTaskMs == 0) standing = false;
             float gap = Position(rider).DistanceTo(CoopScript.ToGame(position));
-            if (gap < 3f && now - lastTaskMs < RetaskEveryMs) return lastTaskMs;
             float speed = velocity.Length;
             if (speed < 0.3f && gap < 1.5f)
             {
@@ -134,8 +184,13 @@ namespace RDR2Coop.Mod
                 standing = true;
                 return now;
             }
-            var ahead = CoopScript.ToGame(position + velocity * 0.6f);
             float blend = speed > 14f ? 4f : speed > 9f ? 3f : speed > 3.5f ? 2f : 1f;
+            if (!standing && lastTaskMs != 0 && now - lastTaskMs < HorseHoldMs && gap < 10f)
+            {
+                Pace(rider, blend);
+                return lastTaskMs;
+            }
+            var ahead = CoopScript.ToGame(position + velocity * 0.35f);
             TASK.TASK_GO_STRAIGHT_TO_COORD(rider, ahead, blend, -1, heading, 0.5f, 0);
             standing = false;
             return now;

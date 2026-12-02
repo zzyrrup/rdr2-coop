@@ -122,7 +122,7 @@ namespace RDR2Coop.Mod
 
         /// <summary>The host is in a story mission and this guest is in the party. Her enemies stay when no copy is standing in yet.</summary>
         public static bool HostStory;
-        bool _fightSaid;
+        bool _fightSaid, _combatSaid;
 
         /// <summary>Everything this mirror made (copies, their vehicles, stand-in drivers, trains): our own world never
         /// sends these on (bubbles).</summary>
@@ -623,6 +623,9 @@ namespace RDR2Coop.Mod
                 return;
             }
 
+            // Online leaves a fighting ped on its combat task. Walking them to the
+            // packet is what made lawmen slide instead of shoot.
+            if (KeepFight(m, e, puppets, now)) return;
             // A riderless horse right next to us: we may be getting on it; held still till we're on (then Take).
             if ((e.Flags & EntityFlags.Animal) != 0 && PED._IS_THIS_MODEL_A_HORSE(m.Model) && PED._IS_MOUNT_SEAT_FREE(m.Ped, -1)
                 && Peds.Position(m.Ped).DistanceTo(Game.Player.Character.Position) < 3f) return;
@@ -1246,6 +1249,39 @@ namespace RDR2Coop.Mod
             m.BusyUntilMs = now + duration;
             m.LastTaskMs = now;
             m.Standing = false;
+        }
+
+        // Her enemy, aimed at one of us. The combat task stays. A walk task would
+        // cancel the shot. A scene hold does not start a new one. Far behind the
+        // packet, they are put back, then the task is given again next time.
+        bool KeepFight(Mirror m, EntityState e, IDictionary<byte, Puppet> puppets, long now)
+        {
+            if (e.Dead || e.Aim == 0 || (e.Flags & EntityFlags.Hostile) == 0) return false;
+            if (MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet
+                || MissionProbe.InMissionScene || MissionProbe.SceneSettling || MissionProbe.ReleaseTick)
+                return false;
+            int who = e.Aim == _myId ? PLAYER.PLAYER_PED_ID()
+                : puppets != null && puppets.TryGetValue(e.Aim, out var fighter) && fighter.Exists ? fighter.Handle : 0;
+            if (who == 0 || !Peds.Exists(who)) return false;
+            bool gun = e.Weapon != 0 && WEAPON.IS_WEAPON_A_GUN(e.Weapon);
+            if (!PED.IS_PED_IN_COMBAT(m.Ped, who))
+            {
+                if (now - m.LastTaskMs < 1000) return true;
+                m.LastTaskMs = now;
+                m.Standing = false;
+                PED.SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(m.Ped, false);
+                if (!gun) PED.SET_PED_TO_PLAYER_WEAPON_DAMAGE_MODIFIER(m.Ped, 0f);
+                TASK.TASK_COMBAT_PED(m.Ped, who, 0, 16);
+                if (!_combatSaid)
+                {
+                    _combatSaid = true;
+                    CoopScript.Log("fight: her enemies keep the combat task, the way online does");
+                }
+            }
+            float gap = Peds.Position(m.Ped).DistanceTo(CoopScript.ToGame(e.Position));
+            if (gap > 14f)
+                ENTITY._SET_ENTITY_COORDS_AND_HEADING(m.Ped, CoopScript.ToGame(e.Position), e.Heading, false, false, false);
+            return true;
         }
 
         Vector3 TargetOf(EntityState e, IDictionary<byte, Puppet> puppets)
