@@ -87,7 +87,8 @@ namespace RDR2Coop.Mod
         bool _menuLater, _menuWaitSaid, _notSendingSaid, _shopOpen, _atDoor, _wasDrinking, _wasEating, _wasSmoke, _wasGuitar;
         Vector3 _doorPos;
         float _doorHeading;
-        uint _drink, _eat, _smoke, _guitar;
+        uint _drink, _eat, _smoke, _guitar, _itemId, _itemState;
+        int _lastHp;
         string _status = "";
         int _callAt;
         string _callWhere = "";
@@ -1779,6 +1780,40 @@ namespace RDR2Coop.Mod
             Hand(ped, _eat, ref _wasEating, "Eat");
             Hand(ped, _smoke, ref _wasSmoke, "Smoke");
             Hand(ped, _guitar, ref _wasGuitar, "Guitar");
+            NoteItem(ped);
+        }
+
+        // A satchel tonic is an item task, not the camp drinking scenario. The
+        // stand-in plays that same task, bottle and all. A hard hit sends a pain
+        // bark the game already has, so both of you hear the grunt.
+        void NoteItem(int ped)
+        {
+            bool on = false;
+            uint item = 0, state = 0;
+            try
+            {
+                on = TASK.IS_PED_RUNNING_TASK_ITEM_INTERACTION(ped);
+                if (on)
+                {
+                    item = TASK.GET_ITEM_INTERACTION_ITEM_ID(ped);
+                    state = TASK.GET_ITEM_INTERACTION_STATE(ped);
+                }
+            }
+            catch (Exception) { return; }
+            if (on && item != 0 && state != 0 && (item != _itemId || state != _itemState))
+            {
+                _itemId = item;
+                _itemState = state;
+                _link.SendNotice(Protocol.Broadcast, NoticeKind.Emote, "item " + item.ToString("X8") + " " + state.ToString("X8"));
+                Log("item: using " + item.ToString("X8") + " (" + state.ToString("X8") + ")");
+            }
+            if (!on) { _itemId = 0; _itemState = 0; }
+            int hp;
+            try { hp = ENTITY.GET_ENTITY_HEALTH(ped); }
+            catch (Exception) { return; }
+            if (_lastHp > 0 && hp > 0 && hp < _lastHp - 8 && !ENTITY.IS_ENTITY_DEAD(ped))
+                _link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, "pain " + (hp < _lastHp - 40 ? "8" : "1"));
+            _lastHp = hp;
         }
 
         void Hand(int ped, uint hash, ref bool was, string label)

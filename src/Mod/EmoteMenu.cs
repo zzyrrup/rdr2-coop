@@ -23,6 +23,9 @@ namespace RDR2Coop.Mod
         public Keys Key;   // [Keys] EmoteMenu: opens the list (empty = the co-op menu's row only)
         sealed class Pending { public byte Who; public int Index; public long Since = -1; }   // Who 0: us
         readonly List<Pending> _pending = new List<Pending>();   // one per player at most
+        struct Used { public byte Who; public uint Item, State; }
+        readonly List<Used> _items = new List<Used>();
+        bool _itemSaid;
         readonly Dictionary<byte, BlastGate> _gates = new Dictionary<byte, BlastGate>();   // 5 notices a second per sender
         readonly HashSet<string> _asked = new HashSet<string>(), _missing = new HashSet<string>();
 
@@ -47,7 +50,21 @@ namespace RDR2Coop.Mod
         // A partner's Emote notice: "play <index>" from someone in the roster, 5 a second at most.
         public void OnNotice(byte from, string text, ServerLink link, long now)
         {
-            if (!Allowed || from == link.MyId || !link.Roster.Any(e => e.Id == from)) return;
+            if (from == link.MyId || !link.Roster.Any(e => e.Id == from)) return;
+            if (text != null && text.StartsWith("item "))
+            {
+                var parts = text.Split(' ');
+                uint item, state;
+                if (parts.Length == 3 && uint.TryParse(parts[1], System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture, out item)
+                    && uint.TryParse(parts[2], System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture, out state)
+                    && item != 0 && state != 0)
+                {
+                    _items.RemoveAll(u => u.Who == from);
+                    _items.Add(new Used { Who = from, Item = item, State = state });
+                }
+                return;
+            }
+            if (!Allowed) return;
             if (!_gates.TryGetValue(from, out var gate)) _gates[from] = gate = new BlastGate();
             if (!gate.Allow(now)) return;
             int i = EmoteList.Parse(text);
@@ -63,6 +80,19 @@ namespace RDR2Coop.Mod
         // Every tick while connected, after the stand-ins are placed: loads what's asked for, then plays it.
         public void Tick(ServerLink link, int myPed, bool down, Dictionary<byte, Puppet> puppets, long now)
         {
+            bool quiet = MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet
+                || MissionProbe.InMissionScene || MissionProbe.ReleaseTick;
+            if (!quiet)
+            {
+                foreach (var u in _items.ToList())
+                {
+                    Puppet puppet;
+                    if (puppets == null || !puppets.TryGetValue(u.Who, out puppet) || !puppet.Exists) { _items.Remove(u); continue; }
+                    puppet.PlayItem(u.Item, u.State);
+                    _items.Remove(u);
+                    if (!_itemSaid) { _itemSaid = true; CoopScript.Log("item: her tonic plays on your screen, bottle and all"); }
+                }
+            }
             if (Cutscenes.Playing || MissionProbe.InMissionScene || down)
                 _pending.RemoveAll(p => EmoteList.OneShot(p.Index));
             if (_pending.Count == 0) return;
@@ -102,6 +132,7 @@ namespace RDR2Coop.Mod
         public void Clear()
         {
             _pending.Clear();
+            _items.Clear();
             _gates.Clear();
             foreach (var d in _asked) STREAMING.REMOVE_ANIM_DICT(d);
             _asked.Clear();

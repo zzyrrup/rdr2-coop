@@ -35,6 +35,9 @@ namespace RDR2Coop.Mod
         bool _failPending, _failHeld, _waitHost;
         readonly HashSet<string> _refused = new HashSet<string>();
         readonly List<(byte who, int which)> _due = new List<(byte, int)>();
+        byte _painWho;
+        int _painId = -1;
+        bool _voiceSaid;
         uint _greet, _antag, _whistle;
         long _lipsMs = -1000, _lipsSend = -1000, _heardUntil;
         int _roadAt;
@@ -224,13 +227,21 @@ namespace RDR2Coop.Mod
                 {
                     Puppet puppet;
                     if (puppets != null && puppets.TryGetValue(_due[i].who, out puppet) && puppet.Exists
-                        && (link.IAmHost || SpeechTap.AudioLive))
+                        && !SpeechTap.AudioLive)
                     {
                         Play(puppet.Handle, _due[i].which);
                         if (_due[i].which == 2) puppet.CallHorse(now);
+                        if (!_voiceSaid)
+                        {
+                            _voiceSaid = true;
+                            CoopScript.Log("voice: her line plays here, from the game, not a relay");
+                        }
                     }
                 }
                 _due.Clear();
+                if (_painId >= 0 && puppets != null && puppets.TryGetValue(_painWho, out var hurt) && hurt.Exists && !SpeechTap.AudioLive)
+                    AUDIO.PLAY_PAIN(hurt.Handle, _painId, 1f, false, false);
+                _painId = -1;
             }
             bool cinematic = Cutscenes.Playing || MissionProbe.InMissionScene;
             bool failing = _waitHost || (!quiet && _failUntil != 0 && unchecked(Environment.TickCount - _failUntil) < 0);
@@ -379,6 +390,16 @@ namespace RDR2Coop.Mod
                 CoopScript.Log("her line: " + caption);
                 return;
             }
+            if (text != null && text.StartsWith("pain ") && from != link.MyId)
+            {
+                int pain;
+                if (int.TryParse(text.Substring(5), out pain) && pain >= 0 && pain <= 12)
+                {
+                    _painWho = from;
+                    _painId = pain;
+                }
+                return;
+            }
             int say = PossePlay.ParseSay(text);
             if (say < 0 || from == link.MyId || _due.Count > 8) return;
             _due.Add((from, say));
@@ -406,6 +427,7 @@ namespace RDR2Coop.Mod
             _last = null;
             _due.Clear();
             _lipsSent = null;
+            _painId = -1;
             _lipsPlayer = false;
             _lipsWas = false;
             _guestLips = false;
@@ -1429,7 +1451,6 @@ namespace RDR2Coop.Mod
 
         void Mouths(ServerLink link, IDictionary<byte, Puppet> puppets)
         {
-            if (!link.IAmHost && !SpeechTap.AudioLive) return;
             if (link.IAmHost || _lipsUntil == 0 || unchecked(Environment.TickCount - _lipsUntil) >= 0)
             {
                 if (!link.IAmHost) ClearFace();

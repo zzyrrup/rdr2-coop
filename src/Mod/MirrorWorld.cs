@@ -37,6 +37,8 @@ namespace RDR2Coop.Mod
             public int AliveReadings;   // alive readings since that death
             public long BusyUntilMs;
             public bool Standing;
+            public byte Health = 255;
+            public bool SeenHealth;
             public int Blip;
             public bool HogtieSent;
             public bool OwnerRope;
@@ -122,7 +124,7 @@ namespace RDR2Coop.Mod
 
         /// <summary>The host is in a story mission and this guest is in the party. Her enemies stay when no copy is standing in yet.</summary>
         public static bool HostStory;
-        bool _fightSaid, _combatSaid;
+        bool _fightSaid, _combatSaid, _hurtSaid;
 
         /// <summary>Everything this mirror made (copies, their vehicles, stand-in drivers, trains): our own world never
         /// sends these on (bubbles).</summary>
@@ -339,6 +341,15 @@ namespace RDR2Coop.Mod
                 if (guarded) { ENTITY.SET_ENTITY_INVINCIBLE(m.Ped, true); ENTITY.SET_ENTITY_CAN_BE_DAMAGED(m.Ped, false); }
                 m.Guarded = guarded;
             }
+            bool quiet = MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet
+                || MissionProbe.InMissionScene || MissionProbe.ReleaseTick;
+            if (!quiet && m.SeenHealth && !e.Dead && e.HealthPct + 8 < m.Health)
+            {
+                AUDIO.PLAY_PAIN(m.Ped, e.HealthPct < 30 ? 8 : 1, 1f, false, false);
+                if (!_hurtSaid) { _hurtSaid = true; CoopScript.Log("voice: a hit on her people plays here too"); }
+            }
+            m.Health = e.HealthPct;
+            m.SeenHealth = true;
 
             // The same named outfit as in the owner's game (not a random one).
             if (e.Outfit != 0 && e.Outfit != m.Outfit)
