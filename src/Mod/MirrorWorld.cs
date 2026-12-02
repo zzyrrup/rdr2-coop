@@ -192,7 +192,7 @@ namespace RDR2Coop.Mod
                     unsafe { PED.GET_PED_LAST_DAMAGE_BONE(kv.Value.Ped, &b); }
                     uint how = PED.GET_PED_CAUSE_OF_DEATH(kv.Value.Ped);
                     link.SendHit(owner, kv.Key, Hit.Kill, b, how);
-                    Blood.Spray(kv.Value.Ped, b == Hit.HeadBone, how, true);
+                    Blood.Spray(kv.Value.Ped, b == Hit.HeadBone, how, false, b);
                     CoopScript.Log($"copy {kv.Key} ({kv.Value.Model:X8}) killed in our game by us (cause {how:X8}): told {owner}'s game to kill it");
                     continue;
                 }
@@ -241,7 +241,7 @@ namespace RDR2Coop.Mod
                         kv.Value.BusyUntilMs = now + react;
                     }
                     link.SendHit(owner, kv.Key, (short)Math.Min(damage, Hit.MaxDamage), bone, weapon);   // more is dropped as a bad packet
-                    Blood.Spray(kv.Value.Ped, bone == Hit.HeadBone, weapon, true);
+                    Blood.Spray(kv.Value.Ped, bone == Hit.HeadBone, weapon, false, bone);
                     if (now - _hitLogMs > 1000) { _hitLogMs = now; CoopScript.Log($"hit sent to {owner}'s game: copy {kv.Key}, damage {damage}"); }
                 }
             }
@@ -453,7 +453,7 @@ namespace RDR2Coop.Mod
                 {
                     m.BloodPool = true;
                     Blood.Pool(m.Ped);
-                    Blood.Spray(m.Ped, false);
+                    Blood.Spray(m.Ped, false, 0, true, WoundMark.ChestBone);
                 }
                 return;
             }

@@ -2455,6 +2455,9 @@ static class NetTests
         Check(RopeHold.Stay(true, true, false, false) && RopeHold.Stay(true, false, true, false) && !RopeHold.Stay(true, false, true, true), "the rope stays until the owner has had it and cleared it");
         Check(RopeHold.Done(true, false) && !RopeHold.Done(true, true) && !RopeHold.Done(false, false), "a cleared rope is finished");
         Check(!HogtieBind.Send(LassoThrow.Lasso, false) && !HogtieBind.Send(1, true), "a loose rope or another weapon is not a hogtie");
+        Check(WoundMark.Fire(true, false, 14412, 0x169F59F7) && WoundMark.Fire(true, true, 0, 0) && WoundMark.Fire(true, false, 0, 0x169F59F7), "a body shot, a head shot, and a gun are marked on the other screen");
+        Check(!WoundMark.Fire(false, true, Hit.HeadBone, 0x169F59F7) && !WoundMark.Fire(true, false, 0, 0), "the screen that already fired, and a bare flinch, are not marked again");
+        Check(WoundMark.AimBone(false, 14412) == 14412 && WoundMark.AimBone(true, 0) == Hit.HeadBone && WoundMark.AimBone(false, 0) == WoundMark.ChestBone, "the round goes into the bone that was hit, or the chest");
         Check(ReloadCue.Send(true, 0x169F59F7) && !ReloadCue.Send(false, 0x169F59F7), "a gun that is reloading is sent");
         Check(!ReloadCue.Send(true, 0) && !ReloadCue.Send(true, LassoThrow.Lasso) && !ReloadCue.Send(true, LassoThrow.Reinforced), "empty hands and a lasso are not a reload");
         Check(BrawlStrike.Again(1000, 0) && BrawlStrike.Again(1000, 200) && !BrawlStrike.Again(1000, 500), "the hold is sent again while it lasts");

@@ -73,7 +73,7 @@ namespace RDR2Coop.Mod
         static int _ped;
         static long _ms = -10000;
 
-        public static void Spray(int ped, bool head, uint weapon = 0, bool round = true)
+        public static void Spray(int ped, bool head, uint weapon = 0, bool round = true, int bone = 0)
         {
             if (ped == 0 || Quiet() || !PED.IS_PED_HUMAN(ped)) return;
             int tick = Environment.TickCount;
@@ -84,33 +84,34 @@ namespace RDR2Coop.Mod
             PED.APPLY_PED_DAMAGE_PACK(ped, "PD_Blood_Spray", 0f, head ? 1.6f : 1f);
             _ped = ped;
             _ms = Environment.TickCount;
-            // A hit that already arrived on the wire is the hit. A second round
-            // is only for a wound this game has not already fired.
-            if (head && round) Cue(ped, weapon);
+            // The screen that did not fire this shot. A body wound uses that bone,
+            // so the hole and the blood are not only painted on for a head shot.
+            if (WoundMark.Fire(round, head, bone, weapon)) Cue(ped, weapon, WoundMark.AimBone(head, bone));
         }
 
-        // HeadBleed V2 only builds its gore when this game sees a projectile hit.
-        // A synced head wound is a script hit, so this fires a 0-damage round
-        // into the head the other game already counted. No owner, so it is not
-        // a second kill. Quiet ticks do not reach this.
-        static void Cue(int ped, uint weapon)
+        // HeadBleed and the game's own bullet mark only build when this game sees
+        // a projectile. A synced wound is a script hit, so this fires a 0-damage
+        // round into the same bone. No owner, so it is not a second kill.
+        // Visible, so the hole and the blood show. Quiet, so the shot is not heard twice.
+        static void Cue(int ped, uint weapon, int bone)
         {
             if (weapon != 0 && (WEAPON.IS_WEAPON_MELEE_WEAPON(weapon) || (!WEAPON.IS_WEAPON_A_GUN(weapon) && !WEAPON.IS_WEAPON_BOW(weapon))))
                 return;
+            if (bone == 0) bone = Hit.HeadBone;
             if (weapon == 0) weapon = 0x169F59F7;
             long now = Environment.TickCount;
             for (int i = 0; i < _cue.Length; i++)
-                if (_cue[i].Ped == ped && unchecked(now - _cue[i].Ms) < 800) return;
-            Vector3 at = PED.GET_PED_BONE_COORDS(ped, Hit.HeadBone, 0f, 0f, 0f);
+                if (_cue[i].Ped == ped && unchecked(now - _cue[i].Ms) < 200) return;
+            Vector3 at = PED.GET_PED_BONE_COORDS(ped, bone, 0f, 0f, 0f);
             if (at.X * at.X + at.Y * at.Y + at.Z * at.Z < 1f) return;
-            Vector3 from = at + ENTITY.GET_ENTITY_FORWARD_VECTOR(ped) * 0.12f;
-            MISC.SHOOT_SINGLE_BULLET_BETWEEN_COORDS(from, at, 0, true, weapon, 0, false, true, 1000f, false);
+            Vector3 from = at + ENTITY.GET_ENTITY_FORWARD_VECTOR(ped) * 0.2f;
+            MISC.SHOOT_SINGLE_BULLET_BETWEEN_COORDS(from, at, 0, true, weapon, 0, false, false, 1000f, false);
             int slot = 0;
             long oldest = long.MaxValue;
             for (int i = 0; i < _cue.Length; i++)
                 if (_cue[i].Ms < oldest) { oldest = _cue[i].Ms; slot = i; }
             _cue[slot] = (ped, now);
-            if (!_said) { _said = true; CoopScript.Log("gore: head hit played on this game so HeadBleed sees it too"); }
+            if (!_said) { _said = true; CoopScript.Log("gore: the other player's shot played on this body"); }
         }
 
         public static void Pool(int ped)

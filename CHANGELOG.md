@@ -5,6 +5,7 @@ the server's relay.py together with the mod.
 
 ## Unreleased
 
+- A shot from either player puts the bullet hole and the blood on that same body on the other screen. A chest shot is marked on the chest, not only a head shot. The screen that already fired the bullet is not marked again. A corpse still gets the mark when the hit itself was missed.
 - The version reads 0.9.0-beta.8.8 and the protocol stays 13. A short cutscene read stays inside the buffer. An NPC that leaves and comes back within two minutes keeps its id. Companion play stays off unless CompanionPlay=Yes. Real bullets, adoption, and the brawl defence are in the tree (Gunfire, Melee, Adoption, Companion) and are not on the tick yet.
 - A lasso wind-up plays through on the other screen, and the catch plays once on that same person. The rope is not restarted every frame, and the person is not pinned to the stand-in. A stand-in that has fallen behind still walks to the packet, and on foot a long gap is a catch-up. The rear rider's lasso stays in the weapon list. A quiet hold does not start it.
 - A lasso spin and the throw that follows it show on the other screen, on foot and on horseback. Either rider on a shared horse can throw, and that throw shows on the other screen. A quiet hold does not start it.

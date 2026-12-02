@@ -460,9 +460,9 @@ namespace RDR2Coop.Mod
             if (hit.Damage == Hit.Kill)
             {
                 ENTITY.SET_ENTITY_HEALTH(ped, 0, inflictor);
-                if (person) { Blood.Spray(ped, head, hit.Weapon, true); Blood.Pool(ped); }
+                if (person) { Blood.Spray(ped, head, hit.Weapon, true, hit.Bone); Blood.Pool(ped); }
             }
-            else if (person) Blood.Spray(ped, head, hit.Weapon, true);
+            else if (person) Blood.Spray(ped, head, hit.Weapon, true, hit.Bone);
             else if (fists && Peds.Exists(ped) && !ENTITY.IS_ENTITY_DEAD(ped) && Peds.Exists(inflictor))
             {
                 PED.SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(ped, false);

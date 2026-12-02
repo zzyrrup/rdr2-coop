@@ -1513,7 +1513,7 @@ namespace RDR2Coop.Mod
                 {
                     int body = _bubbleMode && _bubbleMirrors.TryGetValue(from, out var woundMirror)
                         ? woundMirror.BodyOf(hit.EntityId) : _mirror.BodyOf(hit.EntityId);
-                    if (body != 0) Blood.Spray(body, hit.Bone == Hit.HeadBone, hit.Weapon, true);
+                    if (body != 0) Blood.Spray(body, hit.Bone == Hit.HeadBone, hit.Weapon, true, hit.Bone);
                 }
                 // Only players in our area can shoot our NPCs.
                 if (_remotes.TryGetValue(from, out var r) && r.HasLast && (_bubbleMode ? _linked.Contains(from) : _owner == _link.MyId && r.Last.Following == _link.MyId))

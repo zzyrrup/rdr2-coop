@@ -149,4 +149,17 @@ namespace RDR2Coop.Net
         public static bool Send(bool reloading, uint weapon) =>
             reloading && weapon != 0 && weapon != LassoThrow.Lasso && weapon != LassoThrow.Reinforced;
     }
+
+    // The other screen did not fire this bullet. A head, a reported bone, or a weapon
+    // still gets a round there. A bare flinch does not.
+    public static class WoundMark
+    {
+        public const int ChestBone = 14413;   // SKEL_Spine3
+
+        public static bool Fire(bool round, bool head, int bone, uint weapon) =>
+            round && (head || bone != 0 || weapon != 0);
+
+        public static int AimBone(bool head, int bone) =>
+            bone != 0 ? bone : head ? Hit.HeadBone : ChestBone;
+    }
 }
