@@ -245,8 +245,8 @@ namespace RDR2Coop.Mod
             return true;
         }
         uint _whyLogged, _mismatchLogged;
-        bool _lassoWas, _lassoSpin, _lassoSaidSpin, _lassoSaidThrow;
-        long _lassoUntil, _lassoNext;
+        bool _lassoWas, _lassoSpin, _lassoSaidSpin, _lassoSaidThrow, _coilSaid, _coilMiss;
+        long _lassoUntil, _lassoNext, _coilWait;
         Vec3 _lassoAt;
 
         // The spin, then the throw, on this stand-in. On foot, on a horse, and from
@@ -266,10 +266,26 @@ namespace RDR2Coop.Mod
                 return now < _lassoUntil;
             }
             if (tying || !lasso) { StopLasso(ped, onHorse); return false; }
-            // Point 5, once. A repeated give was wiping the spin, so the other
-            // screen stayed empty-handed while this one had the loop in the air.
-            Peds.DrawLasso(ped, s.Weapon);
-            if (!WEAPON.HAS_PED_GOT_WEAPON(ped, s.Weapon, 0, false)) return false;
+            // The spin is the aim task, and it only shows when a coil object
+            // exists. A hash with an empty hand is what the last clip showed.
+            if (!Peds.DrawLasso(ped, s.Weapon))
+            {
+                if (_coilWait == 0) _coilWait = now;
+                else if (!_coilMiss && now - _coilWait > 5000)
+                {
+                    _coilMiss = true;
+                    CoopScript.Log("lasso: the stand-in still has no coil object");
+                }
+                return false;
+            }
+            if (!_coilSaid)
+            {
+                _coilSaid = true;
+                int coil = WEAPON.GET_CURRENT_PED_WEAPON_ENTITY_INDEX(ped, 5);
+                CoopScript.Log(Peds.Exists(coil)
+                    ? $"lasso: the coil object is in the stand-in's hand ({coil})"
+                    : "lasso: the game did not spawn the coil, so the lasso weapon object is on the hand");
+            }
             DropMiss(ped, now, catching);
             bool toss = LassoThrow.Throw(_lassoWas, winding, true);
             _lassoWas = winding;
@@ -329,6 +345,8 @@ namespace RDR2Coop.Mod
         void StopLasso(int ped, bool onHorse)
         {
             _lassoWas = false;
+            _coilWait = 0;
+            Peds.StowCoil(ped);
             if (!_lassoSpin) return;
             _lassoSpin = false;
             if (onHorse) WEAPON._HOLSTER_PED_WEAPONS(ped, false, false, false, false);

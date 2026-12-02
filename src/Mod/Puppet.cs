@@ -102,8 +102,7 @@ namespace RDR2Coop.Mod
             // The lasso is not a gun draw. Forcing it in again cancels the spin.
             if (LassoThrow.IsLasso(weapon))
             {
-                Peds.DrawLasso(_ped, weapon);
-                if (WEAPON.HAS_PED_GOT_WEAPON(_ped, weapon, 0, false)) { _equipMisses = 0; return true; }
+                if (Peds.DrawLasso(_ped, weapon)) { _equipMisses = 0; return true; }
                 _equipMisses++;
                 return false;
             }
@@ -458,8 +457,7 @@ namespace RDR2Coop.Mod
             if (MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet
                 || MissionProbe.InMissionScene || MissionProbe.ReleaseTick)
                 return _lassoing && now - _lassoMs < 1200 && NearPacket(s);
-            Peds.DrawLasso(_ped, s.Weapon);
-            if (!WEAPON.HAS_PED_GOT_WEAPON(_ped, s.Weapon, 0, false)) return false;
+            if (!Peds.DrawLasso(_ped, s.Weapon)) return false;
             if (_lassoing && now - _lassoMs < 1200) return NearPacket(s);
             int victim = LassoVictim(s, _lassoVictim);
             if (victim == 0) return false;
@@ -519,8 +517,7 @@ namespace RDR2Coop.Mod
             if (_hogtying && _hogtieVictim != 0 && Peds.Exists(_hogtieVictim)
                 && (PED.IS_PED_BEING_HOGTIED(_hogtieVictim) || PED.IS_PED_HOGTIED(_hogtieVictim)))
                 return true;
-            Peds.DrawLasso(_ped, s.Weapon);
-            if (!WEAPON.HAS_PED_GOT_WEAPON(_ped, s.Weapon, 0, false)) return false;
+            if (!Peds.DrawLasso(_ped, s.Weapon)) return false;
             int victim = 0;
             float best = 3.5f;
             int me = PLAYER.PLAYER_PED_ID();
