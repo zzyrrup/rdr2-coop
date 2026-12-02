@@ -23,6 +23,7 @@ namespace RDR2Coop.Mod
         readonly HashSet<uint> _own = new HashSet<uint>();
         bool _on, _warned, _ownReady;
         long _lastScan, _lastStop;
+        int _quietUntil;
         string _stopped;
 
         public bool On => _on;
@@ -65,6 +66,7 @@ namespace RDR2Coop.Mod
         {
             if (MissionProbe.RestartHold || MissionProbe.EntityHold || MissionProbe.HostQuiet || MissionProbe.ScriptStarted) return;
             if (now - _lastStop < 500) return;
+            if (_quietUntil != 0 && unchecked((int)now - _quietUntil) < 0) return;
             _lastStop = now;
             // The load into story still owns these threads. Ending one while the
             // screen is down never finishes that load. A story script beside the
@@ -95,6 +97,7 @@ namespace RDR2Coop.Mod
                 return;
             }
             if (killed == 0) { _stopped = null; return; }
+            _quietUntil = System.Environment.TickCount + 45000;
             MissionProbe.HoldRestart();
             string tag = which.ToString("X8");
             if (_stopped == tag) return;

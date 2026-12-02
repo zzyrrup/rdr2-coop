@@ -667,8 +667,11 @@ namespace RDR2Coop.Mod
                 return;
             }
             bool onThis = Peds.Exists(_horse) && PED.IS_PED_ON_MOUNT(_ped) && PED.GET_MOUNT(_ped) == _horse;
-            // A horse they are already riding stays. Replacing it is the jump.
-            if (!onThis && (!Peds.Exists(_horse) || _horseModel != s.MountModel || !WaitingHorses.CanCarry(_horse, s.MountPosition)))
+            int rider = PLAYER.PLAYER_PED_ID();
+            // Someone is already on this horse (us behind them, or them in the saddle). A new
+            // spawn beside it is the second horse that appears as the mount starts.
+            bool occupied = rider != 0 && Peds.Exists(_horse) && PED.IS_PED_ON_MOUNT(rider) && PED.GET_MOUNT(rider) == _horse;
+            if (!onThis && !occupied && (!Peds.Exists(_horse) || _horseModel != s.MountModel || !WaitingHorses.CanCarry(_horse, s.MountPosition)))
             {
                 DeleteHorse();
                 _horse = Peds.Spawn(s.MountModel, CoopScript.ToGame(s.MountPosition), s.MountHeading);

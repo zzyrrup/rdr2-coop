@@ -790,6 +790,15 @@ namespace RDR2Coop.Mod
                         _waypoints.Tick(_link, now);
                         _assist.QuietTick(_link, now);
                     }
+                    else if (_link.State == LinkState.Connected && _haveState && now - _lastSendMs >= _sendEveryMs)
+                    {
+                        // Her own mission stop holds this tick. Without her last
+                        // position she vanishes on the host and the mount never shows.
+                        _lastSendMs = now;
+                        var held = _sentState;
+                        held.TimeMs = (int)now;
+                        _link.SendState(held);
+                    }
                     _posse.Hold(_link, 0);
                 }
                 return;
@@ -1415,6 +1424,8 @@ namespace RDR2Coop.Mod
             var names = list.Select(p => p.name).ToArray();
             var c = copies.OrderBy(h => h).ToArray();
             AppDomain.CurrentDomain.SetData("rdr2coop.myName", _link.NameOf(_link.MyId));
+            EnrageDetail.Forget(PLAYER.PLAYER_PED_ID());
+            foreach (int h in p2) EnrageDetail.Forget(h);
             if (!names.SequenceEqual(_sharedNames)) { _sharedNames = names; AppDomain.CurrentDomain.SetData("rdr2coop.puppetNames", names); }
             if (!p2.SequenceEqual(_sharedPuppets)) { _sharedPuppets = p2; AppDomain.CurrentDomain.SetData("rdr2coop.puppets", p2); }
             if (!c.SequenceEqual(_sharedCopies)) { _sharedCopies = c; AppDomain.CurrentDomain.SetData("rdr2coop.copies", c); }

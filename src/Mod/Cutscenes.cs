@@ -86,7 +86,13 @@ namespace RDR2Coop.Mod
                 QuietEnded(link);
                 return;
             }
-            if (label == _sentLabel && !_listFromSettle && now - _lastSentMs < CutsceneMsg.SendEveryMs) return;
+            // The frame after the first notice closed the host. Later seconds
+            // resend the same notice. They do not ask the scene who is in it.
+            if (label == _sentLabel && !_listFromSettle)
+            {
+                Keep(link, now);
+                return;
+            }
             _lastSentMs = now;
             if (label != _sentLabel || _listFromSettle)
             {
@@ -201,7 +207,7 @@ namespace RDR2Coop.Mod
         static bool Take(HashSet<string> asked, string n)
         {
             if (asked.Count >= AskCap) return false;
-            if (string.IsNullOrEmpty(n) || n.Length > 48 || !n.All(c => c == '_' || c == '^' || char.IsLetterOrDigit(c))) return false;
+            if (!Plain(n, 1, 48)) return false;
             return asked.Add(n);
         }
 
@@ -227,7 +233,7 @@ namespace RDR2Coop.Mod
                     CoopScript.Log($"cutscene: {mission} keeps {dict} at slot {i}, playback list '{list}'");
                     _listHash = hash; _listSlot = i + 2;
                     ReadCast(i - 4 - 800 + 13, count);
-                    return list.Length > 0 && list.All(c => c == '_' || c == '-' || char.IsLetterOrDigit(c)) ? list : null;   // e.g. 2-IfMUD2NotComplete
+                    return Plain(list, 1, 32) ? list : null;   // e.g. 2-IfMUD2NotComplete
                 }
             CoopScript.Log($"cutscene: {label}'s playback list not found in {mission}'s memory: NormalStart");
             return null;
@@ -248,16 +254,26 @@ namespace RDR2Coop.Mod
             list = null;
             script = null;
             long now = Environment.TickCount;
-            if (_sideScene != 0 && unchecked(now - _sideScanMs) < 1000)
+            // Once a side scene is known, do not ask it if it is still running.
+            // That question a few seconds later is what closed the host. The
+            // script thread ending is the sign it is over.
+            if (_sideScene != 0)
             {
-                if (ANIMSCENE.DOES_ANIM_SCENE_EXIST(_sideScene) && ANIMSCENE.IS_ANIM_SCENE_RUNNING(_sideScene, false))
+                if (unchecked(now - _sideScanMs) >= 1000)
                 {
-                    scene = _sideScene;
-                    label = _sideLabel;
-                    list = _sideList;
-                    script = _sideScript;
-                    return !string.IsNullOrEmpty(label);
+                    _sideScanMs = now;
+                    uint sideHash = _sideScript == null ? 0 : MISC.GET_HASH_KEY(_sideScript);
+                    if (sideHash == 0 || SCRIPTS.GET_NUMBER_OF_THREADS_RUNNING_THE_SCRIPT_WITH_THIS_HASH(sideHash) <= 0)
+                    {
+                        _sideScene = 0;
+                        return false;
+                    }
                 }
+                scene = _sideScene;
+                label = _sideLabel;
+                list = _sideList;
+                script = _sideScript;
+                return Plain(label, 4, 32);
             }
             if (unchecked(now - _sideScanMs) < 1000 && _sideScene == 0) return false;
             _sideScanMs = now;
@@ -276,13 +292,13 @@ namespace RDR2Coop.Mod
                 string found = Text(_mem, i - 4, 4);
                 if (found.StartsWith("cutscene@", StringComparison.OrdinalIgnoreCase))
                     found = found.Substring("cutscene@".Length);
-                if (found.Length < 4 || found.Length > 32 || !found.All(c => c == '_' || char.IsLetterOrDigit(c))) continue;
+                if (!Plain(found, 4, 32)) continue;
                 int handle = (int)(uint)_mem[i];
                 if (handle <= 0 || handle > 300000) continue;
                 tried++;
                 if (!ANIMSCENE.DOES_ANIM_SCENE_EXIST(handle) || !ANIMSCENE.IS_ANIM_SCENE_RUNNING(handle, false)) continue;
                 string playback = Text(_mem, i + 2, 8);
-                if (playback.Length == 0 || !playback.All(c => c == '_' || c == '-' || char.IsLetterOrDigit(c))) playback = "NormalStart";
+                if (!Plain(playback, 1, 32)) playback = "NormalStart";
                 _sideScene = handle;
                 _sideLabel = found;
                 _sideList = playback;
@@ -337,7 +353,7 @@ namespace RDR2Coop.Mod
             for (int k = 0; k < 65; k++)
             {
                 string n = Text(_mem, at + 1 + 12 * k + 1, 4);
-                if (n.Length > 0 && n.Length <= 48 && n.All(c => c == '_' || c == '^' || char.IsLetterOrDigit(c))) _castNames.Add(n);
+                if (Plain(n, 1, 48)) _castNames.Add(n);
             }
             CoopScript.Log($"cutscene: the mission's cast list: {string.Join(", ", _castNames)}");
         }
@@ -361,6 +377,23 @@ namespace RDR2Coop.Mod
                     foreach (var n in slot.Names)
                         if (!string.IsNullOrEmpty(n)) yield return n;
             }
+        }
+
+        // Script text is ASCII. A slot of 0xFF reads as ÿÿÿÿ, which is a letter,
+        // and treating that as a scene name is what the host kept asking about.
+        static bool Plain(string s, int min, int max)
+        {
+            if (string.IsNullOrEmpty(s) || s.Length < min || s.Length > max) return false;
+            for (int i = 0; i < s.Length; i++)
+            {
+                char c = s[i];
+                if (c == '_' || c == '-' || c == '^') continue;
+                if (c >= '0' && c <= '9') continue;
+                if (c >= 'A' && c <= 'Z') continue;
+                if (c >= 'a' && c <= 'z') continue;
+                return false;
+            }
+            return true;
         }
 
         static string Text(ulong[] mem, int at, int slots)
