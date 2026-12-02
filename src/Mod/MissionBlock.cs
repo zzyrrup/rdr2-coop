@@ -101,7 +101,11 @@ namespace RDR2Coop.Mod
                 CoopScript.Log("own mission stop: " + e.Message);
                 return;
             }
-            if (killed == 0) { _stopped = null; return; }
+            if (killed == 0)
+            {
+                if (!hostScene) _stopped = null;
+                return;
+            }
             // The thread dying does not stop a scene it already started. That
             // leftover scene is the second copy of the cutscene audio.
             int ped = PLAYER.PLAYER_PED_ID();

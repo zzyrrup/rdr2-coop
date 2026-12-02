@@ -827,6 +827,11 @@ namespace RDR2Coop.Mod
             }
             _missionRoles.Tick(now);
             _missionRec?.Tick(now, h => _remotes.Values.Any(r => r.Puppet != null && r.Puppet.Handle == h) ? "partner" : null);
+            // Before the guest's own mission thread is killed. The scene it
+            // started is still in its memory on this line, and that scene is
+            // the second copy of the cutscene audio.
+            if (!Sync.OwnMissionsAsGuest && _link != null && _link.State == LinkState.Connected && !_link.IAmHost)
+                _cutscenes.SilenceLive();
             _missionBlock.Tick(!Sync.OwnMissionsAsGuest && _link != null && _link.State == LinkState.Connected && !_link.IAmHost, now);
             if (_missionBlock.Killed)
             {
@@ -1601,9 +1606,9 @@ namespace RDR2Coop.Mod
                 Seq = ++_seq,
                 TimeMs = (int)now,
                 PedModel = _appearAs != 0 ? _appearAs : ENTITY.GET_ENTITY_MODEL(me.Handle),
-                Position = ToNet(me.Position),
+                Position = Cutscenes.KeepPlace ? ToNet(Cutscenes.KeptPlace) : ToNet(me.Position),
                 Heading = me.Heading,
-                Velocity = ToNet(me.Velocity),
+                Velocity = Cutscenes.KeepPlace ? new Vec3(0f, 0f, 0f) : ToNet(me.Velocity),
             };
             if (me.IsDead) s.Flags |= StateFlags.Dead;
             bool deathFade = me.IsDead || _down.IsDown || (!(me.IsDead || _down.IsDown) && CAM.IS_DEATH_FAIL_CAMERA_RUNNING());
@@ -1624,6 +1629,7 @@ namespace RDR2Coop.Mod
                 NoteSpeed(horse.Velocity.Length(), now);
             }
             else NoteSpeed(me.Velocity.Length(), now);
+            if (Cutscenes.KeepPlace) s.Velocity = new Vec3(0f, 0f, 0f);
             _ride.Fill(ref s);   // behind a partner on their horse: sent on foot, RidingWith set
             s.Health = _partyList.Health(me.Handle, now);
             s.Pose |= Stance.Read(me.Handle, now);

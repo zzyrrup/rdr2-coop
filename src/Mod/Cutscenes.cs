@@ -316,6 +316,72 @@ namespace RDR2Coop.Mod
         long _guestCopyMs;
         string _guestCopyLabel;
 
+        /// <summary>While her scene is playing here, the position we report is where the guest was standing, not the spot under the map that keeps their own copy from starting.</summary>
+        public static bool KeepPlace { get; private set; }
+        public static RDR2.Math.Vector3 KeptPlace { get; private set; }
+        bool _parked, _saidPark, _saidMiss;
+
+        // Called before the guest's mission thread is killed, so its scene
+        // handle is still in the script. The thread dying does not stop that
+        // scene, and that scene is the second copy of her audio.
+        public void SilenceLive()
+        {
+            if (_scene == 0) return;
+            int story = MissionProbe.Scene;
+            if (story != 0 && story != _scene) DropScene(story);
+            string label = !string.IsNullOrEmpty(_label) ? _label : (_last != null && !_last.End ? _last.Label : null);
+            if (!string.IsNullOrEmpty(label))
+            {
+                int side = SideHandle(label);
+                if (side != 0 && side != _scene) DropScene(side);
+                else if (side == 0 && RunningMission() != null && !_saidMiss)
+                {
+                    _saidMiss = true;
+                    CoopScript.Log("cutscene: the guest's script is up and its scene handle was not next to " + label);
+                }
+            }
+            if (_started) Park();
+        }
+
+        // Under the start volume for the rest of her scene. The hidden player
+        // is not in the scene; the stand-in is. The volume is what launches
+        // their own copy on top of hers.
+        void Park()
+        {
+            int me = PLAYER.PLAYER_PED_ID();
+            if (me == 0) return;
+            if (!_parked)
+            {
+                KeptPlace = ENTITY.GET_ENTITY_COORDS(me, true, false);
+                _parked = true;
+                KeepPlace = true;
+                if (!_saidPark)
+                {
+                    _saidPark = true;
+                    CoopScript.Log("cutscene: guest left the mission start so their scene cannot play under hers");
+                }
+            }
+            ENTITY.FREEZE_ENTITY_POSITION(me, true);
+            var down = KeptPlace;
+            down.Z -= 400f;
+            ENTITY.SET_ENTITY_COORDS_NO_OFFSET(me, down, false, false, false);
+        }
+
+        void Unpark()
+        {
+            if (!_parked) return;
+            int me = PLAYER.PLAYER_PED_ID();
+            if (me != 0)
+            {
+                ENTITY.SET_ENTITY_COORDS_NO_OFFSET(me, KeptPlace, false, false, false);
+                ENTITY.FREEZE_ENTITY_POSITION(me, false);
+            }
+            _parked = false;
+            KeepPlace = false;
+            _saidPark = false;
+            _saidMiss = false;
+        }
+
         // The guest's own mission starts the same scene beside the one we play
         // for the host. Killing the thread leaves that scene's audio running.
         void StopGuestCopy(long now)
@@ -336,10 +402,11 @@ namespace RDR2Coop.Mod
 
         void DropScene(int scene)
         {
-            if (scene == 0 || scene == _scene || !_droppedScenes.Add(scene)) return;
+            if (scene == 0 || scene == _scene) return;
             try
             {
-                if (!ANIMSCENE.DOES_ANIM_SCENE_EXIST(scene)) return;
+                if (!ANIMSCENE.DOES_ANIM_SCENE_EXIST(scene) || !_droppedScenes.Add(scene)) return;
+                ANIMSCENE.FADE_ANIM_SCENE_AUDIO_OUT(scene, 0f);
                 ANIMSCENE.ABORT_ANIM_SCENE(scene, false);
                 ANIMSCENE._DELETE_ANIM_SCENE(scene);
                 CoopScript.Log("cutscene: stopped the guest's own scene");
@@ -354,7 +421,7 @@ namespace RDR2Coop.Mod
         // Not our playback. One candidate, and only when the name matches.
         int SideHandle(string label)
         {
-            string script = RunningRcm();
+            string script = RunningMission();
             if (script == null || !ScriptMemory.Check(ScriptMemory.GameDir())) return 0;
             uint hash = MISC.GET_HASH_KEY(script);
             if (ScriptMemory.Info(hash, out int size, out int sp) <= 0) return 0;
@@ -373,6 +440,13 @@ namespace RDR2Coop.Mod
                 return handle;
             }
             return 0;
+        }
+
+        string RunningMission()
+        {
+            string side = RunningRcm();
+            if (side != null) return side;
+            return MissionProbe.RunningName;
         }
 
         string RunningRcm()
@@ -714,6 +788,7 @@ namespace RDR2Coop.Mod
 
         public void Stop(string why)
         {
+            Unpark();
             if (why != null && _scene != 0) CoopScript.Log($"cutscene: {_label} stopped here ({why})");
             if (_scene != 0 && ANIMSCENE.DOES_ANIM_SCENE_EXIST(_scene)) { ANIMSCENE.ABORT_ANIM_SCENE(_scene, false); ANIMSCENE._DELETE_ANIM_SCENE(_scene); }
             _scene = 0; _started = false; _label = null;
