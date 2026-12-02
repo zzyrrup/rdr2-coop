@@ -30,12 +30,42 @@ namespace RDR2Coop.Mod
             "WHISTLE_HORSE_DEAD",            // 14 player_horse
             "GREET_SHOUTED",                 // 15 net_coach_holdup
             "NICE_HORSE",                    // 16 net_fetch
+            "GREET_GENERAL_STRANGER",        // 17 net_fetch
+            "GREET_GENERAL_FAMILIAR",        // 18 net_fetch
+            "GREET_POS",                     // 19 beat_moonshine_camp
+            "GREET_NEG",                     // 20 beat_moonshine_camp
+            "GENERIC_INSULT_HIGH_MALE",      // 21 net_fetch
+            "GENERIC_INSULT_MED_MALE",       // 22 net_fetch
+            "GENERIC_FRIGHTENED_MED",        // 23 net_fetch
+            "CHALLENGE_THREATEN_ARMED",      // 24 net_fetch
+            "PLAYER_SHOOTS_PED",             // 25 net_fetch
+            "PLAYER_SHOOTS_ANIMAL",          // 26 net_fetch
+            "PLAYER_SHOOTS_BIRD",            // 27 net_fetch
+            "PLAYER_DEAD",                   // 28 generic_mission
+            "PLAYER_KO",                     // 29 generic_mission
+            "NICE_WAGON",                    // 30 net_fetch
+            "GENERIC_GOODBYE",               // 31 beat_moonshine_camp
+            "PLAYER_SIT",                    // 32 player_camp
+            "PLAYER_HONOR_CHANGE_POS",       // 33 player_horse
+            "PLAYER_HONOR_CHANGE_NEG",       // 34 player_horse
+            "PLAYER_SHOP_THANKS_MALE",       // 35 shop_camp_butchertable
+            "GREET_PLAYER_HOGTIED_BODY",     // 36 camp_horseshoeoverlook
         };
 
+        public static int Index(string line)
+        {
+            if (string.IsNullOrEmpty(line)) return -1;
+            for (int i = 0; i < Lines.Length; i++)
+                if (Lines[i] == line) return i;
+            return -1;
+        }
+
         const int GapMs = 1200;
-        uint _drink, _drunk, _smoke, _cigar, _eat, _unarmed, _whistle;
+        uint _drink, _drunk, _smoke, _cigar, _eat, _unarmed, _whistle, _greet, _antag;
+        uint[] _sit, _shops;
         bool _wasDrink, _wasSmoke, _wasEat, _wasArmed, _wasRagdoll, _wasCombat, _wasItem, _wasAim, _wasShot, _wasLasso;
-        int _lastHp;
+        bool _wasDead, _wasKo, _wasMount, _wasVeh, _wasSit, _wasShop, _honorKnown;
+        int _lastHp, _honor;
         long _sayMs;
         int _due = -1;
         byte _who;
@@ -78,6 +108,27 @@ namespace RDR2Coop.Mod
                 _eat = MISC.GET_HASH_KEY("WORLD_HUMAN_EATING");
                 _unarmed = MISC.GET_HASH_KEY("WEAPON_UNARMED");
                 _whistle = MISC.GET_HASH_KEY("INPUT_WHISTLE");
+                _greet = MISC.GET_HASH_KEY("INPUT_INTERACT_LOCKON_POS");
+                _antag = MISC.GET_HASH_KEY("INPUT_INTERACT_LOCKON_NEG");
+                _sit = new[]
+                {
+                    MISC.GET_HASH_KEY("WORLD_HUMAN_SIT_GROUND"),
+                    MISC.GET_HASH_KEY("WORLD_PLAYER_CAMP_FIRE_SIT"),
+                    MISC.GET_HASH_KEY("WORLD_PLAYER_CAMP_FIRE_SIT_MALE_A"),
+                    MISC.GET_HASH_KEY("WORLD_HUMAN_SIT_GROUND_COFFEE"),
+                };
+                _shops = new[]
+                {
+                    MISC.GET_HASH_KEY("shop_camp_butchertable"),
+                    MISC.GET_HASH_KEY("shop_camp_lockbox"),
+                    MISC.GET_HASH_KEY("shop_moonshine_shop"),
+                    MISC.GET_HASH_KEY("shop_moonshine_still"),
+                    MISC.GET_HASH_KEY("shop_net_barber"),
+                    MISC.GET_HASH_KEY("shop_general"),
+                    MISC.GET_HASH_KEY("shop_gunsmith"),
+                    MISC.GET_HASH_KEY("shop_doctor"),
+                    MISC.GET_HASH_KEY("shop_butcher"),
+                };
             }
             bool drink = Using(ped, _drink) || Using(ped, _drunk);
             bool smoke = Using(ped, _smoke) || Using(ped, _cigar);
@@ -99,30 +150,57 @@ namespace RDR2Coop.Mod
             int hp = 0;
             try { hp = ENTITY.GET_ENTITY_HEALTH(ped); } catch { }
 
-            bool shot = false, aim = false, lasso = false, whistle = false;
+            bool shot = false, aim = false, whistle = false, greet = false, antag = false;
+            bool dead = false, ko = false, mounted = false, veh = false, sit = false, shop = false;
+            int caught = 0, aimed = 0;
             try { shot = PED.IS_PED_SHOOTING(ped); } catch { }
             try { aim = PLAYER.IS_PLAYER_FREE_AIMING(PLAYER.PLAYER_ID()); } catch { }
-            try { int caught = PED._GET_LASSO_TARGET(ped); lasso = caught != 0; } catch { }
+            try { caught = PED._GET_LASSO_TARGET(ped); } catch { }
+            try { dead = ENTITY.IS_ENTITY_DEAD(ped); } catch { }
+            try { ko = !dead && PED.IS_PED_FATALLY_INJURED(ped); } catch { }
+            try { mounted = PED.IS_PED_ON_MOUNT(ped); } catch { }
+            try { veh = PED.IS_PED_IN_ANY_VEHICLE(ped, false); } catch { }
+            try { whistle = Pressed(_whistle); greet = Pressed(_greet); antag = Pressed(_antag); } catch { }
             try
             {
-                whistle = _whistle != 0 && (PAD.IS_CONTROL_JUST_PRESSED(0, _whistle) || PAD.IS_DISABLED_CONTROL_JUST_PRESSED(0, _whistle));
+                int e;
+                if (PLAYER.GET_ENTITY_PLAYER_IS_FREE_AIMING_AT(PLAYER.PLAYER_ID(), &e)) aimed = e;
             }
             catch { }
+            bool lasso = caught != 0;
+            bool hog = false;
+            if (lasso) try { hog = PED.IS_PED_HOGTIED(caught); } catch { }
+            if (_sit != null) foreach (uint h in _sit) if (Using(ped, h)) sit = true;
+            shop = ShopUp();
+            int honor = 0;
+            try { honor = MissionProbe.GInt(HonorTag.Global); } catch { }
+
             int cue = -1;
-            if (whistle) cue = HorseDead(ped) ? 14 : 16;   // player_horse / net_fetch
+            if (dead && !_wasDead) cue = 28;                  // generic_mission PLAYER_DEAD
+            else if (ko && !_wasKo) cue = 29;                 // generic_mission PLAYER_KO
+            else if (whistle) cue = HorseDead(ped) ? 14 : 16;
+            else if (greet) cue = Greet(ped, puppets, honor);
+            else if (antag) cue = armed ? 21 : (honor < 0 ? 20 : 22);
             else if (drink && !_wasDrink) cue = Near(ped, puppets) ? 3 : 0;
             else if (smoke && !_wasSmoke) cue = 1;
             else if (eat && !_wasEat) cue = 2;
             else if (item && !_wasItem) cue = 6;
-            else if (lasso && !_wasLasso) cue = 11;        // net_coach_holdup
-            else if (shot && !_wasShot) cue = 9;           // net_fetch GENERIC_CURSE_HIGH
-            else if (aim && !_wasAim) cue = 12;            // net_fetch CHALLENGE_THREATEN
+            else if (lasso && !_wasLasso) cue = hog ? 36 : 11; // camp_horseshoeoverlook or net_coach_holdup
+            else if (shot && !_wasShot) cue = Shot(aimed);
+            else if (aim && !_wasAim) cue = armed ? 24 : 12;  // net_fetch
             else if (armed && !_wasArmed) cue = 4;
             else if (ragdoll && !_wasRagdoll) cue = 7;
-            else if (combat && !_wasCombat) cue = armed ? 15 : 8;   // net_coach_holdup GREET_SHOUTED, else net_fetch
-            else if (_lastHp > 0 && hp > 0 && hp < _lastHp - 80) cue = 10;   // net_coach_holdup
+            else if (combat && !_wasCombat) cue = armed ? 15 : 8;
+            else if (_lastHp > 0 && hp > 0 && hp < _lastHp - 80) cue = 10;
             else if (_lastHp > 0 && hp > 0 && hp < _lastHp - 40) cue = 5;
-            else if (_lastHp > 0 && hp > 0 && hp < _lastHp - 8) cue = 13;     // net_fetch GENERIC_ANGRY_REACTION
+            else if (_lastHp > 0 && hp > 0 && hp < _lastHp - 20) cue = 23;   // net_fetch GENERIC_FRIGHTENED_MED
+            else if (_lastHp > 0 && hp > 0 && hp < _lastHp - 8) cue = 13;
+            else if (_wasMount && !mounted) cue = 31;         // beat_moonshine_camp GENERIC_GOODBYE
+            else if (!_wasVeh && veh && !mounted) cue = 30;   // net_fetch NICE_WAGON
+            else if (sit && !_wasSit) cue = 32;               // player_camp PLAYER_SIT
+            else if (_honorKnown && honor > _honor) cue = 33; // player_horse
+            else if (_honorKnown && honor < _honor) cue = 34;
+            else if (shop && !_wasShop) cue = 35;             // shop_camp_butchertable
 
             _wasDrink = drink;
             _wasSmoke = smoke;
@@ -134,11 +212,59 @@ namespace RDR2Coop.Mod
             _wasAim = aim;
             _wasShot = shot;
             _wasLasso = lasso;
+            _wasDead = dead;
+            _wasKo = ko;
+            _wasMount = mounted;
+            _wasVeh = veh;
+            _wasSit = sit;
+            _wasShop = shop;
+            _honor = honor;
+            _honorKnown = true;
             _lastHp = hp;
 
             if (cue < 0 || unchecked((int)now - (int)_sayMs) < GapMs) return;
             _sayMs = now;
             link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, "rdo " + cue.ToString());
+        }
+
+        static bool Pressed(uint control) =>
+            control != 0 && (PAD.IS_CONTROL_JUST_PRESSED(0, control) || PAD.IS_DISABLED_CONTROL_JUST_PRESSED(0, control));
+
+        int Greet(int ped, IDictionary<byte, Puppet> puppets, int honor)
+        {
+            if (Near(ped, puppets)) return 18;   // net_fetch GREET_GENERAL_FAMILIAR
+            if (honor > 0) return 19;            // beat_moonshine_camp GREET_POS
+            return 17;
+        }
+
+        static unsafe int Shot(int aimed)
+        {
+            if (aimed != 0)
+            {
+                try
+                {
+                    if (ENTITY.IS_ENTITY_A_PED(aimed))
+                    {
+                        if (ENTITY._GET_IS_BIRD(aimed)) return 27;
+                        if (PED.IS_PED_HUMAN(aimed)) return 25;
+                        if (ENTITY.GET_IS_ANIMAL(aimed)) return 26;
+                    }
+                }
+                catch { }
+            }
+            return 9;   // net_fetch GENERIC_CURSE_HIGH, no body under the sights
+        }
+
+        bool ShopUp()
+        {
+            if (_shops == null) return false;
+            try
+            {
+                foreach (uint h in _shops)
+                    if (h != 0 && SCRIPTS.GET_NUMBER_OF_THREADS_RUNNING_THE_SCRIPT_WITH_THIS_HASH(h) > 0) return true;
+            }
+            catch { }
+            return false;
         }
 
         static bool HorseDead(int ped)

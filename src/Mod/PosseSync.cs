@@ -1683,16 +1683,7 @@ namespace RDR2Coop.Mod
                 TASK.TASK_WHISTLE_ANIM(ped, 0, 0);   // WHISTLE_MAIN. The line is rdo 14 or 16.
                 return;
             }
-            if (which == 0)
-            {
-                if (!RdoFeel.Speak(ped, "GREET_GENERAL_STRANGER")) Speak(ped, PossePlay.Talk[0]);   // net_fetch
-                return;
-            }
-            if (which == 1)
-            {
-                if (!RdoFeel.Speak(ped, "GENERIC_INSULT_MED_MALE")) Speak(ped, PossePlay.Talk[1]);   // net_fetch
-                return;
-            }
+            if (which == 0 || which == 1) return;   // the line is an rdo cue (net_fetch, beat_moonshine_camp)
             if (which < 0 || which >= PossePlay.Talk.Length) return;
             Speak(ped, PossePlay.Talk[which]);
         }
