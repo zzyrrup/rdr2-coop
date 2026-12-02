@@ -47,6 +47,16 @@ namespace RDR2Coop.Net
             "WORLD_PLAYER_DYNAMIC_KNEEL_KNIFE",           // player_camp
             "WORLD_PLAYER_DYNAMIC_KNEEL_POST_FIRE_CRAFT", // player_camp
             "WORLD_PLAYER_SLEEP_BEDROLL_ARTHUR",          // player_camp
+            "WORLD_PLAYER_DYNAMIC_KNEEL_GROUND",      // player_camp, net_camp
+            "WORLD_HUMAN_LEAN_BACK_WALL",             // net_assassination
+            "WORLD_HUMAN_LEAN_BACK_WALL_NO_PROPS",    // net_assassination
+            "WORLD_HUMAN_LEAN_RAILING",               // net_assassination
+            "WORLD_HUMAN_LEAN_RAILING_NO_PROPS",      // net_assassination
+            "WORLD_HUMAN_SHOP_BROWSE",                // net_assassination
+            "WORLD_HUMAN_STAND_WAITING",              // net_assassination
+            "WORLD_HUMAN_WAITING_IMPATIENT",          // net_assassination
+            "WORLD_HUMAN_SMOKE",                      // net_assassination
+            "WORLD_HUMAN_DRINKING",                   // net_assassination
             "WORLD_PLAYER_CAMP_FIRE_LAY_BACK",
             "WORLD_CAMP_FIRE_COOKING",
             "WORLD_HUMAN_CAULDRON",

@@ -50,6 +50,17 @@ namespace RDR2Coop.Mod
             "PLAYER_HONOR_CHANGE_NEG",       // 34 player_horse
             "PLAYER_SHOP_THANKS_MALE",       // 35 shop_camp_butchertable
             "GREET_PLAYER_HOGTIED_BODY",     // 36 camp_horseshoeoverlook
+            "GREET_BLOODY",                  // 37 net_fetch
+            "MOONSHINE_DRINK",               // 38 moonshine_drink_item
+            "GENERIC_CHEER",                 // 39 net_coach_holdup
+            "GENERIC_THANKS_SHOUTED",        // 40 net_coach_holdup
+            "PLAYER_STARING",                // 41 net_assassination
+            "GREET_PLAYER_DEAD_BODY",        // 42 camp_horseshoeoverlook
+            "PLAYER_SURRENDER",              // 43 net_fetch
+            "GENERIC_INTERRUPT",             // 44 camp_horseshoeoverlook
+            "PLAYER_HELPED_TOWN",            // 45 net_fetch
+            "PLAYER_DISMISSES",              // 46 shop_camp_butchertable
+            "PLAYER_HOLDUP_ROB",             // 47 shop_camp_butchertable
         };
 
         public static int Index(string line)
@@ -64,8 +75,9 @@ namespace RDR2Coop.Mod
         uint _drink, _drunk, _smoke, _cigar, _eat, _unarmed, _whistle, _greet, _antag;
         uint[] _sit, _shops;
         bool _wasDrink, _wasSmoke, _wasEat, _wasArmed, _wasRagdoll, _wasCombat, _wasItem, _wasAim, _wasShot, _wasLasso;
-        bool _wasDead, _wasKo, _wasMount, _wasVeh, _wasSit, _wasShop, _honorKnown;
-        int _lastHp, _honor;
+        bool _wasDead, _wasKo, _wasMount, _wasVeh, _wasSit, _wasShop, _honorKnown, _wasSkin, _stared, _wantedKnown;
+        int _lastHp, _honor, _wanted;
+        long _stareAt;
         long _sayMs;
         int _due = -1;
         byte _who;
@@ -172,27 +184,32 @@ namespace RDR2Coop.Mod
             if (lasso) try { hog = PED.IS_PED_HOGTIED(caught); } catch { }
             if (_sit != null) foreach (uint h in _sit) if (Using(ped, h)) sit = true;
             shop = ShopUp();
-            int honor = 0;
+            int honor = 0, wanted = 0, loot = 0;
             try { honor = MissionProbe.GInt(HonorTag.Global); } catch { }
+            try { wanted = LAW.GET_WANTED_SCORE(PLAYER.PLAYER_ID()); } catch { }
+            try { loot = PED.GET_PED_LOOT_STATUS_MP(ped); } catch { }
+            bool skin = loot == 3;
 
             int cue = -1;
             if (dead && !_wasDead) cue = 28;                  // generic_mission PLAYER_DEAD
             else if (ko && !_wasKo) cue = 29;                 // generic_mission PLAYER_KO
             else if (whistle) cue = HorseDead(ped) ? 14 : 16;
-            else if (greet) cue = Greet(ped, puppets, honor);
+            else if (greet) cue = Greet(ped, puppets, honor, hp);
             else if (antag) cue = armed ? 21 : (honor < 0 ? 20 : 22);
-            else if (drink && !_wasDrink) cue = Near(ped, puppets) ? 3 : 0;
+            else if (drink && !_wasDrink) cue = Near(ped, puppets) ? 3 : (Using(ped, _drunk) ? 38 : 0);
             else if (smoke && !_wasSmoke) cue = 1;
             else if (eat && !_wasEat) cue = 2;
-            else if (item && !_wasItem) cue = 6;
+            else if (item && !_wasItem) cue = combat ? 40 : 6;   // net_coach_holdup when the fight is already on
             else if (lasso && !_wasLasso) cue = hog ? 36 : 11; // camp_horseshoeoverlook or net_coach_holdup
             else if (shot && !_wasShot) cue = Shot(aimed);
+            else if (aim && !_wasAim && shop) cue = 47;       // shop_camp_butchertable PLAYER_HOLDUP_ROB
             else if (aim && !_wasAim) cue = armed ? 24 : 12;  // net_fetch
             else if (armed && !_wasArmed) cue = 4;
             else if (ragdoll && !_wasRagdoll) cue = 7;
             else if (combat && !_wasCombat) cue = armed ? 15 : 8;
             else if (_lastHp > 0 && hp > 0 && hp < _lastHp - 80) cue = 10;
             else if (_lastHp > 0 && hp > 0 && hp < _lastHp - 40) cue = 5;
+            else if (_lastHp > 0 && hp > 0 && hp < _lastHp - 8 && (sit || drink || smoke)) cue = 44;   // camp_horseshoeoverlook GENERIC_INTERRUPT
             else if (_lastHp > 0 && hp > 0 && hp < _lastHp - 20) cue = 23;   // net_fetch GENERIC_FRIGHTENED_MED
             else if (_lastHp > 0 && hp > 0 && hp < _lastHp - 8) cue = 13;
             else if (_wasMount && !mounted) cue = 31;         // beat_moonshine_camp GENERIC_GOODBYE
@@ -201,6 +218,11 @@ namespace RDR2Coop.Mod
             else if (_honorKnown && honor > _honor) cue = 33; // player_horse
             else if (_honorKnown && honor < _honor) cue = 34;
             else if (shop && !_wasShop) cue = 35;             // shop_camp_butchertable
+            else if (_wasShop && !shop) cue = 46;             // shop_camp_butchertable PLAYER_DISMISSES
+            else if (skin && !_wasSkin) cue = 42;             // camp_horseshoeoverlook GREET_PLAYER_DEAD_BODY
+            else if (_wasArmed && !armed && wanted > 0) cue = 43;   // net_fetch PLAYER_SURRENDER
+            else if (_wantedKnown && _wanted > 0 && wanted == 0) cue = 45;   // net_fetch PLAYER_HELPED_TOWN
+            else if (cue < 0) cue = Stare(ped, aim, shot, aimed, now);
 
             _wasDrink = drink;
             _wasSmoke = smoke;
@@ -218,6 +240,9 @@ namespace RDR2Coop.Mod
             _wasVeh = veh;
             _wasSit = sit;
             _wasShop = shop;
+            _wasSkin = skin;
+            _wanted = wanted;
+            _wantedKnown = true;
             _honor = honor;
             _honorKnown = true;
             _lastHp = hp;
@@ -230,11 +255,28 @@ namespace RDR2Coop.Mod
         static bool Pressed(uint control) =>
             control != 0 && (PAD.IS_CONTROL_JUST_PRESSED(0, control) || PAD.IS_DISABLED_CONTROL_JUST_PRESSED(0, control));
 
-        int Greet(int ped, IDictionary<byte, Puppet> puppets, int honor)
+        int Greet(int ped, IDictionary<byte, Puppet> puppets, int honor, int hp)
         {
+            int max = 0;
+            try { max = PED.GET_PED_MAX_HEALTH(ped); } catch { }
+            if (max > 0 && hp > 0 && hp * 2 < max) return 37;   // net_fetch GREET_BLOODY
             if (Near(ped, puppets)) return 18;   // net_fetch GREET_GENERAL_FAMILIAR
             if (honor > 0) return 19;            // beat_moonshine_camp GREET_POS
             return 17;
+        }
+
+        int Stare(int ped, bool aim, bool shot, int aimed, long now)
+        {
+            bool human = false;
+            if (aim && !shot && aimed != 0)
+            {
+                try { human = ENTITY.IS_ENTITY_A_PED(aimed) && PED.IS_PED_HUMAN(aimed); } catch { }
+            }
+            if (!human) { _stareAt = 0; _stared = false; return -1; }
+            if (_stareAt == 0) _stareAt = now;
+            if (_stared || now - _stareAt < 1500) return -1;
+            _stared = true;
+            return 41;   // net_assassination PLAYER_STARING
         }
 
         static unsafe int Shot(int aimed)

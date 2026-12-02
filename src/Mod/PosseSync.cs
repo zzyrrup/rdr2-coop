@@ -1644,6 +1644,8 @@ namespace RDR2Coop.Mod
             _seq++;
             _sent = "MP_BH_MISSION_COMPLETE_MUSIC";   // net_fetch
             link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, PossePlay.MusicLine(_seq, _sent));
+            int cheer = RdoFeel.Index("GENERIC_CHEER");   // net_coach_holdup
+            if (cheer >= 0) link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, "rdo " + cheer.ToString());
             CoopScript.Log("mission complete: " + card.Mission + " " + card.Rank + " " + seconds + "s");
         }
 
