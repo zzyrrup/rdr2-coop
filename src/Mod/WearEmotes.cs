@@ -187,6 +187,7 @@ namespace RDR2Coop.Mod
             if (!held && CampPlay.OnGround(want) && !TASK.DOES_SCENARIO_EXIST_IN_AREA(at, 1.5f, true, 0, false))
             {
                 TASK.TASK_START_SCENARIO_IN_PLACE_HASH(ped, want, 0, true, 0, s.Heading, false);
+                if (CampPlay.Drunk(want)) AUDIO.SET_PED_IS_DRUNK(ped, true);   // net_assassination WORLD_HUMAN_DRINKING_DRUNK
                 CoopScript.Log($"camp: stand-in plays {want:X8}");
                 return true;
             }

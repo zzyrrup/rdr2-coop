@@ -35,6 +35,7 @@ namespace RDR2Coop.Mod
         bool _failPending, _failHeld, _waitHost;
         readonly HashSet<string> _refused = new HashSet<string>();
         readonly List<(byte who, int which)> _due = new List<(byte, int)>();
+        readonly RdoFeel _feel = new RdoFeel();
         byte _painWho;
         int _painId = -1;
         bool _voiceSaid;
@@ -223,6 +224,8 @@ namespace RDR2Coop.Mod
             {
                 Mouths(link, puppets);
                 Talk(link, myPed, now);
+                _feel.Tick(link, myPed, puppets, now);
+                _feel.Play(puppets);
                 for (int i = 0; i < _due.Count; i++)
                 {
                     Puppet puppet;
@@ -264,6 +267,7 @@ namespace RDR2Coop.Mod
 
         public void OnNotice(byte from, string text, ServerLink link)
         {
+            _feel.OnNotice(from, text, link);
             if (text != null && text.StartsWith("convo ", StringComparison.Ordinal))
             {
                 if (link.IAmHost || from != link.HostId) return;
@@ -1637,6 +1641,9 @@ namespace RDR2Coop.Mod
                 _sent = stop;
                 link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, PossePlay.MusicLine(_seq, stop));
             }
+            _seq++;
+            _sent = "MP_BH_MISSION_COMPLETE_MUSIC";   // net_fetch
+            link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, PossePlay.MusicLine(_seq, _sent));
             CoopScript.Log("mission complete: " + card.Mission + " " + card.Rank + " " + seconds + "s");
         }
 
@@ -1674,6 +1681,17 @@ namespace RDR2Coop.Mod
             if (which == 2)
             {
                 TASK.TASK_WHISTLE_ANIM(ped, 0, 0);   // WHISTLE_MAIN
+                RdoFeel.Speak(ped, "NICE_HORSE");    // net_fetch
+                return;
+            }
+            if (which == 0)
+            {
+                if (!RdoFeel.Speak(ped, "GREET_GENERAL_STRANGER")) Speak(ped, PossePlay.Talk[0]);   // net_fetch
+                return;
+            }
+            if (which == 1)
+            {
+                if (!RdoFeel.Speak(ped, "GENERIC_INSULT_MED_MALE")) Speak(ped, PossePlay.Talk[1]);   // net_fetch
                 return;
             }
             if (which < 0 || which >= PossePlay.Talk.Length) return;

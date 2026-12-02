@@ -22,7 +22,15 @@ namespace RDR2Coop.Net
             "WORLD_PLAYER_CAMP_FIRE_KNEEL3",
             "WORLD_PLAYER_CAMP_FIRE_KNEEL4",
             "WORLD_PLAYER_CAMP_FIRE_SIT",
+            "WORLD_PLAYER_CAMP_FIRE_SIT_MALE_A",      // net_camp
+            "WORLD_PLAYER_CAMP_FIRE_SIT_FEMALE_A",   // net_camp
             "WORLD_PLAYER_CAMP_FIRE_SQUAT",
+            "WORLD_PLAYER_CAMP_FIRE_SQUAT_MALE_A",   // net_camp
+            "WORLD_PLAYER_CAMP_FIRE_SQUAT_FEMALE_A", // net_camp
+            "WORLD_PLAYER_DYNAMIC_CAMP_FIRE_KNEEL_ARTHUR",      // net_camp
+            "WORLD_PLAYER_DYNAMIC_CAMP_FIRE_KNEEL_MP_FEMALE_A", // net_camp
+            "WORLD_HUMAN_DRINKING_DRUNK",            // net_assassination
+            "WORLD_HUMAN_SMOKE_CIGAR",              // net_assassination
             "WORLD_PLAYER_CAMP_FIRE_LAY_BACK",
             "WORLD_CAMP_FIRE_COOKING",
             "WORLD_HUMAN_CAULDRON",
@@ -52,6 +60,34 @@ namespace RDR2Coop.Net
         }
 
         public static bool OnGround(uint scenario) => scenario != 0 && _ground.Contains(scenario);
+
+        // A fire on the ground, from the camp scripts, not a chair or a book.
+        public static bool IsFire(uint scenario)
+        {
+            if (!OnGround(scenario)) return false;
+            return scenario == Hash("WORLD_CAMP_FIRE_SIT_GROUND")
+                || scenario == Hash("WORLD_CAMP_FIRE_SIT_GROUND_MALE_A")
+                || scenario == Hash("WORLD_CAMP_FIRE_SIT_GROUND_MALE_B")
+                || scenario == Hash("WORLD_CAMP_FIRE_SIT_GROUND_FEMALE_A")
+                || scenario == Hash("WORLD_CAMP_FIRE_SIT_GROUND_RECLINE")
+                || scenario == Hash("WORLD_HUMAN_FIRE_TEND_KNEEL")
+                || scenario == Hash("WORLD_PLAYER_CAMP_FIRE_KNEEL1")
+                || scenario == Hash("WORLD_PLAYER_CAMP_FIRE_KNEEL2")
+                || scenario == Hash("WORLD_PLAYER_CAMP_FIRE_KNEEL3")
+                || scenario == Hash("WORLD_PLAYER_CAMP_FIRE_KNEEL4")
+                || scenario == Hash("WORLD_PLAYER_CAMP_FIRE_SIT")
+                || scenario == Hash("WORLD_PLAYER_CAMP_FIRE_SIT_MALE_A")
+                || scenario == Hash("WORLD_PLAYER_CAMP_FIRE_SIT_FEMALE_A")
+                || scenario == Hash("WORLD_PLAYER_CAMP_FIRE_SQUAT")
+                || scenario == Hash("WORLD_PLAYER_CAMP_FIRE_SQUAT_MALE_A")
+                || scenario == Hash("WORLD_PLAYER_CAMP_FIRE_SQUAT_FEMALE_A")
+                || scenario == Hash("WORLD_PLAYER_DYNAMIC_CAMP_FIRE_KNEEL_ARTHUR")
+                || scenario == Hash("WORLD_PLAYER_DYNAMIC_CAMP_FIRE_KNEEL_MP_FEMALE_A")
+                || scenario == Hash("WORLD_CAMP_FIRE_COOKING")
+                || scenario == Hash("WORLD_HUMAN_CAULDRON");
+        }
+
+        public static bool Drunk(uint scenario) => scenario == Hash("WORLD_HUMAN_DRINKING_DRUNK");
 
         // The same joaat the game's GET_HASH_KEY uses.
         public static uint Hash(string text)

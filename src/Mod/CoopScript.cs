@@ -50,7 +50,7 @@ namespace RDR2Coop.Mod
             public int AppliedMountHorse;
             public long BindSince;
             public bool BindSaid, QuietSaid, DeadSaid;
-            public int Fire;
+            public int Fire, FireBlip;
         }
 
         const int StaleWorldMs = 3000;    // bubbles: a linked game's world older than this is dropped
@@ -1203,7 +1203,7 @@ namespace RDR2Coop.Mod
                         else { ride = car; aboard.Seat = 0; }   // the carriage's own first bench, not the engine
                     }
                 }
-                Activities.ShowFire(r.Puppet, st, ref r.Fire);
+                Activities.ShowFire(r.Puppet, st, ref r.Fire, ref r.FireBlip);
                 if (missingCarriage && !hold)
                 {
                     var beside = Peds.Position(vehicle);
