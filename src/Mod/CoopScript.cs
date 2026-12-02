@@ -151,8 +151,7 @@ namespace RDR2Coop.Mod
         long _lastSendMs, _lastTickMs;
         PlayerState _sentState;
         bool _haveState;
-        long _resumeGap, _dismountGuardUntil;
-        bool _wasRiding, _wildSent;
+        bool _wildSent;
         long _drunkMs, _wantedMs;
         byte _drunkByte, _wantedShown;
         int _wantedMirrored = -1;
@@ -849,7 +848,6 @@ namespace RDR2Coop.Mod
                 // positions meanwhile, so give them a fresh 20 s before they count as away, and
                 // models asked for just before it their 15 s again.
                 Log($"tick gap {gap} ms (pause menu, alt-tab or loading)");
-                _resumeGap = gap;
                 foreach (var r in _remotes.Values) r.HeardMs = now;
                 _mirror.AfterGap();
                 foreach (var bm in _bubbleMirrors.Values) bm.AfterGap();
@@ -945,12 +943,6 @@ namespace RDR2Coop.Mod
 
             var me = Game.Player.Character;
             if (me == null || !me.Exists()) return;
-            if (_resumeGap != 0)
-            {
-                long resumed = _resumeGap;
-                _resumeGap = 0;
-                Unthrow(me, resumed);
-            }
             byte myId = _link.MyId;
             var myPos = ToNet(me.Position);
 
@@ -1115,25 +1107,6 @@ namespace RDR2Coop.Mod
                     else _wildSent = false;
                 }
                 s.Velocity = RideGuard.Calm(s.Velocity);
-                bool ridingNow = (s.Flags & StateFlags.Mounted) != 0;
-                if (_wasRiding && !ridingNow && !MissionProbe.EntityHold && !MissionProbe.RestartHold
-                    && !MissionProbe.HostQuiet && !MissionProbe.InMissionScene)
-                {
-                    int left = 0;
-                    try { left = PED._GET_LAST_MOUNT(me.Handle); }
-                    catch (Exception) { left = 0; }
-                    if (left != 0) HorseDup.Arm(left, now);
-                    try { PED.SET_PED_CONFIG_FLAG(me.Handle, 307, true); }
-                    catch (Exception) { }
-                    _dismountGuardUntil = now + 4000;
-                }
-                if (_dismountGuardUntil != 0 && now > _dismountGuardUntil)
-                {
-                    try { PED.SET_PED_CONFIG_FLAG(me.Handle, 307, false); }
-                    catch (Exception) { }
-                    _dismountGuardUntil = 0;
-                }
-                _wasRiding = ridingNow;
                 _sentState = s;
                 _haveState = true;
                 _link.SendState(s);
@@ -1748,24 +1721,6 @@ namespace RDR2Coop.Mod
                 foreach (var m in _bubbleMirrors.Values) m.Hold(ped, until);
         }
 
-        // The pause map lifts the rider. Moving them back, or resurrecting the
-        // horse, closed the host (that horse belongs to the mission). The bad
-        // position is simply not sent. The ride stays where the game put it.
-        void Unthrow(Ped me, long gap)
-        {
-            if (!_haveState || gap < 2000 || gap > 20000) return;
-            var was = (_sentState.Flags & StateFlags.Mounted) != 0 ? _sentState.MountPosition : _sentState.Position;
-            var here = ToNet(me.Position);
-            var vel = ToNet(me.Velocity);
-            if (!RideGuard.Thrown(was, here, vel, gap / 1000f)) return;
-            _sentState.Velocity = default(Vec3);
-            if (!_wildSent)
-            {
-                _wildSent = true;
-                Log("map: the ride was thrown while the map was open; that position is not sent");
-            }
-        }
-
         // The horse she is on, right now. Not a scan of script peds: the last
         // saved state was where the ride got pulled back to.
         void RefreshRide(long now)
@@ -1846,7 +1801,6 @@ namespace RDR2Coop.Mod
             s.Drunk = (byte)(drunk * 255f);
             bool horseHeld = MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet
                 || MissionProbe.InMissionScene || MissionProbe.ReleaseTick;
-            if (!horseHeld) HorseCare.Fill(ref s, me.Handle);
             if (horseHeld)
             {
                 s.HorseHealth = _sentState.HorseHealth;

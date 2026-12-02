@@ -193,7 +193,6 @@ namespace RDR2Coop.Mod
         // while it plays, so it isn't steered; it stands up when they stop, or walk off.
         public static bool Play(int ped, PlayerState s, long now, Act act)
         {
-            if (HorseCare.Is(s.Scenario)) return false;   // a brush or a pat, played on the horse, not as a chair
             if (s.Scenario == 0 && act.Scenario == 0) return false;   // the usual case, and players before 0.8.0
             if (now - act.Ms < 500) return act.Scenario != 0;         // two changes a second at most, however their game flickers
             var at = CoopScript.ToGame(s.Position);

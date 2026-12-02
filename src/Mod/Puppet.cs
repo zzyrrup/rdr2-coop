@@ -41,9 +41,7 @@ namespace RDR2Coop.Mod
         public static string CarrySteer = "rider";
         public static bool CarryGroup;
         bool _carrying;
-        bool _wasMounted, _horseMiss, _mounting, _dismounting, _mountFlag;
-        long _stanceSnap, _careUntil;
-        bool _careSaid;
+        bool _wasMounted, _horseMiss, _mounting, _dismounting;
         long _mountMs, _dismountMs, _offMs, _wrongMountSince;
         byte _coreHealth, _coreStamina;
         uint _badMount;
@@ -403,24 +401,10 @@ namespace RDR2Coop.Mod
             // One order at a time on foot: their scenario (they stand still by it), else a move that has
             // started, else their aim, else plain following. Skipping stance and aim meanwhile is safe: both reset after a pause.
             if (now < _upperUntil) return;   // smoke or guitar: that upper-body task stays, and they are not steered
-            if (HorseCare.Is(s.Scenario) && ShowCare(s, now)) { _lastTaskMs = 0; return; }
             if (Visuals.Emotes && Emotes.Play(_ped, s, now, _act)) { _lastTaskMs = 0; return; }   // sitting, leaning...: not steered meanwhile
-            // A vault or cover is the task. A walk after it is what cancelled the climb
-            // and then popped them to the other side of the fence.
-            if (_stance.Show(_ped, s, now))
-            {
-                _lastTaskMs = now;
-                _standing = false;
-                float gap = Position.DistanceTo(CoopScript.ToGame(s.Position));
-                if (gap > 8f && gap < 30f && now - _stanceSnap > 800)
-                {
-                    _stanceSnap = now;
-                    ENTITY._SET_ENTITY_COORDS_AND_HEADING(_ped, CoopScript.ToGame(s.Position), s.Heading, false, false, false);
-                }
-                return;
-            }
+            if (_stance.Show(_ped, s, now)) { _lastTaskMs = now; _standing = false; }   // a move plays: Steer only snaps it if it falls far behind
             else if (_aim.OnFoot(_ped, s, now, ref _lastTaskMs)) return;   // aiming: its order walks it (a move that started plays out first)
-            _lastTaskMs = Peds.Steer(_ped, s.Position, s.Velocity, s.Heading, false, _lastTaskMs, ref _standing, now, false);
+            _lastTaskMs = Peds.Steer(_ped, s.Position, s.Velocity, s.Heading, false, _lastTaskMs, ref _standing, now);
         }
 
         // Damage our NPCs did to the puppet since the last call (our own shots
@@ -696,34 +680,9 @@ namespace RDR2Coop.Mod
             return true;
         }
 
-        bool ShowCare(PlayerState s, long now)
-        {
-            int horse = HorseCare.Beside(_ped, _horse);
-            if (horse == 0) return false;
-            if (now < _careUntil) return true;
-            var at = Peds.Position(horse);
-            if (Position.DistanceTo(at) > 2.2f)
-                ENTITY._SET_ENTITY_COORDS_AND_HEADING(_ped, at + new Vector3(0.9f, 0f, 0f), s.Heading, false, false, false);
-            HorseCare.Play(_ped, horse, s.Scenario);
-            _careUntil = now + 1800;
-            if (!_careSaid)
-            {
-                _careSaid = true;
-                CoopScript.Log("horse: the stand-in brushes, feeds or pats, the same as they do");
-            }
-            return true;
-        }
-
         void FollowMounted(PlayerState s, long now)
         {
             bool hold = MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet || MissionProbe.InMissionScene;
-            // Once per mount. Every frame during a story mission closed the host.
-            // Set on the dismount frame only, the game had already spawned the second horse.
-            if (!hold && !_mountFlag)
-            {
-                PED.SET_PED_CONFIG_FLAG(_ped, 307, true);
-                _mountFlag = true;
-            }
             if (s.MountModel == 0)
             {
                 if (_emptyMountSince == 0) _emptyMountSince = now;
@@ -909,7 +868,6 @@ namespace RDR2Coop.Mod
             _dismounting = false;
             _wasMounted = false;
             _mounting = false;
-            _mountFlag = false;
             bool waits = Visuals.Horses && Peds.Exists(horse);
             if (waits) WaitingHorses.Leave(_ped, horse);
             if (!play) TASK.CLEAR_PED_TASKS_IMMEDIATELY(_ped, false, true);

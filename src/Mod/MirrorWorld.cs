@@ -970,17 +970,9 @@ namespace RDR2Coop.Mod
                 TASK.TASK_USE_NEAREST_SCENARIO_TO_COORD_WARP(ped, at, 1.5f, -1, true, false, false, false);
                 return;
             }
-            // No chair or rail in this world. Play it where they are. Standing
-            // still here is why a guest never saw the owner's animation.
-            // A story mission's scenario hash is not one this call can start, and
-            // starting it closed the host.
-            ENTITY._SET_ENTITY_COORDS_AND_HEADING(ped, at, heading, false, false, false);
-            if (MissionProbe.StoryMission || MissionProbe.InMissionScene || MissionProbe.HostQuiet)
-            {
-                TASK.TASK_STAND_STILL(ped, -1);
-                return;
-            }
-            TASK.TASK_START_SCENARIO_IN_PLACE_HASH(ped, scenario, 0, true, 0, heading, false);
+            bool hold = MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet || MissionProbe.InMissionScene;
+            ENTITY._SET_ENTITY_COORDS_AND_HEADING(ped, hold ? at : OnGround(at), heading, false, false, false);
+            TASK.TASK_STAND_STILL(ped, -1);
         }
 
         // The ground under a point (searching from a little above it), else the point.
@@ -1168,16 +1160,6 @@ namespace RDR2Coop.Mod
             switch (action)
             {
                 case EntityAction.Scenario:
-                    if (HorseCare.Is(scenario))
-                    {
-                        if (changed || now - m.LastTaskMs > 2500)
-                        {
-                            int animal = HorseCare.Beside(m.Ped, 0);
-                            if (animal != 0) HorseCare.Play(m.Ped, animal, scenario);
-                            m.LastTaskMs = now;
-                        }
-                        break;
-                    }
                     bool drifted = !changed && now - m.LastTaskMs >= 4000 && Peds.Position(m.Ped).DistanceTo(at) >= 2.5f;
                     if (!changed && !drifted) break;
                     if (drifted) TASK.CLEAR_PED_TASKS(m.Ped, false, false);
