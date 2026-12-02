@@ -183,6 +183,11 @@ namespace RDR2Coop.Mod
                 if (now - _unseatedSince < 2500) why = null;
             }
             else _unseatedSince = 0;
+            // Their packet can say they are on foot while their stand-in is still in the saddle.
+            // Getting off then is the body left across the rump. The stand-in leaving the horse is the dismount.
+            if (why != null && why.StartsWith("their game says") && puppets.TryGetValue(With, out var riding) && riding.Exists
+                && Peds.Exists(_horse) && PED.GET_MOUNT(riding.Handle) == _horse)
+                why = null;
             if (why != null) { CoopScript.Log($"ride double: getting off {_withName}'s horse: {why}"); Off(me, now); With = 0; _horse = 0; return; }
         }
 
@@ -322,10 +327,17 @@ namespace RDR2Coop.Mod
             INVENTORY._INVENTORY_ENABLE_ITEM(inv, LassoThrow.Reinforced);
             uint unarmed = MISC.GET_HASH_KEY("WEAPON_UNARMED");
             uint held = Peds.CurrentWeapon(me);
-            if ((held == 0 || held == unarmed || held == LassoThrow.Lasso)
-                && PAD.IS_CONTROL_PRESSED(0, LassoThrow.HorseAimControl)
-                && WEAPON.HAS_PED_GOT_WEAPON(me, LassoThrow.Lasso, 0, false))
-                WEAPON.SET_CURRENT_PED_WEAPON(me, LassoThrow.Lasso, true, 0, false, false);
+            uint want = WEAPON._GET_PED_CURRENT_HELD_WEAPON(me);
+            bool wheel = LassoThrow.IsLasso(want);
+            bool aimEmpty = (held == 0 || held == unarmed || LassoThrow.IsLasso(held))
+                && (PAD.IS_CONTROL_PRESSED(0, LassoThrow.HorseAimControl) || PAD.IS_DISABLED_CONTROL_PRESSED(0, LassoThrow.HorseAimControl));
+            if (!wheel && !aimEmpty) return;
+            uint which = wheel ? want : LassoThrow.Lasso;
+            // Point 5 is the lasso. Point 0 is what left the coil hanging off the saddle.
+            if (!WEAPON.HAS_PED_GOT_WEAPON(me, which, 0, false))
+                WEAPON.GIVE_WEAPON_TO_PED(me, which, 1, true, false, 5, false, 0.5f, 1f, 0, false, 0f, false);
+            if (Peds.CurrentWeapon(me) != which)
+                WEAPON.SET_CURRENT_PED_WEAPON(me, which, true, 5, false, false);
         }
 
         void Off(int me, long now)

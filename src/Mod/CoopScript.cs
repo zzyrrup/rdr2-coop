@@ -1240,6 +1240,7 @@ namespace RDR2Coop.Mod
                     PED._SET_PED_PROMPT_NAME(r.Puppet.Handle, lockName);
                 puppets[kv.Key] = r.Puppet;
             }
+            Peds.EndWagonShare();
             _law.ShowPursuit(puppets, id => _remotes.TryGetValue(id, out var wr) && wr.HasLast ? wr.Last : (PlayerState?)null, now);
             // The browser has the keys. In a mini-game or activity (a card table, fishing, the bath...) no ride starts
             // (and F stays the game's): it counts as being down.
@@ -1526,7 +1527,14 @@ namespace RDR2Coop.Mod
                 {
                     int body = _bubbleMode && _bubbleMirrors.TryGetValue(from, out var woundMirror)
                         ? woundMirror.BodyOf(hit.EntityId) : _mirror.BodyOf(hit.EntityId);
-                    if (body != 0) Blood.Spray(body, hit.Bone == Hit.HeadBone, hit.Weapon, true);
+                    bool ours = _remotes.TryGetValue(from, out var ownerHit) && ownerHit.HasLast
+                        && (_bubbleMode ? _linked.Contains(from) : _owner == _link.MyId && ownerHit.Last.Following == _link.MyId);
+                    if (body != 0 && !ours)
+                    {
+                        int attacker = ownerHit != null && ownerHit.Puppet != null && ownerHit.Puppet.Exists ? ownerHit.Puppet.Handle : 0;
+                        int scene = Reactions.Play(body, attacker, hit.Damage, hit.Bone, hit.Weapon);
+                        if (scene > 0) HoldCopy(body, scene);
+                    }
                 }
                 // Only players in our area can shoot our NPCs.
                 if (_remotes.TryGetValue(from, out var r) && r.HasLast && (_bubbleMode ? _linked.Contains(from) : _owner == _link.MyId && r.Last.Following == _link.MyId))
@@ -1550,6 +1558,14 @@ namespace RDR2Coop.Mod
             if (_down.WouldFinish(hit.Damage)) { _down.GoDown($"hit by an NPC in {_link.NameOf(from)}'s game"); return; }
             PED.APPLY_DAMAGE_TO_PED(me.Handle, hit.Damage, 0, hit.Bone, 0);
             Blood.Spray(me.Handle, hit.Bone == Hit.HeadBone, hit.Weapon, true);
+        }
+
+        void HoldCopy(int ped, int ms)
+        {
+            long until = _clock.ElapsedMilliseconds + ms;
+            _mirror.Hold(ped, until);
+            if (_bubbleMode)
+                foreach (var m in _bubbleMirrors.Values) m.Hold(ped, until);
         }
 
         PlayerState Capture(Ped me, long now)

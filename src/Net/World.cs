@@ -399,6 +399,18 @@ namespace RDR2Coop.Net
         public static bool Wreck(bool destroyed, bool already) => destroyed && !already;
     }
 
+    // Two players in one wagon. An empty seat is theirs. A hidden driver gives
+    // it up. The local player, and anyone already visible in the seat, stays.
+    public static class WagonShare
+    {
+        public static bool TakeSeat(bool occupied, bool occupantIsLocalPlayer, bool occupantVisible)
+        {
+            if (!occupied) return true;
+            if (occupantIsLocalPlayer) return false;
+            return !occupantVisible;
+        }
+    }
+
     // A player horse that is already dead, with no body left here, is not spawned again.
     public static class HorseStay
     {

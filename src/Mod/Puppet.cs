@@ -94,10 +94,12 @@ namespace RDR2Coop.Mod
             // "can't see his friend's weapons"); given with ammo, and after a few misses taken away and given afresh.
             // The first try plays the draw. A miss forces it into the hand so it still shows.
             bool force = _equipMisses > 0 || LassoThrow.IsLasso(weapon);
+            // The lasso's rope sits on its own point. Point 0 leaves the coil in the wrong place.
+            int point = LassoThrow.IsLasso(weapon) ? 5 : 0;
             if (!WEAPON.HAS_PED_GOT_WEAPON(_ped, weapon, 0, false) || force)
-                WEAPON.GIVE_WEAPON_TO_PED(_ped, weapon, 100, force, false, 0, false, 0.5f, 1f, 0, false, 0f, false);
+                WEAPON.GIVE_WEAPON_TO_PED(_ped, weapon, 100, force, false, point, false, 0.5f, 1f, 0, false, 0f, false);
             WEAPON.SET_PED_INFINITE_AMMO(_ped, true, weapon);
-            WEAPON.SET_CURRENT_PED_WEAPON(_ped, weapon, force, 0, false, false);
+            WEAPON.SET_CURRENT_PED_WEAPON(_ped, weapon, force, point, false, false);
             WEAPON.SET_PED_CURRENT_WEAPON_VISIBLE(_ped, true, false, false, false);
             if (Peds.CurrentWeapon(_ped) == weapon) { _equipMisses = 0; return true; }
             // A miss used to take the weapon away. That stripped the M1899 before
@@ -315,11 +317,11 @@ namespace RDR2Coop.Mod
             if (vehicle != 0)
             {
                 if (_wasMounted || _dismounting) Dismount(false, now);
-                if (!Peds.SitIn(_ped, vehicle, s.Seat)
-                    && !Peds.Boarding(_ped)
+                // Already in it on their screen: in that seat here, not walking beside the wagon.
+                if (!Peds.SeatPartner(_ped, vehicle, s.Seat)
                     && !MissionProbe.EntityHold && !MissionProbe.RestartHold && !MissionProbe.HostQuiet
                     && !MissionProbe.InMissionScene && !MissionProbe.ReleaseTick
-                    && !PED.IS_PED_IN_ANY_VEHICLE(_ped, false))
+                    && !PED.IS_PED_IN_VEHICLE(_ped, vehicle, false))
                 {
                     var at = Peds.Position(vehicle);
                     ENTITY.SET_ENTITY_COORDS(_ped, new Vector3(at.X + 2.5f, at.Y, at.Z), false, false, false, false);
@@ -328,7 +330,14 @@ namespace RDR2Coop.Mod
             }
             if (PED.IS_PED_IN_ANY_VEHICLE(_ped, false))
             {
-                TASK.CLEAR_PED_TASKS_IMMEDIATELY(_ped, false, true);
+                bool held = MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet
+                    || MissionProbe.InMissionScene || MissionProbe.ReleaseTick;
+                if (!held)
+                {
+                    TASK.CLEAR_PED_TASKS_IMMEDIATELY(_ped, false, true);
+                    PED.SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(_ped, true);
+                    PED.SET_PED_CAN_BE_KNOCKED_OFF_VEHICLE(_ped, 0);
+                }
                 _lastTaskMs = 0;
             }
             if (s.Mounted) { _offMs = 0; FollowMounted(s, now); return; }
@@ -354,6 +363,15 @@ namespace RDR2Coop.Mod
             if ((s.Pose & PoseFlags.Hogtying) != 0 && ShowHogtie(s, now)) return;
             if ((s.Pose & PoseFlags.Lassoing) != 0 && ShowLasso(s, now)) return;
             if ((s.Pose & PoseFlags.Tackling) != 0 && ShowTackle(s, now)) return;
+            bool poseHeld = MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet
+                || MissionProbe.InMissionScene || MissionProbe.ReleaseTick;
+            // A knife or a punch is already playing. Steering would cancel it.
+            if (!poseHeld && (PED.IS_PED_IN_MELEE_COMBAT(_ped) || PED.IS_PED_PERFORMING_MELEE_ACTION(_ped, 1, 0) || PED.IS_PED_PERFORMING_MELEE_ACTION(_ped, 8, 0)))
+            {
+                _lastTaskMs = now;
+                _standing = false;
+                return;
+            }
             // One order at a time on foot: their scenario (they stand still by it), else a move that has
             // started, else their aim, else plain following. Skipping stance and aim meanwhile is safe: both reset after a pause.
             if (now < _upperUntil) return;   // smoke or guitar: that upper-body task stays, and they are not steered
@@ -418,6 +436,8 @@ namespace RDR2Coop.Mod
             int victim = LassoVictim(s, _lassoVictim);
             if (victim == 0) return false;
             if (PED.IS_PED_LASSOED(victim) || PED.IS_PED_HOGTIED(victim)) return false;
+            PED.SET_PED_CAN_RAGDOLL(victim, true);
+            PED._SET_PED_CAN_BE_LASSOED(victim, true);
             TASK.TASK_LASSO_PED(_ped, victim);
             _lassoing = true;
             _lassoVictim = victim;
@@ -543,15 +563,50 @@ namespace RDR2Coop.Mod
             if (PED.IS_PED_BEING_DRAGGED(victim) && PED._GET_LASSOER_OF_PED(victim) == _ped)
             {
                 _dragging = true;
+                Pull(s, victim);
                 return true;
             }
-            if (_dragging && now - _dragMs < 1600) return true;
+            if (_dragging && now - _dragMs < 1600)
+            {
+                Pull(s, victim);
+                return true;
+            }
+            PED.SET_PED_CAN_RAGDOLL(victim, true);
+            PED._SET_PED_CAN_BE_LASSOED(victim, true);
             PED.SET_PED_LASSO_HOGTIE_FLAG(victim, 0, true);
             TASK.TASK_LASSO_PED(_ped, victim);
             _dragging = true;
             _dragMs = now;
             if (!_dragSaid) { _dragSaid = true; CoopScript.Log("drag: the tied person is with the stand-in"); }
             return true;
+        }
+
+        // The stand-in keeps the rope and moves with them. A new walk order would
+        // drop it. The body on the rope ragdolls, so the drag has weight.
+        void Pull(PlayerState s, int victim)
+        {
+            if (DragQuiet()) return;
+            var target = CoopScript.ToGame(s.Mounted ? s.MountPosition : s.Position);
+            int who = s.Mounted && Peds.Exists(_horse) ? _horse : _ped;
+            var delta = target - Peds.Position(who);
+            float dist = delta.Length();
+            if (dist > 0.25f)
+            {
+                var vel = CoopScript.ToGame(s.Velocity);
+                var want = new Vector3(vel.X, vel.Y, vel.Z) + delta * 4f;
+                float cap = vel.Length() + 5f;
+                float horiz = (float)System.Math.Sqrt(want.X * want.X + want.Y * want.Y);
+                if (horiz > cap && horiz > 0.01f)
+                {
+                    float scale = cap / horiz;
+                    want = new Vector3(want.X * scale, want.Y * scale, want.Z);
+                }
+                ENTITY.SET_ENTITY_VELOCITY(who, want);
+            }
+            if (victim == 0 || !Peds.Exists(victim)) return;
+            PED.SET_PED_CAN_RAGDOLL(victim, true);
+            if (!PED.IS_PED_RAGDOLL(victim))
+                PED.SET_PED_TO_RAGDOLL(victim, 1200, 1200, 0, false, false, null);
         }
 
         void ReleaseDrag()

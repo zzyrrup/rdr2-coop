@@ -236,9 +236,10 @@ namespace RDR2Coop.Mod
                     int react = HitReact.ReactionMs(fists || BrawlStrike.Fists(weapon, MISC.GET_HASH_KEY("WEAPON_UNARMED")), damage);
                     if (react > 0 && !grappled)
                     {
+                        // The swing is already playing on this ped. A ragdoll
+                        // here cancels a knife and the way the body takes it.
                         AUDIO.PLAY_PAIN(kv.Value.Ped, react >= 300 ? 8 : 1, 1f, false, false);
-                        if (react >= 300) PED.SET_PED_TO_RAGDOLL(kv.Value.Ped, react, react, 0, false, false, null);
-                        kv.Value.BusyUntilMs = now + react;
+                        kv.Value.BusyUntilMs = now + (fists ? Reactions.MeleeMs : react);
                     }
                     link.SendHit(owner, kv.Key, (short)Math.Min(damage, Hit.MaxDamage), bone, weapon);   // more is dropped as a bad packet
                     Blood.Spray(kv.Value.Ped, bone == Hit.HeadBone, weapon, true);
@@ -876,10 +877,21 @@ namespace RDR2Coop.Mod
             {
                 // The copied driver sits down in the people pass; make room for it.
                 if (mv.StandIn != 0) { Peds.Delete(mv.StandIn); mv.StandIn = 0; }
-                return seated != mv.StandIn ? seated : 0;
+                return seated != 0 ? seated : 0;
+            }
+            // A player or their stand-in has the reins. The hidden driver would
+            // take that seat, and the other player would be standing beside the wagon.
+            if (seated != 0 && seated != mv.StandIn)
+            {
+                if (mv.StandIn != 0) { Peds.Delete(mv.StandIn); mv.StandIn = 0; }
+                mv.DriverlessSinceMs = -1;
+                return seated;
             }
             if (Peds.Exists(mv.StandIn)) return mv.StandIn;
-            if (seated != 0) { mv.DriverlessSinceMs = -1; return seated; }   // e.g. a player's puppet
+            if (seated != 0) { mv.DriverlessSinceMs = -1; return seated; }
+            // We are sitting in it. A hidden driver would climb into the other seat
+            // and hide whoever is driving. The puppet pass seats them.
+            if (Peds.VehicleOf(PLAYER.PLAYER_PED_ID()) == mv.Veh) return 0;
             // Give a player's puppet a second to take the reins before a stand-in does.
             if (mv.DriverlessSinceMs < 0) mv.DriverlessSinceMs = now;
             if (now - mv.DriverlessSinceMs < 1000) return 0;
@@ -1004,6 +1016,14 @@ namespace RDR2Coop.Mod
         public int VehicleHandle(ushort id) => id != 0 && _vehicles.TryGetValue(id, out var mv) && Peds.Exists(mv.Veh) ? mv.Veh
             : Sync.Trains && id != 0 && _trains.TryGetValue(id, out var mt) && Peds.Exists(mt.Train) ? mt.Train : 0;   // a train: its engine
 
+        // Leave a copy's hit scene alone. Steering would cancel the knife or the flinch.
+        public void Hold(int ped, long until)
+        {
+            if (ped == 0) return;
+            foreach (var m in _mirrors.Values)
+                if (m.Ped == ped && until > m.BusyUntilMs) { m.BusyUntilMs = until; return; }
+        }
+
         // The seat they sent. A train passenger is parented to that carriage only after the carriage exists.
         int SeatVehicle(ushort id, int seat)
         {
@@ -1092,13 +1112,23 @@ namespace RDR2Coop.Mod
                         ENTITY._SET_ENTITY_COORDS_AND_HEADING(m.Ped, at, e.Heading, false, false, false);
                     break;
                 case EntityAction.Struck:
-                    if (PED.GET_PED_IS_BEING_GRAPPLED(m.Ped)) break;
-                    if (changed || now - m.LastTaskMs > 400)
+                    if (PED.GET_PED_IS_BEING_GRAPPLED(m.Ped) || PED.IS_PED_IN_MELEE_COMBAT(m.Ped)) break;
+                    if (changed || now - m.LastTaskMs > 700)
                     {
                         m.LastTaskMs = now;
-                        if (changed && (e.Flags & EntityFlags.Protected) == 0) Blood.Spray(m.Ped, false);
-                        AUDIO.PLAY_PAIN(m.Ped, 8, 1f, false, false);
-                        PED.SET_PED_TO_RAGDOLL(m.Ped, 450, 450, 0, false, false, null);
+                        int attacker = 0;
+                        if (puppets != null && puppets.TryGetValue(_ownerId, out var hitter) && hitter.Exists)
+                            attacker = hitter.Handle;
+                        if (attacker != 0) Reactions.Knife(attacker, m.Ped, 0);
+                        else
+                        {
+                            if (changed && (e.Flags & EntityFlags.Protected) == 0) Blood.Spray(m.Ped, false);
+                            AUDIO.PLAY_PAIN(m.Ped, 8, 1f, false, false);
+                            var dir = CoopScript.ToGame(e.Velocity);
+                            if (dir.Length() < 0.2f) dir = ENTITY.GET_ENTITY_FORWARD_VECTOR(m.Ped) * -1f;
+                            PED.SET_PED_CAN_RAGDOLL(m.Ped, true);
+                            PED.SET_PED_TO_RAGDOLL_WITH_FALL(m.Ped, 700, 700, 1, dir, 1.2f, 0f, 0f, 0f, 0f, 0f, 0f);
+                        }
                     }
                     break;
                 case EntityAction.Hogtied:
@@ -1138,8 +1168,12 @@ namespace RDR2Coop.Mod
                     if (roper != 0)
                     {
                         if (!WEAPON.HAS_PED_GOT_WEAPON(roper, LassoThrow.Lasso, 0, false))
-                            WEAPON.GIVE_WEAPON_TO_PED(roper, LassoThrow.Lasso, 1, true, false, 0, false, 0.5f, 1f, 0, false, 0f, false);
-                        WEAPON.SET_CURRENT_PED_WEAPON(roper, LassoThrow.Lasso, true, 0, false, false);
+                            WEAPON.GIVE_WEAPON_TO_PED(roper, LassoThrow.Lasso, 1, true, false, 5, false, 0.5f, 1f, 0, false, 0f, false);
+                        WEAPON.SET_CURRENT_PED_WEAPON(roper, LassoThrow.Lasso, true, 5, false, false);
+                        WEAPON.SET_PED_CURRENT_WEAPON_VISIBLE(roper, true, false, false, false);
+                        PED.SET_PED_CAN_RAGDOLL(m.Ped, true);
+                        PED._SET_PED_CAN_BE_LASSOED(m.Ped, true);
+                        PED.SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(m.Ped, false);
                         TASK.TASK_LASSO_PED(roper, m.Ped);
                     }
                     else if (Peds.Position(m.Ped).DistanceTo(at) > 4f)

@@ -2451,6 +2451,8 @@ static class NetTests
         Check(LassoThrow.Winding(LassoThrow.Lasso, true, false, false) && LassoThrow.Winding(LassoThrow.Reinforced, true, false, false), "aiming with a lasso is the wind-up");
         Check(!LassoThrow.Winding(LassoThrow.Lasso, false, false, false) && !LassoThrow.Winding(LassoThrow.Lasso, true, true, false) && !LassoThrow.Winding(LassoThrow.Lasso, true, false, true) && !LassoThrow.Winding(1, true, false, false), "a holstered lasso, a hold, a knot, or another weapon is not the wind-up");
         Check(LassoThrow.Throw(true, false, true) && !LassoThrow.Throw(true, true, true) && !LassoThrow.Throw(false, false, true) && !LassoThrow.Throw(true, false, false), "letting the spin go is the throw; a holster is not");
+        Check(LassoPlay.AtPerson(true) && !LassoPlay.AtPerson(false) && LassoPlay.AtEmpty(true, false) && !LassoPlay.AtEmpty(true, true) && !LassoPlay.AtEmpty(false, false), "a throw at nobody is still a throw");
+        Check(HitPlay.Choose(true, true, true) == HitPlay.Kind.Melee && HitPlay.Choose(false, true, true) == HitPlay.Kind.HeadPop && HitPlay.Choose(false, true, false) == HitPlay.Kind.Shot && HitPlay.Choose(false, false, true) == HitPlay.Kind.Shot, "a knife stays a knife, a killing head shot pops, a body shot flinches");
         Check(HogtieBind.Send(LassoThrow.Lasso, true) && HogtieBind.Send(LassoThrow.Reinforced, true), "tying someone with the lasso is sent");
         Check(RopeHold.Stay(true, true, false, false) && RopeHold.Stay(true, false, true, false) && !RopeHold.Stay(true, false, true, true), "the rope stays until the owner has had it and cleared it");
         Check(RopeHold.Done(true, false) && !RopeHold.Done(true, true) && !RopeHold.Done(false, false), "a cleared rope is finished");
@@ -2633,6 +2635,8 @@ static class NetTests
         Check(CoachShare.HostDrives(true, 4, 4, true) && !CoachShare.HostDrives(true, 4, 9, true) && !CoachShare.HostDrives(false, 4, 4, true) && !CoachShare.HostDrives(true, 0, 0, true), "the host's mission coach is that draft vehicle");
         Check(CoachShare.Wreck(true, false) && !CoachShare.Wreck(true, true) && !CoachShare.Wreck(false, false), "a wrecked wagon is wrecked once");
         Check(CoachShare.SecondCoach(true, true, true, false) && !CoachShare.SecondCoach(true, true, true, true) && !CoachShare.SecondCoach(false, true, true, false), "a second coach is hidden; the one we sit in stays");
+        Check(WagonShare.TakeSeat(false, false, false) && WagonShare.TakeSeat(true, false, false)
+              && !WagonShare.TakeSeat(true, true, true) && !WagonShare.TakeSeat(true, false, true), "a shared wagon seat: empty or a hidden driver; not the local player, not someone already sitting there");
         Check(HorseStay.LeaveDead(true, true, false) && !HorseStay.LeaveDead(true, true, true) && !HorseStay.LeaveDead(true, false, false) && !HorseStay.LeaveDead(false, true, false), "a dead player horse with no body is not spawned again");
         Check(Protocol.Read(packets[0], packets[0].Length - 5) == null, "truncated world ignored");
     }

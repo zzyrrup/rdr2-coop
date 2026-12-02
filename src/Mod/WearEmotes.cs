@@ -82,18 +82,36 @@ namespace RDR2Coop.Mod
             _once[_onceAt] = (ped, tick);
             _onceAt = (_onceAt + 1) % _once.Length;
             PED.APPLY_PED_DAMAGE_PACK(ped, "PD_Blood_Spray", 0f, head ? 1.6f : 1f);
+            Splat(ped, head ? Hit.HeadBone : 0);
             _ped = ped;
             _ms = Environment.TickCount;
             // A hit that already arrived on the wire is the hit. A second round
             // is only for a wound this game has not already fired.
-            if (head && round) Cue(ped, weapon);
+            if (head && round) Cue(ped, weapon, false);
+        }
+
+        // The pop itself, for a head shot that already killed them on the other
+        // screen. A live ped gets the projectile first, so HeadBleed builds the
+        // gore from a shot it can see, then the head goes.
+        public static void Pop(int ped, uint weapon)
+        {
+            if (ped == 0 || Quiet() || !PED.IS_PED_HUMAN(ped)) return;
+            Cue(ped, weapon, true);
+        }
+
+        static void Splat(int ped, int bone)
+        {
+            Vector3 at = bone != 0 ? PED.GET_PED_BONE_COORDS(ped, bone, 0f, 0f, 0f) : Peds.Position(ped);
+            if (at.X * at.X + at.Y * at.Y + at.Z * at.Z < 1f) at = Peds.Position(ped);
+            GRAPHICS._ADD_BLOOD_TRAIL_SPLAT(at);
+            GRAPHICS._ADD_BLOOD_POOL(at, false);
         }
 
         // HeadBleed V2 only builds its gore when this game sees a projectile hit.
-        // A synced head wound is a script hit, so this fires a 0-damage round
-        // into the head the other game already counted. No owner, so it is not
-        // a second kill. Quiet ticks do not reach this.
-        static void Cue(int ped, uint weapon)
+        // A synced head wound is a script hit, so this fires a visible round into
+        // the head. No owner, so it is not a second kill. A killing shot then pops
+        // the head. Quiet ticks do not reach this.
+        static void Cue(int ped, uint weapon, bool lethal)
         {
             if (weapon != 0 && (WEAPON.IS_WEAPON_MELEE_WEAPON(weapon) || (!WEAPON.IS_WEAPON_A_GUN(weapon) && !WEAPON.IS_WEAPON_BOW(weapon))))
                 return;
@@ -103,14 +121,18 @@ namespace RDR2Coop.Mod
                 if (_cue[i].Ped == ped && unchecked(now - _cue[i].Ms) < 800) return;
             Vector3 at = PED.GET_PED_BONE_COORDS(ped, Hit.HeadBone, 0f, 0f, 0f);
             if (at.X * at.X + at.Y * at.Y + at.Z * at.Z < 1f) return;
-            Vector3 from = at + ENTITY.GET_ENTITY_FORWARD_VECTOR(ped) * 0.12f;
-            MISC.SHOOT_SINGLE_BULLET_BETWEEN_COORDS(from, at, 0, true, weapon, 0, false, true, 1000f, false);
+            if (!ENTITY.IS_ENTITY_DEAD(ped))
+            {
+                Vector3 from = at + ENTITY.GET_ENTITY_FORWARD_VECTOR(ped) * 0.45f;
+                MISC.SHOOT_SINGLE_BULLET_BETWEEN_COORDS(from, at, lethal ? 1 : 1, true, weapon, 0, false, false, 800f, false);
+            }
+            if (lethal) PED.EXPLODE_PED_HEAD(ped, weapon);
             int slot = 0;
             long oldest = long.MaxValue;
             for (int i = 0; i < _cue.Length; i++)
                 if (_cue[i].Ms < oldest) { oldest = _cue[i].Ms; slot = i; }
             _cue[slot] = (ped, now);
-            if (!_said) { _said = true; CoopScript.Log("gore: head hit played on this game so HeadBleed sees it too"); }
+            if (!_said) { _said = true; CoopScript.Log(lethal ? "gore: the head pop is on this screen" : "gore: head hit played on this game so HeadBleed sees it too"); }
         }
 
         public static void Pool(int ped)

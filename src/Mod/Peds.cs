@@ -159,6 +159,80 @@ namespace RDR2Coop.Mod
         // True while the get-in animation is still playing. The caller does not warp them beside the wagon then.
         public static bool Boarding(int ped) => _boarding.ContainsKey(ped);
 
+        // A partner who is already in this wagon on their screen. In the seat, visible,
+        // and not thrown out. A hidden driver gives the seat up. The local player,
+        // and anyone already sitting where we can see them, does not. False when this
+        // wagon has no such seat. A hold only places them; it does not clear or delete.
+        public static bool SeatPartner(int ped, int vehicle, int seat)
+        {
+            if (!Exists(ped) || !Exists(vehicle)) return false;
+            if (seat < -1 || seat >= VEHICLE.GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS(vehicle)) return false;
+            int there = VEHICLE.GET_PED_IN_VEHICLE_SEAT(vehicle, seat);
+            bool held = MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet
+                || MissionProbe.InMissionScene || MissionProbe.ReleaseTick;
+            if (there == ped)
+            {
+                if (!held) ShowSeated(ped, vehicle);
+                return true;
+            }
+            int me = PLAYER.PLAYER_PED_ID();
+            if (!WagonShare.TakeSeat(there != 0, there == me, there != 0 && ENTITY.IS_ENTITY_VISIBLE(there)))
+                return false;
+            if (held)
+            {
+                PED.SET_PED_INTO_VEHICLE(ped, vehicle, seat);
+                return true;
+            }
+            if (there != 0) Delete(there);
+            _boarding.Remove(ped);
+            PED.SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(ped, false);
+            PED.SET_PED_INTO_VEHICLE(ped, vehicle, seat);
+            if (VEHICLE.GET_PED_IN_VEHICLE_SEAT(vehicle, seat) != ped)
+                TASK.TASK_WARP_PED_INTO_VEHICLE(ped, vehicle, seat);
+            ShowSeated(ped, vehicle);
+            bool sat = VEHICLE.GET_PED_IN_VEHICLE_SEAT(vehicle, seat) == ped;
+            if (sat && _wagonSaid.Add(ped))
+            {
+                if (_wagonSaid.Count > 64) _wagonSaid.Clear();
+                CoopScript.Log($"wagon: stand-in in seat {seat}");
+            }
+            return sat;
+        }
+
+        static readonly HashSet<int> _wagonSaid = new HashSet<int>();
+
+        // In the seat where the camera can see them, and kept there over bumps.
+        // The player beside them is not shoved out of their own seat.
+        static void ShowSeated(int ped, int vehicle)
+        {
+            ENTITY.SET_ENTITY_VISIBLE(ped, true);
+            ENTITY.RESET_ENTITY_ALPHA(ped);
+            PED.SET_PED_CAN_BE_KNOCKED_OFF_VEHICLE(ped, 1);
+            int me = PLAYER.PLAYER_PED_ID();
+            if (me == 0 || VehicleOf(me) != vehicle) return;
+            ENTITY.SET_ENTITY_NO_COLLISION_ENTITY(ped, me, false);
+            ENTITY.SET_ENTITY_NO_COLLISION_ENTITY(me, ped, false);
+            PED.SET_PED_CAN_BE_KNOCKED_OFF_VEHICLE(me, 1);
+            _shareTick = System.Environment.TickCount;
+            _sharePed = me;
+        }
+
+        static int _shareTick = -1;
+        static int _sharePed;
+
+        // Called once a tick after the stand-ins. A shared wagon keeps the player
+        // in their seat. Once nobody is sharing it, bumps can throw them again.
+        public static void EndWagonShare()
+        {
+            if (_sharePed == 0 || System.Environment.TickCount == _shareTick) return;
+            int me = _sharePed;
+            _sharePed = 0;
+            if (MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet
+                || MissionProbe.InMissionScene || MissionProbe.ReleaseTick)
+                return;
+            if (Exists(me)) PED.SET_PED_CAN_BE_KNOCKED_OFF_VEHICLE(me, 0);
+        }
+
         // Puts `ped` in a seat unless it is already there; false while the seat is taken.
         // Off a hold, the get-in plays first. If it does not take, they are put in the seat.
         public static bool SitIn(int ped, int vehicle, int seat)
