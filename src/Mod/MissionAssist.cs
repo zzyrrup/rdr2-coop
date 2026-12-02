@@ -745,7 +745,7 @@ namespace RDR2Coop.Mod
         {
             if (_readySaid) return;
             _readySaid = true;
-            Say("Co-op: press Y when you're ready. The mission waits until both of you are.");
+            Say("Co-op: you're in the mission with her.");
         }
 
         public void OnAtObjective(byte from, ServerLink link, long now)
