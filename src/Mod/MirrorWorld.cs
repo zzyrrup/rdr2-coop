@@ -1313,6 +1313,20 @@ namespace RDR2Coop.Mod
                 // The cutscene we started for the host's scene owns these people. Hiding them left Strauss
                 // (and anyone else the scene spawned) standing in the idle pose, or invisible.
                 if (Cutscenes.Playing && Cutscenes.Scene != 0 && ANIMSCENE.IS_ENTITY_PLAYING_ANIM_SCENE(h, Cutscenes.Scene)) continue;
+                // The clerk behind a counter. Hiding them is why the guest walks up and the
+                // shopkeeper is gone. Their shop script is what you buy from.
+                if (ShopStaff.Is(h))
+                {
+                    if (_hidden.Remove(h))
+                    {
+                        ENTITY.FREEZE_ENTITY_POSITION(h, false);
+                        ENTITY.SET_ENTITY_COLLISION(h, true, true);
+                        ENTITY.SET_ENTITY_VISIBLE(h, true);
+                        ENTITY.RESET_ENTITY_ALPHA(h);
+                    }
+                    ShopStaff.Note();
+                    continue;
+                }
                 if (IsCopyGroup(h)) orphans++;   // a copy we lost track of: a mission entity, but ours to delete
                 else
                 {

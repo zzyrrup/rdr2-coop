@@ -2102,8 +2102,10 @@ namespace RDR2Coop.Mod
             {
                 _shopScripts = new[]
                 {
-                    "shop_barber", "shop_butcher", "shop_doctor", "shop_gunsmith", "shop_horse_shop",
-                    "shop_general", "shop_tailor", "shop_trapper", "shop_pearson", "shop_fence",
+                    "shop_bait", "shop_barber", "shop_butcher", "shop_doctor", "shop_fence",
+                    "shop_general", "shop_gunsmith", "shop_horse_shop", "shop_horse_shop_sp", "shop_hotel",
+                    "shop_market", "shop_newspaper_boy", "shop_pearson", "shop_photo_studio",
+                    "shop_post_office", "shop_tailor", "shop_train_station", "shop_trapper",
                 }.Select(MISC.GET_HASH_KEY).ToArray();
             }
             foreach (uint h in _shopScripts)
