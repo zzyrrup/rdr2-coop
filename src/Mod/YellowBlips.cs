@@ -501,22 +501,52 @@ namespace RDR2Coop.Mod
         // style on the pin and not one of the modifier hashes.
         static bool Marked(byte[] buf, int origin, int length) => MarkedSpan(buf, origin, length);
 
+        static uint[] _markWords;
+
+        // Objective styles and the objective sprite. A "go to" pin is often the
+        // round volume style, not BLIP_STYLE_OBJECTIVE, so that one hash missed
+        // Carmody Dell.
+        static uint[] MarkWords()
+        {
+            if (_markWords != null) return _markWords;
+            var list = new List<uint>();
+            string[] names =
+            {
+                "BLIP_STYLE_OBJECTIVE", "BLIP_STYLE_OBJECTIVE_MINOR",
+                "BLIP_STYLE_OBJECTIVE_VOL_ROUND", "BLIP_STYLE_OBJECTIVE_VOL_BOX",
+                "BLIP_STYLE_UPCOMING_OBJECTIVE", "BLIP_STYLE_LOOT_OBJECTIVE",
+                "BLIP_STYLE_CHALLENGE_OBJECTIVE", "BLIP_STYLE_NEUTRAL_OBJECTIVE",
+                "blip_objective", "blip_objective_minor"
+            };
+            for (int i = 0; i < names.Length; i++)
+            {
+                uint h = MISC.GET_HASH_KEY(names[i]);
+                if (h != 0) list.Add(h);
+            }
+            _markWords = list.ToArray();
+            return _markWords;
+        }
+
         static bool MarkedSpan(byte[] buf, int origin, int length)
         {
-            if (_objectiveStyle == 0) _objectiveStyle = MISC.GET_HASH_KEY("BLIP_STYLE_OBJECTIVE");
-            return HasGold(buf, origin, length) || (_objectiveStyle != 0 && HasWord(buf, origin, length, _objectiveStyle));
+            if (HasGold(buf, origin, length)) return true;
+            var words = MarkWords();
+            for (int w = 0; w < words.Length; w++)
+                if (HasWord(buf, origin, length, words[w])) return true;
+            return false;
         }
 
         // The style often sits one pointer past the position. A bad pointer is skipped.
         static bool ChildMarked(byte[] body, int at)
         {
-            int end = at + 0x40;
-            if (end > body.Length) end = body.Length;
+            int end = body.Length;
             var child = new byte[0x180];
-            for (int i = at; i + 8 <= end; i += 8)
+            int followed = 0;
+            for (int i = at; i + 8 <= end && followed < 4; i += 8)
             {
                 long c = BitConverter.ToInt64(body, i);
                 if (c < 0x10000 || c > 0x7FFFFFFFFFFFL || (c & 7) != 0) continue;
+                followed++;
                 if (ReadBytes(c, child) && MarkedSpan(child, 0, child.Length)) return true;
             }
             return false;
@@ -604,6 +634,227 @@ namespace RDR2Coop.Mod
             blip = 0;
             // This handle was just returned by BLIP_ADD. A guessed handle is not checked: that closed the game.
             if (MAP.DOES_BLIP_EXIST(b)) MAP.REMOVE_BLIP(&b);
+        }
+
+        static bool _gpsLogged;
+
+        // The yellow line on her map is the game's GPS route. Its far end is the
+        // objective. Blip memory never classified that pin (Carmody Dell, the horse),
+        // and this does not guess a blip handle.
+        static Vector3 _cachedEnd, _cachedFrom;
+        static int _cachedAt;
+
+        public static bool GpsEnd(Vector3 from, out Vector3 end)
+        {
+            end = default;
+            try
+            {
+                if (_cachedAt != 0 && unchecked(Environment.TickCount - _cachedAt) < 4000 && Flat(from, _cachedFrom) < 40f)
+                {
+                    end = _cachedEnd;
+                    return true;
+                }
+                if (!PATHFIND.GET_GPS_BLIP_ROUTE_FOUND()) return false;
+                if (!Closest(from.X, from.Y, from.Z, out var origin)) return false;
+                var blocked = new List<Vector3> { origin };
+                var first = new List<Vector3>();
+                Collect(origin, 75f, blocked, first);
+                if (first.Count == 0) Collect(origin, 160f, blocked, first);
+                Vector3 best = origin;
+                float bestD = Flat(from, origin);
+                int n = first.Count > 2 ? 2 : first.Count;
+                for (int i = 0; i < n; i++)
+                {
+                    var reached = Walk(origin, first[i]);
+                    float d = Flat(from, reached);
+                    if (d > bestD) { bestD = d; best = reached; }
+                }
+                if (bestD < 8f) return false;
+                if (!MissionBlips.Usable(new Vec3(best.X, best.Y, best.Z))) return false;
+                _cachedEnd = best;
+                _cachedFrom = from;
+                _cachedAt = Environment.TickCount;
+                end = best;
+                return true;
+            }
+            catch (Exception e)
+            {
+                if (!_gpsLogged) { _gpsLogged = true; CoopScript.Log("yellow line: " + e.Message); }
+                return false;
+            }
+        }
+
+        static Vector3 Walk(Vector3 origin, Vector3 first)
+        {
+            var recent = new List<Vector3>(24) { origin, first };
+            var cur = first;
+            for (int step = 0; step < 90; step++)
+            {
+                Vector3 next;
+                if (!Step(cur, 75f, recent, out next) && !Step(cur, 160f, recent, out next)) break;
+                cur = next;
+                recent.Add(cur);
+                if (recent.Count > 24) recent.RemoveAt(0);
+            }
+            return cur;
+        }
+
+        static void Collect(Vector3 cur, float reach, List<Vector3> recent, List<Vector3> into)
+        {
+            for (int a = 0; a < 16 && into.Count < 2; a++)
+            {
+                double ang = a * (Math.PI * 2.0 / 16.0);
+                float px = cur.X + (float)Math.Cos(ang) * reach;
+                float py = cur.Y + (float)Math.Sin(ang) * reach;
+                if (!Closest(px, py, cur.Z, out var snap)) continue;
+                if (!Forward(cur, reach, recent, px, py, snap)) continue;
+                bool dup = false;
+                for (int i = 0; i < into.Count; i++)
+                    if (Flat(into[i], snap) < 18f) dup = true;
+                if (!dup) into.Add(snap);
+            }
+        }
+
+        static unsafe bool Closest(float x, float y, float z, out Vector3 at)
+        {
+            at = default;
+            Vector3 o;
+            if (!MAP._FIND_CLOSEST_GPS_POSITION(x, y, z, &o)) return false;
+            if (float.IsNaN(o.X) || float.IsNaN(o.Y) || float.IsInfinity(o.X) || float.IsInfinity(o.Y)) return false;
+            at = o;
+            return true;
+        }
+
+        // One step along the route. A probe off the road snaps back to it; a probe
+        // past the end snaps back to the end and does not count as progress.
+        static bool Step(Vector3 cur, float reach, List<Vector3> recent, out Vector3 next)
+        {
+            next = cur;
+            float best = 0f;
+            bool any = false;
+            for (int a = 0; a < 16; a++)
+            {
+                double ang = a * (Math.PI * 2.0 / 16.0);
+                float px = cur.X + (float)Math.Cos(ang) * reach;
+                float py = cur.Y + (float)Math.Sin(ang) * reach;
+                if (!Closest(px, py, cur.Z, out var snap)) continue;
+                if (!Forward(cur, reach, recent, px, py, snap)) continue;
+                float moved = Flat(cur, snap);
+                if (any && moved <= best) continue;
+                best = moved;
+                next = snap;
+                any = true;
+            }
+            return any;
+        }
+
+        static bool Forward(Vector3 cur, float reach, List<Vector3> recent, float px, float py, Vector3 snap)
+        {
+            float moved = Flat(cur, snap);
+            if (moved < reach * 0.25f) return false;
+            if (Flat(new Vector3(px, py, snap.Z), snap) > reach * 2.5f) return false;
+            for (int r = 0; r < recent.Count; r++)
+                if (Flat(recent[r], snap) < 18f) return false;
+            return true;
+        }
+
+        static float Flat(Vector3 a, Vector3 b)
+        {
+            float dx = a.X - b.X, dy = a.Y - b.Y;
+            return (float)Math.Sqrt(dx * dx + dy * dy);
+        }
+
+        static ulong[] _stack;
+        static bool _scriptLogged;
+
+        // The mission script keeps the handle of the pin it put on the map.
+        // Reading that handle is how a "go to" objective becomes a coordinate
+        // when the marker array did not classify the pin. A handle is only
+        // asked for its position after its own bytes are an objective blip.
+        public static List<Objective> ScriptPins(string script, Vec3 near, float radius)
+        {
+            var seen = new List<MissionBlips.Seen>();
+            try
+            {
+                if (!ScriptMemory.Check(ScriptMemory.GameDir())) return new List<Objective>();
+                int budget = 1500;
+                if (!string.IsNullOrEmpty(script)) CollectScript(MISC.GET_HASH_KEY(script), seen, ref budget);
+                if (seen.Count == 0)
+                {
+                    int extra = 400;
+                    CollectOtherScripts(script, seen, ref extra);
+                }
+            }
+            catch (Exception e)
+            {
+                if (!_scriptLogged) { _scriptLogged = true; CoopScript.Log("yellow line: " + e.Message); }
+            }
+            return MissionBlips.Choose(seen, near, radius, true);
+        }
+
+        static HashSet<uint> _missionHashes;
+
+        static bool MissionScript(uint hash)
+        {
+            if (hash == 0) return false;
+            if (_missionHashes == null)
+            {
+                _missionHashes = new HashSet<uint>();
+                foreach (var n in MissionMap.Scripts())
+                {
+                    uint h = MISC.GET_HASH_KEY(n);
+                    if (h != 0) _missionHashes.Add(h);
+                }
+            }
+            return _missionHashes.Contains(hash);
+        }
+
+        // Another mission script that is actually running. Not an ambient script:
+        // those also keep yellow icons, and one of them is not the objective.
+        static void CollectOtherScripts(string skip, List<MissionBlips.Seen> seen, ref int budget)
+        {
+            var ids = new uint[128];
+            var hashes = new uint[128];
+            int n = ScriptMemory.Threads(ids, hashes);
+            if (n <= 0) return;
+            uint skipHash = string.IsNullOrEmpty(skip) ? 0 : MISC.GET_HASH_KEY(skip);
+            if (n > ids.Length) n = ids.Length;
+            int scanned = 0;
+            for (int i = 0; i < n && seen.Count == 0 && budget > 0 && scanned < 6; i++)
+            {
+                if (hashes[i] == 0 || hashes[i] == skipHash || !MissionScript(hashes[i])) continue;
+                scanned++;
+                CollectScript(hashes[i], seen, ref budget);
+            }
+        }
+
+        static void CollectScript(uint hash, List<MissionBlips.Seen> seen, ref int budget)
+        {
+            if (hash == 0 || budget <= 0 || seen.Count >= 4) return;
+            if (ScriptMemory.Info(hash, out int size, out int sp) <= 0) return;
+            int count = sp > 0 && sp <= size ? sp : size;
+            if (count > 8192) count = 8192;
+            if (count <= 0) return;
+            if (_stack == null || _stack.Length < count) _stack = new ulong[count];
+            for (int at = 0; at < count; at += 2048)
+                if (ScriptMemory.Read(hash, at, _stack, at, Math.Min(2048, count - at)) <= 0) return;
+            for (int i = 0; i < count && seen.Count < 4 && budget > 0; i++)
+            {
+                ulong v = _stack[i];
+                if ((v >> 32) != 0) continue;
+                int handle = (int)(uint)v;
+                if (handle < 256) continue;
+                int slot = (int)((uint)handle >> 8);
+                if (slot <= 0 || slot > 8192) continue;
+                budget--;
+                if (!BlipIsYellow(handle)) continue;
+                Vector3 c;
+                try { c = MAP.GET_BLIP_COORDS(handle); }
+                catch (Exception) { continue; }
+                var pos = new Vec3(c.X, c.Y, c.Z);
+                if (!MissionBlips.Usable(pos)) continue;
+                seen.Add(new MissionBlips.Seen { Handle = handle, Position = pos, Route = true });
+            }
         }
 
         static void Fail(string why)

@@ -50,6 +50,11 @@ namespace RDR2Coop.Mod
             {
                 int h = handleOf(kv.Key);
                 if (h == 0 || MissionRoles.Known(h)) continue;
+                if (RDR2.Native.PED.IS_PED_A_PLAYER(h)) continue;
+                int player = RDR2.Native.PLAYER.PLAYER_PED_ID();
+                if (h == player) continue;
+                var puppets = AppDomain.CurrentDomain.GetData("rdr2coop.puppets") as int[];
+                if (puppets != null && System.Array.IndexOf(puppets, h) >= 0) continue;
                 if (RDR2.Native.PED._IS_THIS_MODEL_A_HORSE(RDR2.Native.ENTITY.GET_ENTITY_MODEL(h))) continue;
                 var at = Peds.Position(h);
                 if (at.DistanceTo(me) > NameTag.Range || !RDR2.Native.ENTITY.IS_ENTITY_ON_SCREEN(h)) continue;

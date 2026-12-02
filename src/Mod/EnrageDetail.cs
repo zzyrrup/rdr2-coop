@@ -31,6 +31,24 @@ namespace RDR2Coop.Mod
             return _tagged.Contains(handle);
         }
 
+        // A partner's Arthur is not one of enRage's people. The card was drawing on the second player.
+        public static void Forget(int handle)
+        {
+            if (handle == 0 || _broken) return;
+            try
+            {
+                object mod = Instance();
+                if (mod == null || !Bind(mod.GetType())) return;
+                if (_world.GetValue(mod) is IDictionary world && world.Contains(handle)) world.Remove(handle);
+                if (_named.GetValue(mod) is IDictionary named && named.Contains(handle)) named.Remove(handle);
+                _tagged.Remove(handle);
+            }
+            catch (Exception e)
+            {
+                CoopScript.Log("enRage: could not clear a player tag (" + e.Message + ")");
+            }
+        }
+
         public static string Name(int handle)
         {
             if (_broken || handle == 0) return null;

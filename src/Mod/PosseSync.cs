@@ -37,6 +37,7 @@ namespace RDR2Coop.Mod
         readonly List<(byte who, int which)> _due = new List<(byte, int)>();
         uint _greet, _antag, _whistle;
         long _lipsMs = -1000, _lipsSend = -1000, _heardUntil;
+        int _roadAt;
         string _lipsSent;
         bool _lipsPlayer, _lipsWas, _guestLips;
         PossePlay.Speaker[] _lips;
@@ -48,7 +49,7 @@ namespace RDR2Coop.Mod
         int _captionUntil, _capSend;
         uint _capMiss;
         readonly PossePlay.Reel _lines = new PossePlay.Reel();
-        bool _cueQueued, _lineLocal;
+        bool _cueQueued;
         int _cueAt;
         PossePlay.Dlg _cue;
         readonly HashSet<uint> _gaveUp = new HashSet<uint>();
@@ -57,8 +58,18 @@ namespace RDR2Coop.Mod
         string _dlgMission = "", _dlgRoot = "", _dlgSpeaker = "", _dlgText = "", _lineKey = "";
         readonly string[] _dlgChoice = new string[PossePlay.Reel.MaxChoices];
         bool _dlgOpen;
-        string _textMission;
+        string _textMission, _textExtra;
         bool _capAsked, _rideLogged;
+        string _playRoot, _convoSent;
+        int _playIndex = -1, _playMiss, _playScanAt, _convoCursor, _convoSentAt;
+        uint _convoScript;
+        List<string> _convoNames;
+        bool _convoFoundLog, _sideReady;
+        List<(string name, uint hash)> _sideScripts;
+        string _pendingRoot, _hearRoot;
+        int _pendingIndex, _pendingAt, _hearIndex = -1, _hearTries;
+        bool _hearStarted;
+        string _hearFail;
         public bool Heard { get; private set; }   // someone in her mission is speaking right now
 
         // True for the first moments after her mission card arms. That tick closed her.
@@ -201,6 +212,8 @@ namespace RDR2Coop.Mod
                         }
                     }
                 }
+                else if (myPed != 0 && LiveLines())
+                    ShareLine(link, myPed, now);   // camp, the road, a stranger: no story script required
             }
             if (!link.IAmHost && _failPending && !quiet) ApplyFail();
             if (!quiet && !(link.IAmHost && FreshMission(20000)))
@@ -232,18 +245,33 @@ namespace RDR2Coop.Mod
             if (CompleteCard) MissionAssist.CompleteBand(true);
             else MissionAssist.CompleteBand(false);
             if (!link.IAmHost && _lines.Visible(Environment.TickCount))
-            {
-                if (!_lineLocal && SpeechTap.AudioLive) DrawSpoken(_lines.Speaker, _lines.Text, true);
-            }
-            else if (!quiet && _captionUntil != 0 && unchecked(Environment.TickCount - _captionUntil) < 0 && ShowCaption(link))
-            {
-                if (link.IAmHost || SpeechTap.AudioLive) DrawCaption();
-            }
+                DrawSpoken(_lines.Speaker, _lines.Text, true);
+            else if (!quiet && _captionUntil != 0 && unchecked(Environment.TickCount - _captionUntil) < 0 && (!link.IAmHost || ShowCaption(link)))
+                DrawCaption();
             else if (_captionUntil != 0 && unchecked(Environment.TickCount - _captionUntil) >= 0) { _caption = null; _captionUntil = 0; }
         }
 
         public void OnNotice(byte from, string text, ServerLink link)
         {
+            if (text != null && text.StartsWith("convo ", StringComparison.Ordinal))
+            {
+                if (link.IAmHost || from != link.HostId) return;
+                string rest = text.Substring(6);
+                if (rest == "end")
+                {
+                    StopHeard();
+                    _pendingRoot = null;
+                    CoopScript.Log("speech: her conversation ended");
+                    return;
+                }
+                int sp = rest.LastIndexOf(' ');
+                int index;
+                if (sp <= 0 || !int.TryParse(rest.Substring(sp + 1), out index)) return;
+                string root = rest.Substring(0, sp);
+                if (!LooksLikeConvo(root)) return;
+                NoteConvo(root, index);
+                return;
+            }
             int seq;
             string ev;
             if (PossePlay.TryMusic(text, out seq, out ev))
@@ -321,7 +349,6 @@ namespace RDR2Coop.Mod
                         _cue = spoken;
                         _cueQueued = true;
                         _cueAt = Environment.TickCount;
-                        _lineLocal = false;
                     }
                 }
                 else if (spoken.End && _lines.Seq == spoken.Seq)
@@ -392,7 +419,6 @@ namespace RDR2Coop.Mod
             Heard = false;
             _lines.Clear();
             _cueQueued = false;
-            _lineLocal = false;
             _dlgOpen = false;
             _dlgHash = 0;
             _dlgSeq = 0;
@@ -407,6 +433,14 @@ namespace RDR2Coop.Mod
             _dlgText = "";
             _lineKey = "";
             ClearChoices();
+            _playRoot = null;
+            _convoSent = null;
+            _convoNames = null;
+            _pendingRoot = null;
+            _hearRoot = null;
+            _hearStarted = false;
+            _hearFail = null;
+            _textExtra = null;
         }
 
         // Arthur, or Lenny (and the other named riders) while a line is actually
@@ -431,6 +465,22 @@ namespace RDR2Coop.Mod
             bool live = player || other != 0;
             if (live) _heardUntil = now + 1500;
             Heard = live || unchecked(now - _heardUntil) < 0;
+            string heard = null;
+            int heardLine = -1;
+            bool ended = false;
+            bool anyTalk = live || _playRoot != null;
+            if (!anyTalk)
+            {
+                try { anyTalk = AUDIO._IS_ANY_CONVERSATION_PLAYING(true); }
+                catch (Exception) { anyTalk = false; }
+            }
+            if (anyTalk)
+            {
+                try { heard = PlayingConversation(out heardLine, out ended); }
+                catch (Exception) { heard = null; }
+            }
+            if (cap == null && heard != null)
+                cap = ConversationCaption(heard, heardLine, player ? myPed : other, player);
             var who = new List<PossePlay.Speaker>();
             if (other != 0)
             {
@@ -460,9 +510,16 @@ namespace RDR2Coop.Mod
                 _lipsWas = true;
             }
             NoteEpoch(link);
-            if (!live && _dlgOpen) EndDlg(link);
+            if (!live && heard == null && _dlgOpen) EndDlg(link);
             else if (cap != null) SendDlg(link, cap);
             else if (_dlgOpen) SendOpen(link, false);
+            if (heard != null) SendConvo(link, heard, heardLine);
+            else if (ended && _convoSent != null)
+            {
+                _convoSent = null;
+                link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, "convo end");
+                CoopScript.Log("conversation: hers ended");
+            }
         }
 
         // A guest who joins mid-line gets the open conversation. Same sequence, so a
@@ -615,41 +672,41 @@ namespace RDR2Coop.Mod
             return AUDIO._IS_PED_IN_ANY_CONVERSATION(ped, false);
         }
 
-        // Lenny, Dutch, Molly, or someone riding in Arthur's group. A stranger
-        // talking in the street does not open her speakers.
+        // The load is still bringing the world in for a while after the screen
+        // looks up. Asking who is talking in that window closed her game.
+        public bool LiveLines()
+        {
+            // No natives for the first 20 s. The load is still finishing, and a
+            // question here is on the same frames as a guest's stand-in appearing.
+            if (_roadAt == 0) _roadAt = Environment.TickCount + 20000;
+            if (unchecked(Environment.TickCount - _roadAt) < 0) return false;
+            try
+            {
+                var me = Game.Player.Character;
+                if (me == null || !me.Exists() || !PLAYER.IS_PLAYER_CONTROL_ON(Game.Player.Handle)) return false;
+                if (CAM.IS_SCREEN_FADED_OUT() || CAM.IS_SCREEN_FADING_IN() || CAM.IS_SCREEN_FADING_OUT()) return false;
+                if (STREAMING.IS_LOAD_SCENE_ACTIVE()) return false;
+            }
+            catch (Exception) { return false; }
+            return true;
+        }
+
+        // A person near Arthur with a sentence actually playing. A conversation
+        // that has not started, and asking it of every ped in the load, closed her.
         static int SpeakerNear(int myPed)
         {
             var me = ENTITY.GET_ENTITY_COORDS(myPed, true, false);
-            var list = EntityScan.Peds(new[] { me }, 30f);
-            int group = PLAYER.GET_PLAYER_GROUP(PLAYER.PLAYER_ID());
+            var list = EntityScan.Peds(new[] { me }, 40f);
             int seen = 0;
-            for (int i = 0; i < list.Count && seen < 6; i++)
+            for (int i = 0; i < list.Count && seen < 8; i++)
             {
                 int h = list[i];
-                if (h == 0 || h == myPed || ENTITY.IS_ENTITY_DEAD(h)) continue;
+                if (h == 0 || h == myPed || !ENTITY.DOES_ENTITY_EXIST(h) || ENTITY.IS_ENTITY_DEAD(h)) continue;
+                if (!PED.IS_PED_HUMAN(h) || PED.IS_PED_A_PLAYER(h)) continue;
                 seen++;
-                uint model = ENTITY.GET_ENTITY_MODEL(h);
-                bool voice = VoiceModel(model) || PED.IS_PED_GROUP_MEMBER(h, group, false);
-                if (voice && LineLive(h)) return h;
+                if (AUDIO.IS_ANY_SPEECH_PLAYING(h)) return h;
             }
             return 0;
-        }
-
-        static uint[] _voice;
-        static bool VoiceModel(uint model)
-        {
-            if (model == 0) return false;
-            if (_voice == null)
-            {
-                _voice = new[]
-                {
-                    MISC.GET_HASH_KEY("CS_Lenny"), MISC.GET_HASH_KEY("CS_lenny"), MISC.GET_HASH_KEY("Lenny"),
-                    MISC.GET_HASH_KEY("CS_Dutch"), MISC.GET_HASH_KEY("CS_dutch"), MISC.GET_HASH_KEY("Dutch"),
-                    MISC.GET_HASH_KEY("CS_MollyOshea"), MISC.GET_HASH_KEY("MollyOshea"),
-                };
-            }
-            for (int i = 0; i < _voice.Length; i++) if (_voice[i] != 0 && _voice[i] == model) return true;
-            return false;
         }
 
         // Her mission plays the line on her peds. The playing line's hash is the subtitle,
@@ -795,25 +852,413 @@ namespace RDR2Coop.Mod
         void AskSpeechText()
         {
             string mission = MissionProbe.RunningName;
+            if (string.IsNullOrEmpty(mission)) mission = SideRunning();
             if (string.IsNullOrEmpty(mission) || mission == _textMission) return;
             _textMission = mission;
+            var names = new List<string>
+            {
+                mission, mission + "aud", mission + "_aud",
+                mission.ToUpperInvariant(), mission.ToUpperInvariant() + "AUD",
+            };
+            // saloon1's dialogue keys are SAL1_*: that block name is short.
+            if (mission.Equals("saloon1", StringComparison.OrdinalIgnoreCase))
+            {
+                names.Clear();
+                names.Add("saloon1");
+                names.Add("saloon1aud");
+                names.Add("SAL1");
+                names.Add("SAL1AUD");
+                names.Add("saloon1_aud");
+            }
+            if (mission.StartsWith("rcm_", StringComparison.OrdinalIgnoreCase) && mission.Length > 4)
+            {
+                string rest = mission.Substring(4);
+                names.Add(rest);
+                names.Add(rest.ToUpperInvariant());
+                string trimmed = rest;
+                while (trimmed.Length > 0 && char.IsDigit(trimmed[trimmed.Length - 1]))
+                    trimmed = trimmed.Substring(0, trimmed.Length - 1);
+                trimmed = trimmed.Trim('_');
+                if (trimmed.Length > 2)
+                {
+                    names.Add(trimmed);
+                    names.Add(trimmed.ToUpperInvariant());
+                }
+            }
+            RequestBlocks(names);
+            CoopScript.Log("caption: asked for the " + mission + " lines");
+        }
+
+        // The conversation the host's mission has actually started. The speech hash
+        // on the ped is not a subtitle until this block is loaded, and a side job
+        // never has MissionProbe.RunningName, so the old caption path stayed empty.
+        string PlayingConversation(out int line, out bool ended)
+        {
+            line = -1;
+            ended = false;
+            if (MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet
+                || MissionProbe.InMissionScene || MissionProbe.ReleaseTick || Cutscenes.Playing)
+                return null;
+            if (!string.IsNullOrEmpty(_playRoot))
+            {
+                bool on = false;
+                try
+                {
+                    on = AUDIO.IS_SCRIPTED_CONVERSATION_PLAYING(_playRoot)
+                        || AUDIO._IS_SCRIPTED_CONVERSION_ONGOING(_playRoot);
+                }
+                catch (Exception) { on = false; }
+                if (on)
+                {
+                    _playMiss = 0;
+                    try { line = AUDIO.GET_CURRENT_SCRIPTED_CONVERSATION_LINE(_playRoot); }
+                    catch (Exception) { line = _playIndex; }
+                    if (line < 0) line = 0;
+                    _playIndex = line;
+                    return _playRoot;
+                }
+                _playMiss++;
+                if (_playMiss < 3)
+                {
+                    line = _playIndex < 0 ? 0 : _playIndex;
+                    return _playRoot;
+                }
+                _playRoot = null;
+                _playIndex = -1;
+                _playMiss = 0;
+                ended = true;
+            }
+            int now = Environment.TickCount;
+            if (unchecked(now - _playScanAt) < 500) return null;
+            _playScanAt = now;
+            if (!ScriptMemory.Ready) return null;
+            uint script = MissionScript();
+            if (script == 0) return null;
+            if (_convoNames == null || script != _convoScript || _convoNames.Count == 0)
+            {
+                var found = CollectConvoNames(script);
+                if (found.Count == 0)
+                {
+                    if (!_convoFoundLog)
+                    {
+                        _convoFoundLog = true;
+                        CoopScript.Log("conversation: no dialogue names in her mission script yet");
+                    }
+                    return null;
+                }
+                _convoNames = found;
+                _convoScript = script;
+                _convoCursor = 0;
+                CoopScript.Log("conversation: " + found.Count + " names in her mission script");
+            }
+            int n = _convoNames.Count;
+            int batch = n < 40 ? n : 40;
+            for (int i = 0; i < batch; i++)
+            {
+                string name = _convoNames[_convoCursor % n];
+                _convoCursor++;
+                bool on = false;
+                try
+                {
+                    on = AUDIO.IS_SCRIPTED_CONVERSATION_PLAYING(name)
+                        || AUDIO._IS_SCRIPTED_CONVERSION_ONGOING(name);
+                }
+                catch (Exception) { on = false; }
+                if (!on) continue;
+                _playRoot = name;
+                _playMiss = 0;
+                try { line = AUDIO.GET_CURRENT_SCRIPTED_CONVERSATION_LINE(name); }
+                catch (Exception) { line = 0; }
+                if (line < 0) line = 0;
+                _playIndex = line;
+                ended = false;
+                CoopScript.Log("conversation: she is in " + name + " line " + line);
+                return name;
+            }
+            return null;
+        }
+
+        void SendConvo(ServerLink link, string root, int index)
+        {
+            if (link == null || string.IsNullOrEmpty(root)) return;
+            if (index < 0) index = 0;
+            string key = root + " " + index;
+            int now = Environment.TickCount;
+            if (key == _convoSent && unchecked(now - _convoSentAt) < 500) return;
+            bool first = _convoSent == null || _convoSent.Length < root.Length + 1 || !_convoSent.StartsWith(root + " ", StringComparison.Ordinal);
+            _convoSent = key;
+            _convoSentAt = now;
+            link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, "convo " + key);
+            if (first) CoopScript.Log("conversation: sent " + key);
+        }
+
+        string ConversationCaption(string root, int line, int ped, bool player)
+        {
+            if (string.IsNullOrEmpty(root)) return null;
+            if (line < 0) line = 0;
+            AskRootText(root);
+            string key = root + "_LN" + (line + 1);
+            string text = ResolveLabel(key);
+            if (!Sentence(text) && line > 0)
+            {
+                key = root + "_LN" + line;
+                text = ResolveLabel(key);
+            }
+            if (!Sentence(text))
+            {
+                try
+                {
+                    int h = AUDIO._0x254B0241E964B450(root, line);
+                    if (h != 0) text = WordsAgain(unchecked((uint)h));
+                }
+                catch (Exception) { text = null; }
+                if (Sentence(text) && PossePlay.IsLabelKey(text))
+                {
+                    key = text;
+                    text = ResolveLabel(text);
+                }
+            }
+            if (!Sentence(text) || PossePlay.IsLabelKey(text)) return null;
+            _lineKey = PossePlay.IsLabelKey(key) ? key : "";
+            _spokenId = Fnv(root + "#" + line);
+            string who = ped != 0 ? CastName(ped, player) : "";
+            if (who.Length > 0 && text.IndexOf(':') < 0) text = who + ": " + text;
+            return PossePlay.CaptionLine(text);
+        }
+
+        void AskRootText(string root)
+        {
+            int u = root.IndexOf('_');
+            string pre = u > 2 ? root.Substring(0, u) : root;
+            if (pre == _textExtra) return;
+            _textExtra = pre;
+            RequestBlocks(new[] { pre, pre + "aud", pre + "AUD", pre + "_aud", root });
+            CoopScript.Log("caption: asked for " + pre);
+        }
+
+        static void RequestBlocks(IList<string> names)
+        {
+            if (names == null) return;
             try
             {
-                string[] names =
+                for (int i = 0; i < names.Count; i++)
                 {
-                    mission, mission + "aud", mission + "_aud",
-                    mission.ToUpperInvariant(), mission.ToUpperInvariant() + "AUD",
-                };
-                // saloon1's dialogue keys are SAL1_*: that block name is short.
-                if (mission.Equals("saloon1", StringComparison.OrdinalIgnoreCase))
-                {
-                    names = new[] { "saloon1", "saloon1aud", "SAL1", "SAL1AUD", "saloon1_aud" };
+                    string n = names[i];
+                    if (string.IsNullOrEmpty(n)) continue;
+                    if (HUD._DOES_TEXT_BLOCK_EXIST(n)) HUD.TEXT_BLOCK_REQUEST(n);
                 }
-                for (int i = 0; i < names.Length; i++)
-                    if (!string.IsNullOrEmpty(names[i]) && HUD._DOES_TEXT_BLOCK_EXIST(names[i]))
-                        HUD.TEXT_BLOCK_REQUEST(names[i]);
             }
             catch (Exception) { }
+        }
+
+        uint MissionScript()
+        {
+            string story = MissionProbe.RunningName;
+            if (!string.IsNullOrEmpty(story))
+            {
+                uint h = MISC.GET_HASH_KEY(story);
+                if (SCRIPTS.GET_NUMBER_OF_THREADS_RUNNING_THE_SCRIPT_WITH_THIS_HASH(h) > 0) return h;
+            }
+            EnsureSides();
+            for (int i = 0; i < _sideScripts.Count; i++)
+                if (SCRIPTS.GET_NUMBER_OF_THREADS_RUNNING_THE_SCRIPT_WITH_THIS_HASH(_sideScripts[i].hash) > 0)
+                    return _sideScripts[i].hash;
+            return 0;
+        }
+
+        string SideRunning()
+        {
+            EnsureSides();
+            for (int i = 0; i < _sideScripts.Count; i++)
+                if (SCRIPTS.GET_NUMBER_OF_THREADS_RUNNING_THE_SCRIPT_WITH_THIS_HASH(_sideScripts[i].hash) > 0)
+                    return _sideScripts[i].name;
+            return null;
+        }
+
+        void EnsureSides()
+        {
+            if (_sideReady) return;
+            _sideReady = true;
+            _sideScripts = new List<(string name, uint hash)>();
+            foreach (var n in MissionMap.Scripts())
+                if (MissionCard.SideScript(n)) _sideScripts.Add((n, MISC.GET_HASH_KEY(n)));
+        }
+
+        static List<string> CollectConvoNames(uint script)
+        {
+            var list = new List<string>();
+            int size, sp;
+            int info = ScriptMemory.Info(script, out size, out sp);
+            int slots = sp > 0 ? sp : size;
+            if (info < 0 || slots <= 0) slots = 2048;
+            if (slots > 6000) slots = 6000;
+            var buf = new ulong[256];
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            for (int at = 0; at < slots && list.Count < 240; at += 256)
+            {
+                int count = slots - at;
+                if (count > 256) count = 256;
+                if (ScriptMemory.Read(script, at, buf, 0, count) <= 0) break;
+                for (int i = 0; i < count && list.Count < 240; i++)
+                {
+                    string s = SlotString(buf, i);
+                    if (!LooksLikeConvo(s)) continue;
+                    if (seen.Add(s)) list.Add(s);
+                }
+            }
+            return list;
+        }
+
+        static string SlotString(ulong[] mem, int at)
+        {
+            if (mem == null || at < 0 || at >= mem.Length) return "";
+            var sb = new StringBuilder();
+            for (int i = 0; i < 40; i++)
+            {
+                int slot = at + (i / 8);
+                if (slot >= mem.Length) break;
+                byte b = (byte)(mem[slot] >> (8 * (i % 8)));
+                if (b == 0) break;
+                if (b < 32 || b > 126) return "";
+                sb.Append((char)b);
+            }
+            return sb.ToString();
+        }
+
+        static bool LooksLikeConvo(string s)
+        {
+            if (string.IsNullOrEmpty(s) || s.Length < 6 || s.Length > 32) return false;
+            char a = s[0];
+            if (!((a >= 'A' && a <= 'Z') || (a >= 'a' && a <= 'z'))) return false;
+            bool under = false, digit = false;
+            for (int i = 0; i < s.Length; i++)
+            {
+                char c = s[i];
+                if (c == '_') { under = true; continue; }
+                if (c >= '0' && c <= '9') { digit = true; continue; }
+                if (c >= 'A' && c <= 'Z') continue;
+                if (c >= 'a' && c <= 'z') continue;
+                return false;
+            }
+            if (!under || !digit) return false;
+            if (s.StartsWith("cs_", StringComparison.OrdinalIgnoreCase)) return false;
+            if (s.StartsWith("p_", StringComparison.OrdinalIgnoreCase)) return false;
+            if (s.StartsWith("a_", StringComparison.OrdinalIgnoreCase)) return false;
+            if (s.StartsWith("s_", StringComparison.OrdinalIgnoreCase)) return false;
+            if (s.StartsWith("u_", StringComparison.OrdinalIgnoreCase)) return false;
+            if (s.StartsWith("mp_", StringComparison.OrdinalIgnoreCase)) return false;
+            return true;
+        }
+
+        void NoteConvo(string root, int index)
+        {
+            if (!LooksLikeConvo(root)) return;
+            if (index < 0) index = 0;
+            if (root != _pendingRoot)
+                CoopScript.Log("speech: her conversation " + root);
+            _pendingRoot = root;
+            _pendingIndex = index;
+            _pendingAt = Environment.TickCount;
+        }
+
+        void PumpConvo(ServerLink link, IDictionary<byte, Puppet> puppets)
+        {
+            if (string.IsNullOrEmpty(_pendingRoot)) return;
+            if (unchecked(Environment.TickCount - _pendingAt) > 12000)
+            {
+                StopHeard();
+                _pendingRoot = null;
+                return;
+            }
+            int ped = 0;
+            Puppet hp;
+            if (puppets != null && link != null && puppets.TryGetValue(link.HostId, out hp) && hp.Exists)
+                ped = hp.Handle;
+            HearConvo(_pendingRoot, _pendingIndex, ped);
+        }
+
+        void HearConvo(string root, int index, int ped)
+        {
+            if (string.IsNullOrEmpty(root)) return;
+            if (index < 0) index = 0;
+            try
+            {
+                if (root != _hearRoot)
+                {
+                    if (_hearStarted && !string.IsNullOrEmpty(_hearRoot))
+                        AUDIO.STOP_SCRIPTED_CONVERSATION(_hearRoot, true, false);
+                    _hearRoot = root;
+                    _hearIndex = -1;
+                    _hearStarted = false;
+                    _hearTries = 0;
+                    AUDIO.CREATE_NEW_SCRIPTED_CONVERSATION(root);
+                    if (ped != 0) AUDIO.ADD_PED_TO_CONVERSATION(root, ped, "ARTHUR");
+                    int u = root.IndexOf('_');
+                    string pre = u > 2 ? root.Substring(0, u) : root;
+                    AUDIO.REQUEST_SCRIPT_AUDIO_BANK(pre);
+                    AUDIO.REQUEST_SCRIPT_AUDIO_BANK(root);
+                    AUDIO.PRELOAD_SCRIPT_CONVERSATION(root, true, true, true);
+                }
+                bool loaded = AUDIO.IS_SCRIPTED_CONVERSATION_LOADED(root);
+                if (!loaded && _hearTries < 15)
+                {
+                    _hearTries++;
+                    if (_hearTries == 8)
+                        AUDIO.PRELOAD_SCRIPT_CONVERSATION(root, true, true, true);
+                    return;
+                }
+                if (!_hearStarted)
+                {
+                    AUDIO.START_SCRIPT_CONVERSATION(root, true, true, true);
+                    _hearStarted = true;
+                    bool playing = false;
+                    try { playing = AUDIO.IS_SCRIPTED_CONVERSATION_PLAYING(root); }
+                    catch (Exception) { playing = false; }
+                    CoopScript.Log(playing
+                        ? "speech: playing her conversation " + root
+                        : "speech: started her conversation " + root);
+                    if (!playing && ped != 0)
+                    {
+                        string cue = root + "_LN" + (index + 1);
+                        if (AUDIO.DOES_CONTEXT_EXIST_FOR_THIS_PED(ped, cue, false))
+                        {
+                            Speak(ped, cue);
+                            CoopScript.Log("speech: local cue " + cue);
+                        }
+                    }
+                }
+                if (index != _hearIndex)
+                {
+                    try { AUDIO._0x40CA665AB9D8D505(root, index); }
+                    catch (Exception) { }
+                    _hearIndex = index;
+                    CoopScript.Log("speech: her line " + root + " #" + index);
+                }
+            }
+            catch (Exception e)
+            {
+                if (_hearFail != root)
+                {
+                    _hearFail = root;
+                    CoopScript.Log("speech: conversation " + e.Message);
+                }
+                _hearRoot = root;
+                _hearStarted = true;
+            }
+        }
+
+        void StopHeard()
+        {
+            try
+            {
+                if (_hearStarted && !string.IsNullOrEmpty(_hearRoot))
+                    AUDIO.STOP_SCRIPTED_CONVERSATION(_hearRoot, true, false);
+            }
+            catch (Exception) { }
+            _hearStarted = false;
+            _hearIndex = -1;
+            _hearTries = 0;
+            _hearRoot = null;
         }
 
         static uint Fnv(string s)
@@ -903,6 +1348,16 @@ namespace RDR2Coop.Mod
             if (model == MISC.GET_HASH_KEY("CS_Lenny") || model == MISC.GET_HASH_KEY("Lenny")) return "Lenny";
             if (model == MISC.GET_HASH_KEY("CS_Dutch") || model == MISC.GET_HASH_KEY("Dutch")) return "Dutch";
             if (model == MISC.GET_HASH_KEY("CS_MollyOshea") || model == MISC.GET_HASH_KEY("MollyOshea")) return "Molly";
+            if (model == MISC.GET_HASH_KEY("CS_HoseaMatthews") || model == MISC.GET_HASH_KEY("HoseaMatthews")) return "Hosea";
+            if (model == MISC.GET_HASH_KEY("CS_MicahBell") || model == MISC.GET_HASH_KEY("MicahBell")) return "Micah";
+            if (model == MISC.GET_HASH_KEY("CS_JohnMarston") || model == MISC.GET_HASH_KEY("JohnMarston")) return "John";
+            if (model == MISC.GET_HASH_KEY("CS_BillWilliamson") || model == MISC.GET_HASH_KEY("BillWilliamson")) return "Bill";
+            if (model == MISC.GET_HASH_KEY("CS_CharlesSmith") || model == MISC.GET_HASH_KEY("CharlesSmith")) return "Charles";
+            if (model == MISC.GET_HASH_KEY("CS_JavierEscuella") || model == MISC.GET_HASH_KEY("JavierEscuella")) return "Javier";
+            if (model == MISC.GET_HASH_KEY("CS_Sean") || model == MISC.GET_HASH_KEY("Sean")) return "Sean";
+            if (model == MISC.GET_HASH_KEY("CS_MrsAdler") || model == MISC.GET_HASH_KEY("MrsAdler")) return "Sadie";
+            if (model == MISC.GET_HASH_KEY("CS_AbigailRoberts") || model == MISC.GET_HASH_KEY("AbigailRoberts")) return "Abigail";
+            if (model == MISC.GET_HASH_KEY("CS_Uncle") || model == MISC.GET_HASH_KEY("Uncle")) return "Uncle";
             return "";
         }
 
@@ -1249,13 +1704,21 @@ namespace RDR2Coop.Mod
         // Spoken only on a full tick, after the holds. Her frames stay if this game has no cue.
         void DrainCue(ServerLink link, IDictionary<byte, Puppet> puppets, SpeechTap speech)
         {
-            if (!_cueQueued) return;
             if (MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet
                 || MissionProbe.InMissionScene || MissionProbe.ReleaseTick || Cutscenes.Playing)
+            {
+                if (_hearStarted) StopHeard();
                 return;
+            }
+            PumpConvo(link, puppets);
+            if (!_cueQueued) return;
             _cueQueued = false;
-            if (unchecked(Environment.TickCount - _cueAt) > 8000) { _lineLocal = false; return; }
-            _lineLocal = false;
+            if (unchecked(Environment.TickCount - _cueAt) > 8000) return;
+            if (!string.IsNullOrEmpty(_cue.Root))
+            {
+                NoteConvo(_cue.Root, _cue.LineIndex);
+                return;
+            }
             if (_cue.LineId == 0 || string.IsNullOrEmpty(_cue.Text) || _gaveUp.Contains(_cue.LineId)) return;
             int ped = 0;
             if (puppets != null && puppets.TryGetValue(link.HostId, out var hp) && hp.Exists) ped = hp.Handle;
@@ -1270,7 +1733,6 @@ namespace RDR2Coop.Mod
                 return;
             }
             Speak(ped, _cue.Text);
-            _lineLocal = true;
             if (speech != null) speech.PreferLocal(5000);
             CoopScript.Log("speech: local cue " + _cue.LineId.ToString("X8"));
         }

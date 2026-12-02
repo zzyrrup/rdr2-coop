@@ -34,6 +34,7 @@ namespace RDR2Coop.Mod
         // Host
         long _lastSentMs, _heldAtMs;
         string _sentLabel, _list;
+        bool _listFromSettle;   // HoldNotice sent NormalStart before the real playback list could be read
         CutsceneMsg _held;
         ulong[] _mem;
         uint _listHash;
@@ -67,15 +68,40 @@ namespace RDR2Coop.Mod
             }
             int scene = MissionProbe.Scene;
             string label = MissionProbe.InMissionScene ? MissionProbe.SceneLabel : null;
+            string missionForParts = mission;
+            if (label == null && On && hosting && link.Roster.Count >= 2
+                && !MissionProbe.ReleaseTick && !MissionProbe.EntityHold && !MissionProbe.RestartHold && !MissionProbe.HostQuiet)
+            {
+                if (TrySideScene(out int sideScene, out string sideLabel, out string sideList, out string sideScript))
+                {
+                    scene = sideScene;
+                    label = sideLabel;
+                    missionForParts = sideScript;
+                    if (!string.IsNullOrEmpty(sideList)) _list = sideList;
+                }
+            }
             if (!On || !hosting || link.Roster.Count < 2) label = null;
             if (label == null)
             {
                 QuietEnded(link);
                 return;
             }
-            if (label == _sentLabel && now - _lastSentMs < CutsceneMsg.SendEveryMs) return;
+            // The frame after the first notice closed the host. Later seconds
+            // resend the same notice. They do not ask the scene who is in it.
+            if (label == _sentLabel && !_listFromSettle)
+            {
+                Keep(link, now);
+                return;
+            }
             _lastSentMs = now;
-            if (label != _sentLabel) _list = PlaybackList(mission, scene, label) ?? "NormalStart";
+            if (label != _sentLabel || _listFromSettle)
+            {
+                string found = PlaybackList(missionForParts, scene, label);
+                _listFromSettle = false;
+                if (!string.IsNullOrEmpty(found)) _list = found;
+                else if (label == _sideLabel && !string.IsNullOrEmpty(_sideList)) _list = _sideList;
+                else if (label != _sentLabel) _list = "NormalStart";
+            }
             var m = new CutsceneMsg { Label = label, List = _list, Time = ANIMSCENE._GET_ANIM_SCENE_TIME(scene) };
             ReadPhases(scene, label, m);
             unsafe
@@ -88,7 +114,7 @@ namespace RDR2Coop.Mod
             var unsent = new List<string>();
             // Only the cast actually in this scene. A whole mission list (saloon1's patrons, bottles
             // and props) asked of a scene that has just started closed the host's game (SAL1_INT).
-            foreach (var n in PartNames(mission))
+            foreach (var n in PartNames(missionForParts))
             {
                 int h = ANIMSCENE._GET_ANIM_SCENE_PED(scene, n, false);
                 if (h <= 0) h = ANIMSCENE._GET_ANIM_SCENE_VEHICLE(scene, n, false);
@@ -127,6 +153,7 @@ namespace RDR2Coop.Mod
             var m = new CutsceneMsg { Label = label, List = "NormalStart", Time = 0f };
             _sentLabel = label;
             _list = m.List;
+            _listFromSettle = true;
             _held = m;
             _heldAtMs = now;
             _lastSentMs = now;
@@ -152,6 +179,7 @@ namespace RDR2Coop.Mod
                 link.SendNotice(Protocol.Broadcast, NoticeKind.Cutscene, new CutsceneMsg { Label = _sentLabel, End = true }.Write());
             _sentLabel = null;
             _held = null;
+            _listFromSettle = false;
         }
 
         // Player parts, then the scene's own cast. The mission table and other running scripts are
@@ -179,7 +207,7 @@ namespace RDR2Coop.Mod
         static bool Take(HashSet<string> asked, string n)
         {
             if (asked.Count >= AskCap) return false;
-            if (string.IsNullOrEmpty(n) || n.Length > 48 || !n.All(c => c == '_' || c == '^' || char.IsLetterOrDigit(c))) return false;
+            if (!Plain(n, 1, 48)) return false;
             return asked.Add(n);
         }
 
@@ -205,9 +233,232 @@ namespace RDR2Coop.Mod
                     CoopScript.Log($"cutscene: {mission} keeps {dict} at slot {i}, playback list '{list}'");
                     _listHash = hash; _listSlot = i + 2;
                     ReadCast(i - 4 - 800 + 13, count);
-                    return list.Length > 0 && list.All(c => c == '_' || c == '-' || char.IsLetterOrDigit(c)) ? list : null;   // e.g. 2-IfMUD2NotComplete
+                    return Plain(list, 1, 32) ? list : null;   // e.g. 2-IfMUD2NotComplete
                 }
             CoopScript.Log($"cutscene: {label}'s playback list not found in {mission}'s memory: NormalStart");
+            return null;
+        }
+
+        int _sideScene;
+        string _sideLabel, _sideList, _sideScript;
+        long _sideScanMs = -1000;
+        List<(string name, uint hash)> _rcm;
+
+        // A collect-debt scene (or any other rcm_ scene) is not in the story
+        // globals. The script keeps it as a label, then the scene handle, then
+        // the playback list, the same layout a story mission uses.
+        bool TrySideScene(out int scene, out string label, out string list, out string script)
+        {
+            scene = 0;
+            label = null;
+            list = null;
+            script = null;
+            long now = Environment.TickCount;
+            // Once a side scene is known, do not ask it if it is still running.
+            // That question a few seconds later is what closed the host. The
+            // script thread ending is the sign it is over.
+            if (_sideScene != 0)
+            {
+                if (unchecked(now - _sideScanMs) >= 1000)
+                {
+                    _sideScanMs = now;
+                    uint sideHash = _sideScript == null ? 0 : MISC.GET_HASH_KEY(_sideScript);
+                    if (sideHash == 0 || SCRIPTS.GET_NUMBER_OF_THREADS_RUNNING_THE_SCRIPT_WITH_THIS_HASH(sideHash) <= 0)
+                    {
+                        _sideScene = 0;
+                        return false;
+                    }
+                }
+                scene = _sideScene;
+                label = _sideLabel;
+                list = _sideList;
+                script = _sideScript;
+                return Plain(label, 4, 32);
+            }
+            if (unchecked(now - _sideScanMs) < 1000 && _sideScene == 0) return false;
+            _sideScanMs = now;
+            _sideScene = 0;
+            script = RunningRcm();
+            if (script == null || !ScriptMemory.Check(ScriptMemory.GameDir())) return false;
+            uint hash = MISC.GET_HASH_KEY(script);
+            if (ScriptMemory.Info(hash, out int size, out int sp) <= 0) return false;
+            int count = Math.Min(sp > 0 && sp <= size ? sp : size, 32768);
+            if (_mem == null || _mem.Length < count) _mem = new ulong[count];
+            for (int at = 0; at < count; at += 16384)
+                if (ScriptMemory.Read(hash, at, _mem, at, Math.Min(16384, count - at)) <= 0) return false;
+            int tried = 0;
+            for (int i = 4; i + 10 < count && tried < 8; i++)
+            {
+                string found = Text(_mem, i - 4, 4);
+                if (found.StartsWith("cutscene@", StringComparison.OrdinalIgnoreCase))
+                    found = found.Substring("cutscene@".Length);
+                if (!Plain(found, 4, 32)) continue;
+                int handle = (int)(uint)_mem[i];
+                if (handle <= 0 || handle > 300000) continue;
+                tried++;
+                if (!ANIMSCENE.DOES_ANIM_SCENE_EXIST(handle) || !ANIMSCENE.IS_ANIM_SCENE_RUNNING(handle, false)) continue;
+                string playback = Text(_mem, i + 2, 8);
+                if (!Plain(playback, 1, 32)) playback = "NormalStart";
+                _sideScene = handle;
+                _sideLabel = found;
+                _sideList = playback;
+                _sideScript = script;
+                scene = handle;
+                label = found;
+                list = playback;
+                CoopScript.Log($"cutscene: {script} is playing {found} ('{playback}')");
+                return true;
+            }
+            return false;
+        }
+
+        readonly HashSet<int> _droppedScenes = new HashSet<int>();
+        long _guestCopyMs;
+        string _guestCopyLabel;
+
+        /// <summary>While her scene is playing here, the position we report is where the guest was standing, not the spot under the map that keeps their own copy from starting.</summary>
+        public static bool KeepPlace { get; private set; }
+        public static RDR2.Math.Vector3 KeptPlace { get; private set; }
+        bool _parked, _saidPark, _saidMiss;
+
+        // Called before the guest's mission thread is killed, so its scene
+        // handle is still in the script. The thread dying does not stop that
+        // scene, and that scene is the second copy of her audio.
+        public void SilenceLive()
+        {
+            if (_scene == 0) return;
+            int story = MissionProbe.Scene;
+            if (story != 0 && story != _scene) DropScene(story);
+            string label = !string.IsNullOrEmpty(_label) ? _label : (_last != null && !_last.End ? _last.Label : null);
+            if (!string.IsNullOrEmpty(label))
+            {
+                int side = SideHandle(label);
+                if (side != 0 && side != _scene) DropScene(side);
+                else if (side == 0 && RunningMission() != null && !_saidMiss)
+                {
+                    _saidMiss = true;
+                    CoopScript.Log("cutscene: the guest's script is up and its scene handle was not next to " + label);
+                }
+            }
+            if (_started) Park();
+        }
+
+        // Under the start volume for the rest of her scene. The hidden player
+        // is not in the scene; the stand-in is. The volume is what launches
+        // their own copy on top of hers.
+        void Park()
+        {
+            int me = PLAYER.PLAYER_PED_ID();
+            if (me == 0) return;
+            if (!_parked)
+            {
+                KeptPlace = ENTITY.GET_ENTITY_COORDS(me, true, false);
+                _parked = true;
+                KeepPlace = true;
+                if (!_saidPark)
+                {
+                    _saidPark = true;
+                    CoopScript.Log("cutscene: guest left the mission start so their scene cannot play under hers");
+                }
+            }
+            ENTITY.FREEZE_ENTITY_POSITION(me, true);
+            var down = KeptPlace;
+            down.Z -= 400f;
+            ENTITY.SET_ENTITY_COORDS_NO_OFFSET(me, down, false, false, false);
+        }
+
+        void Unpark()
+        {
+            if (!_parked) return;
+            int me = PLAYER.PLAYER_PED_ID();
+            if (me != 0)
+            {
+                ENTITY.SET_ENTITY_COORDS_NO_OFFSET(me, KeptPlace, false, false, false);
+                ENTITY.FREEZE_ENTITY_POSITION(me, false);
+            }
+            _parked = false;
+            KeepPlace = false;
+            _saidPark = false;
+            _saidMiss = false;
+        }
+
+        // The guest's own mission starts the same scene beside the one we play
+        // for the host. Killing the thread leaves that scene's audio running.
+        void StopGuestCopy(long now)
+        {
+            if (_label != _guestCopyLabel)
+            {
+                _guestCopyLabel = _label;
+                _droppedScenes.Clear();
+                _guestCopyMs = 0;
+            }
+            int story = MissionProbe.Scene;
+            if (story != 0 && story != _scene) DropScene(story);
+            if (string.IsNullOrEmpty(_label) || now - _guestCopyMs < 200) return;
+            _guestCopyMs = now;
+            int side = SideHandle(_label);
+            if (side != 0 && side != _scene) DropScene(side);
+        }
+
+        void DropScene(int scene)
+        {
+            if (scene == 0 || scene == _scene) return;
+            try
+            {
+                if (!ANIMSCENE.DOES_ANIM_SCENE_EXIST(scene) || !_droppedScenes.Add(scene)) return;
+                ANIMSCENE.FADE_ANIM_SCENE_AUDIO_OUT(scene, 0f);
+                ANIMSCENE.ABORT_ANIM_SCENE(scene, false);
+                ANIMSCENE._DELETE_ANIM_SCENE(scene);
+                CoopScript.Log("cutscene: stopped the guest's own scene");
+            }
+            catch (Exception e)
+            {
+                CoopScript.Log("cutscene: guest scene stop: " + e.Message);
+            }
+        }
+
+        // The scene handle the guest's own script stored next to this label.
+        // Not our playback. One candidate, and only when the name matches.
+        int SideHandle(string label)
+        {
+            string script = RunningMission();
+            if (script == null || !ScriptMemory.Check(ScriptMemory.GameDir())) return 0;
+            uint hash = MISC.GET_HASH_KEY(script);
+            if (ScriptMemory.Info(hash, out int size, out int sp) <= 0) return 0;
+            int count = Math.Min(sp > 0 && sp <= size ? sp : size, 32768);
+            if (_mem == null || _mem.Length < count) _mem = new ulong[count];
+            for (int at = 0; at < count; at += 16384)
+                if (ScriptMemory.Read(hash, at, _mem, at, Math.Min(16384, count - at)) <= 0) return 0;
+            for (int i = 4; i + 10 < count; i++)
+            {
+                string found = Text(_mem, i - 4, 4);
+                if (found.StartsWith("cutscene@", StringComparison.OrdinalIgnoreCase))
+                    found = found.Substring("cutscene@".Length);
+                if (!found.Equals(label, StringComparison.OrdinalIgnoreCase) || !Plain(found, 4, 32)) continue;
+                int handle = (int)(uint)_mem[i];
+                if (handle <= 0 || handle > 300000 || handle == _scene) continue;
+                return handle;
+            }
+            return 0;
+        }
+
+        string RunningMission()
+        {
+            string side = RunningRcm();
+            if (side != null) return side;
+            return MissionProbe.RunningName;
+        }
+
+        string RunningRcm()
+        {
+            if (_rcm == null)
+            {
+                _rcm = new List<(string, uint)>();
+                foreach (var n in MissionMap.Scripts())
+                    if (MissionCard.SideScript(n)) _rcm.Add((n, MISC.GET_HASH_KEY(n)));
+            }
+            foreach (var s in _rcm)
+                if (SCRIPTS.GET_NUMBER_OF_THREADS_RUNNING_THE_SCRIPT_WITH_THIS_HASH(s.hash) > 0) return s.name;
             return null;
         }
 
@@ -239,7 +490,7 @@ namespace RDR2Coop.Mod
             for (int k = 0; k < 65; k++)
             {
                 string n = Text(_mem, at + 1 + 12 * k + 1, 4);
-                if (n.Length > 0 && n.Length <= 48 && n.All(c => c == '_' || c == '^' || char.IsLetterOrDigit(c))) _castNames.Add(n);
+                if (Plain(n, 1, 48)) _castNames.Add(n);
             }
             CoopScript.Log($"cutscene: the mission's cast list: {string.Join(", ", _castNames)}");
         }
@@ -263,6 +514,23 @@ namespace RDR2Coop.Mod
                     foreach (var n in slot.Names)
                         if (!string.IsNullOrEmpty(n)) yield return n;
             }
+        }
+
+        // Script text is ASCII. A slot of 0xFF reads as ÿÿÿÿ, which is a letter,
+        // and treating that as a scene name is what the host kept asking about.
+        static bool Plain(string s, int min, int max)
+        {
+            if (string.IsNullOrEmpty(s) || s.Length < min || s.Length > max) return false;
+            for (int i = 0; i < s.Length; i++)
+            {
+                char c = s[i];
+                if (c == '_' || c == '-' || c == '^') continue;
+                if (c >= '0' && c <= '9') continue;
+                if (c >= 'A' && c <= 'Z') continue;
+                if (c >= 'a' && c <= 'z') continue;
+                return false;
+            }
+            return true;
         }
 
         static string Text(ulong[] mem, int at, int slots)
@@ -307,12 +575,17 @@ namespace RDR2Coop.Mod
             bool atStart = begun <= 3f;
             // Time back at the opening, after she was already past it, is a new start
             // of this label only. A resend, a reconnect, or a late packet past 3s is not.
-            bool restart = atStart && _wasLate && _played == _last.Label;
+            // A notice that snaps back to 0 while this scene is already playing is a
+            // resend, not a new take. Rebuilding it played the opening under the line
+            // the guest had already heard. A real restart comes after this one has stopped.
+            bool restart = _scene == 0 && atStart && _wasLate && _played == _last.Label;
             if (restart) { _played = null; _failedLabel = null; _saidReplay = false; }
             _wasLate = !atStart;
             _sawStart = atStart;
             if (_failedLabel == _last.Label && !restart) return;
-            if (_scene == 0 && begun > 3f)
+            // A debt scene is short. Joining one a few seconds in still plays it, then the rate
+            // catches the host. Past 12 s is a long story scene we were not there for (SAL1_INT).
+            if (_scene == 0 && !MissionCard.Join(_last.Label, begun))
             {
                 if (_played != _last.Label)
                 {
@@ -355,17 +628,39 @@ namespace RDR2Coop.Mod
                 ANIMSCENE.START_ANIM_SCENE(_scene);
                 _started = true;
                 CoopScript.Log($"cutscene: {_label} started here {now - _createdMs} ms after the notice, the host at {hostTime:0.0} s");
+                StopGuestCopy(now);
                 return;
             }
+            StopGuestCopy(now);
             BindParts(mirror, standIn, host);   // Strauss and the rest, once their copies exist
             // Load what the host's mission has queued. The list the scene was made with plays to its end (a mission
             // rewrites its list slot as bookkeeping: MUD3_INT is made with its 77 s "2-IfMUD2NotComplete" and the slot
             // says "NormalStart", 5.7 s, from 1 s on); only when ours ends first do we go on to the host's current one.
             foreach (var n in _last.Next.Concat(new[] { _last.List }))
                 if (n != _playing && _requested.Add(n)) ANIMSCENE.REQUEST_ANIM_SCENE_PLAY_LIST(_scene, n);
+            // The settle notice says NormalStart. Once the real list arrives, take it.
+            // A later list is the host's choice (the beating, the threat): take that too.
+            // NormalStart after the opening is the slot being rewritten, not a new scene.
+            if (_playing != _last.List && !string.IsNullOrEmpty(_last.List)
+                && _last.List != "NormalStart"
+                && ANIMSCENE._IS_ANIM_SCENE_PLAYBACK_LIST_PHASE_LOADED(_scene, _last.List))
+            {
+                ANIMSCENE.SET_ANIM_SCENE_PLAY_LIST(_scene, _last.List, true);
+                _playing = _last.List;
+                _endedMs = -1;
+                CoopScript.Log($"cutscene: {_label} onto '{_playing}' (the host's choice)");
+            }
+            else if (_playing != _last.List && !string.IsNullOrEmpty(_last.List)
+                && ANIMSCENE._GET_ANIM_SCENE_TIME(_scene) < 2f
+                && ANIMSCENE._IS_ANIM_SCENE_PLAYBACK_LIST_PHASE_LOADED(_scene, _last.List))
+            {
+                ANIMSCENE.SET_ANIM_SCENE_PLAY_LIST(_scene, _last.List, true);
+                _playing = _last.List;
+                CoopScript.Log($"cutscene: {_label} onto '{_playing}' (the list from the settle was a placeholder)");
+            }
             if (ANIMSCENE.IS_ANIM_SCENE_FINISHED(_scene, false) || ANIMSCENE.HAS_ANIM_SCENE_EXITED(_scene, false))
             {
-                string next = _last.Next.Concat(new[] { _last.List }).FirstOrDefault(n => n != _playing && ANIMSCENE._IS_ANIM_SCENE_PLAYBACK_LIST_PHASE_LOADED(_scene, n));
+                string next = _last.Next.Concat(new[] { _last.List }).FirstOrDefault(n => n != _playing && n != "NormalStart" && ANIMSCENE._IS_ANIM_SCENE_PLAYBACK_LIST_PHASE_LOADED(_scene, n));
                 if (next != null && _endedMs < 0)
                 {
                     ANIMSCENE.SET_ANIM_SCENE_PLAY_LIST(_scene, next, true);
@@ -376,7 +671,13 @@ namespace RDR2Coop.Mod
                 }
                 if (_endedMs < 0) _endedMs = now;   // the host's next list may still be on its way
                 if (now - _endedMs > 3000)
-                    Release($"it ended at {ANIMSCENE._GET_ANIM_SCENE_TIME(_scene):0.0} s ('{_playing}'), the host's is at {hostTime:0.0} s ('{_last.List}')");
+                {
+                    float our = ANIMSCENE._GET_ANIM_SCENE_TIME(_scene);
+                    // The host is still in the beating or the choice. Don't cut away yet.
+                    if (MissionCard.Stay(hostTime, our, now - _lastAtMs < 4000) && now - _endedMs < 20000)
+                        return;
+                    Release($"it ended at {our:0.0} s ('{_playing}'), the host's is at {hostTime:0.0} s ('{_last.List}')");
+                }
                 return;
             }
             float rate = CutsceneMsg.Rate(hostTime, ANIMSCENE._GET_ANIM_SCENE_TIME(_scene));
@@ -427,6 +728,7 @@ namespace RDR2Coop.Mod
         {
             var given = new List<string>();
             if (_last == null || _scene == 0) return given;
+            bool hostBound = false;
             foreach (var p in _last.Parts)
             {
                 if (PropPart(p.Key)) continue;
@@ -443,6 +745,20 @@ namespace RDR2Coop.Mod
                 }
                 Scripted.Add(h);
                 given.Add(p.Key);
+                if (p.Value == CutsceneMsg.Host) hostBound = true;
+            }
+            // Downes often sends no player part while the scene is settling. The
+            // stand-in is Arthur, so the guest sees the beating and the choice.
+            if (!hostBound && ANIMSCENE._DOES_ENTITY_WITH_ID_EXIST_IN_ANIM_SCENE(_scene, "ARTHUR"))
+            {
+                int h = standIn(host);
+                if (h != 0 && !Scripted.Contains(h))
+                {
+                    ANIMSCENE.SET_ANIM_SCENE_ENTITY(_scene, "ARTHUR", h, 0);
+                    PED._SET_PED_PROMPT_NAME(h, "Arthur");
+                    Scripted.Add(h);
+                    given.Add("ARTHUR");
+                }
             }
             if (given.Count > 0 && _started)
                 CoopScript.Log($"cutscene: {_label} more parts in the scene: {string.Join(", ", given)}");
@@ -472,6 +788,7 @@ namespace RDR2Coop.Mod
 
         public void Stop(string why)
         {
+            Unpark();
             if (why != null && _scene != 0) CoopScript.Log($"cutscene: {_label} stopped here ({why})");
             if (_scene != 0 && ANIMSCENE.DOES_ANIM_SCENE_EXIST(_scene)) { ANIMSCENE.ABORT_ANIM_SCENE(_scene, false); ANIMSCENE._DELETE_ANIM_SCENE(_scene); }
             _scene = 0; _started = false; _label = null;

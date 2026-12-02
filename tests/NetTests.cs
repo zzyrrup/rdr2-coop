@@ -2451,6 +2451,8 @@ static class NetTests
         Check(LassoThrow.Winding(LassoThrow.Lasso, true, false, false) && LassoThrow.Winding(LassoThrow.Reinforced, true, false, false), "aiming with a lasso is the wind-up");
         Check(!LassoThrow.Winding(LassoThrow.Lasso, false, false, false) && !LassoThrow.Winding(LassoThrow.Lasso, true, true, false) && !LassoThrow.Winding(LassoThrow.Lasso, true, false, true) && !LassoThrow.Winding(1, true, false, false), "a holstered lasso, a hold, a knot, or another weapon is not the wind-up");
         Check(LassoThrow.Throw(true, false, true) && !LassoThrow.Throw(true, true, true) && !LassoThrow.Throw(false, false, true) && !LassoThrow.Throw(true, false, false), "letting the spin go is the throw; a holster is not");
+        Check(LassoPlay.AtPerson(true) && !LassoPlay.AtPerson(false) && LassoPlay.AtEmpty(true, false) && !LassoPlay.AtEmpty(true, true) && !LassoPlay.AtEmpty(false, false), "a throw at nobody is still a throw");
+        Check(HitPlay.Choose(true, true, true) == HitPlay.Kind.Melee && HitPlay.Choose(false, true, true) == HitPlay.Kind.HeadPop && HitPlay.Choose(false, true, false) == HitPlay.Kind.Shot && HitPlay.Choose(false, false, true) == HitPlay.Kind.Shot, "a knife stays a knife, a killing head shot pops, a body shot flinches");
         Check(HogtieBind.Send(LassoThrow.Lasso, true) && HogtieBind.Send(LassoThrow.Reinforced, true), "tying someone with the lasso is sent");
         Check(RopeHold.Stay(true, true, false, false) && RopeHold.Stay(true, false, true, false) && !RopeHold.Stay(true, false, true, true), "the rope stays until the owner has had it and cleared it");
         Check(RopeHold.Done(true, false) && !RopeHold.Done(true, true) && !RopeHold.Done(false, false), "a cleared rope is finished");
@@ -2535,6 +2537,11 @@ static class NetTests
         Check(PossePlay.Ended(PossePlay.EndDecideMs, false, false, true) == false, "the fail camera is a fail");
         Check(PossePlay.Ended(PossePlay.EndDecideMs, false, false, false) == true, "alive, no fail cam, script still gone is the complete card");
         Check(StoryBeat.SnowScript("winter1") && StoryBeat.SnowScript("winter2 3") && !StoryBeat.SnowScript("saloon1"), "the snow scripts are Chapter 1");
+        Check(MissionCard.SideScript("rcm_down3") && MissionCard.SideScript("rcm_beau_and_penelope10") && !MissionCard.SideScript("saloon1") && !MissionCard.SideScript(""), "a debt and a stranger mission are small jobs");
+        Check(MissionCard.Title("saloon1") == "A QUIET TIME" && MissionCard.Title("rcm_down3") == "MONEY LENDING" && MissionCard.Title("rcm_callaway1") == "CALLAWAY", "the card names the job");
+        Check(MissionCard.Line(true, "", "Ride to the Valentine saloon") == "Ride to the Valentine saloon" && MissionCard.Line(false, "", "Ride to the Valentine saloon") == "" && MissionCard.Line(false, "Collect the debt", "") == "Collect the debt", "a story card holds its line; a debt card shows the sentence, or nothing");
+        Check(MissionCard.Join("SAL1_INT", 13f) == false && MissionCard.Join("RDOWN3_INT", 20f) && MissionCard.Join("anything", 2f) && !MissionCard.Join("RDOWN3_INT", 90f), "a debt scene can still be joined; a long story scene cannot");
+        Check(MissionCard.Stay(18f, 6f, true) && !MissionCard.Stay(18f, 17f, true) && !MissionCard.Stay(18f, 6f, false), "the guest stays while the host is still in the beating");
         var colter = new Vec3(-1320f, 2440f, 310f);
         var valentine = new Vec3(-300f, 800f, 118f);
         Check(StoryBeat.Colter(colter) && !StoryBeat.Colter(valentine), "Colter is the snow box, Valentine is not");
@@ -2633,6 +2640,8 @@ static class NetTests
         Check(CoachShare.HostDrives(true, 4, 4, true) && !CoachShare.HostDrives(true, 4, 9, true) && !CoachShare.HostDrives(false, 4, 4, true) && !CoachShare.HostDrives(true, 0, 0, true), "the host's mission coach is that draft vehicle");
         Check(CoachShare.Wreck(true, false) && !CoachShare.Wreck(true, true) && !CoachShare.Wreck(false, false), "a wrecked wagon is wrecked once");
         Check(CoachShare.SecondCoach(true, true, true, false) && !CoachShare.SecondCoach(true, true, true, true) && !CoachShare.SecondCoach(false, true, true, false), "a second coach is hidden; the one we sit in stays");
+        Check(WagonShare.TakeSeat(false, false, false) && WagonShare.TakeSeat(true, false, false)
+              && !WagonShare.TakeSeat(true, true, true) && !WagonShare.TakeSeat(true, false, true), "a shared wagon seat: empty or a hidden driver; not the local player, not someone already sitting there");
         Check(HorseStay.LeaveDead(true, true, false) && !HorseStay.LeaveDead(true, true, true) && !HorseStay.LeaveDead(true, false, false) && !HorseStay.LeaveDead(false, true, false), "a dead player horse with no body is not spawned again");
         Check(Protocol.Read(packets[0], packets[0].Length - 5) == null, "truncated world ignored");
     }
@@ -3165,6 +3174,12 @@ static class NetTests
         for (long ms = 8200; ms < 9200; ms += 100) step = t.Update(PoseFlags.None, true, ms);
         Check(step == StanceStep.None && t.Update(PoseFlags.None, true, 9200) == StanceStep.CheckLevel, "level check a second after the climb");
         Check(t.Update(PoseFlags.Climbing, false, 9300) == StanceStep.Hold, "out of reach: no climb, but it still waits");
+
+        var late = new StanceTracker();
+        late.Update(PoseFlags.None, false, 0);
+        Check(late.Update(PoseFlags.Climbing, false, 100) == StanceStep.Hold, "a vault starts out of reach");
+        Check(late.Update(PoseFlags.Climbing, true, 200) == (StanceStep.Climb | StanceStep.Hold), "the vault plays once the stand-in is close");
+        Check((late.Update(PoseFlags.Climbing, true, 300) & StanceStep.Climb) == 0, "that vault is not ordered again");
 
         var f = new StanceTracker();
         f.Update(PoseFlags.None, true, 0);

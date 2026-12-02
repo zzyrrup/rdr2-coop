@@ -110,7 +110,20 @@ namespace RDR2Coop.Mod
                 if (_shownKinds.Add(_diveKind))
                     CoopScript.Log($"a stand-in's {_diveKind}: diving {PED.IS_PED_DIVING(ped)}, jumping {PED.IS_PED_JUMPING(ped)}, ragdoll {PED.IS_PED_RAGDOLL(ped)}");
             }
-            if ((step & StanceStep.Climb) != 0) TASK.TASK_CLIMB(ped, true);   // climbs or vaults the nearest thing: what they climbed
+            if ((step & StanceStep.Climb) != 0)
+            {
+                // A walk order cancels the vault. Put the stand-in just behind them first, close
+                // enough that steering leaves the climb task alone (forward is -sin, +cos).
+                var at = Peds.Position(ped);
+                float gap = at.DistanceTo(them);
+                if (gap > 1.2f && gap <= 20f)
+                {
+                    double rad = s.Heading * (System.Math.PI / 180.0);
+                    var forward = new RDR2.Math.Vector3((float)(-System.Math.Sin(rad)), (float)System.Math.Cos(rad), 0f);
+                    ENTITY._SET_ENTITY_COORDS_AND_HEADING(ped, them - forward * 1.1f, s.Heading, false, false, false);
+                }
+                TASK.TASK_CLIMB(ped, true);   // climbs or vaults the nearest thing: what they climbed
+            }
             if ((step & StanceStep.Ragdoll) != 0 && (s.Pose & (PoseFlags.Diving | PoseFlags.Evading | PoseFlags.Swimming)) == 0)
                 PED.SET_PED_TO_RAGDOLL(ped, 1000, StanceTracker.RagdollMs, 0, false, false, null);
             // Still below the wall they climbed, or up where they jumped or fell from: put it beside them.

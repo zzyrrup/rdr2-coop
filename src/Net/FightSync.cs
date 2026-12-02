@@ -126,6 +126,28 @@ namespace RDR2Coop.Net
             wasWinding && !winding && stillLasso;
     }
 
+    // What the other screen plays for a hit. A knife is the knife scene. A killing
+    // head shot is the pop. Anything else is the shot's own flinch.
+    public static class HitPlay
+    {
+        public enum Kind { Shot, Melee, HeadPop }
+
+        public static Kind Choose(bool melee, bool head, bool killed)
+        {
+            if (melee) return Kind.Melee;
+            if (head && killed) return Kind.HeadPop;
+            return Kind.Shot;
+        }
+    }
+
+    // A throw with nobody in reach is still a throw. It is not a gunshot.
+    public static class LassoPlay
+    {
+        public static bool AtPerson(bool personInReach) => personInReach;
+
+        public static bool AtEmpty(bool tossing, bool personInReach) => tossing && !personInReach;
+    }
+
     // The rope stays on the same NPC until the player who started it is finished.
     // Once the owner has shown them tied and then clears it, the tie is over.
     public static class RopeHold

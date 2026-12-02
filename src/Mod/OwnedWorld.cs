@@ -159,7 +159,8 @@ namespace RDR2Coop.Mod
             }
             CoopScript.Trace("owned: send");
             link.SendWorld(new WorldSnapshot { Seq = ++_seq, Entities = list, Vehicles = vehicles, Trains = trains });
-            if (LoggedThisTick) return;
+            if (LoggedThisTick || HoldNewcomer(followers.Count)) return;
+            Reactions.Finish();
             SendLooks(link, picked, list, followers.Count, now);
             ShareWounds(link, picked, list, followers, meH);
             SendNames(link, picked, list, now);
@@ -185,6 +186,9 @@ namespace RDR2Coop.Mod
             {
                 if (states[i].Dead) continue;
                 int h = handles[i];
+                if (PED.IS_PED_A_PLAYER(h)) continue;
+                var puppets = AppDomain.CurrentDomain.GetData("rdr2coop.puppets") as int[];
+                if (puppets != null && Array.IndexOf(puppets, h) >= 0) continue;
                 string spoken = nameOf != null ? nameOf(h) : null;
                 string tag = tagOf != null ? tagOf(h) : EnrageDetail.Tag(h);
                 if (string.IsNullOrEmpty(spoken)) spoken = EnrageDetail.Name(h);
@@ -198,6 +202,23 @@ namespace RDR2Coop.Mod
             if (_nameEpoch == int.MaxValue) _nameEpoch = 0;
             foreach (string page in NemesisTag.Pages(lines, ++_nameEpoch, NoticeMsg.MaxBytes))
                 link.SendNotice(Protocol.Broadcast, NoticeKind.Names, page);
+        }
+
+        // A player joining changes the follower count. The clothes read and the
+        // name read on that frame closed the host (the owned-area line was the
+        // last thing she wrote). Positions still go out. Clothes and names wait.
+        int _heldFollowers = -1;
+        int _holdLooksUntil;
+
+        bool HoldNewcomer(int followers)
+        {
+            if (followers != _heldFollowers)
+            {
+                _heldFollowers = followers;
+                _holdLooksUntil = Environment.TickCount + 15000;
+                return true;
+            }
+            return _holdLooksUntil != 0 && unchecked(Environment.TickCount - _holdLooksUntil) < 0;
         }
 
         // Full looks (clothes, hats, faces, a horse's saddle and tack): too big for
@@ -293,7 +314,7 @@ namespace RDR2Coop.Mod
             if (PED.IS_PED_LASSOED(h)) return EntityAction.Lassoed;
             if (PED.IS_PED_INCAPACITATED(h)) return EntityAction.KnockedOut;
             if (PED.GET_PED_IS_BEING_GRAPPLED(h)) return EntityAction.Grappled;
-            if (PED.IS_PED_RAGDOLL(h)) return EntityAction.Ragdoll;
+            if (PED.IS_PED_RAGDOLL(h) || TASK.IS_PED_IN_WRITHE(h) || PED.IS_PED_PRONE(h)) return EntityAction.Ragdoll;
             if (PED._IS_PED_COWERING(h)) return EntityAction.Cower;
             if (TASK.GET_IS_TASK_ACTIVE(h, HandsUpTask)) return EntityAction.HandsUp;
             if (!PED.IS_PED_USING_ANY_SCENARIO(h)) return EntityAction.None;
@@ -446,24 +467,21 @@ namespace RDR2Coop.Mod
             }
             HitWeapons[ped] = hit.Weapon;   // enRage's damage event has no weapon for script damage
             bool fists = BrawlStrike.Fists(hit.Weapon, Unarmed);
-            if (fists)
-            {
-                AUDIO.PLAY_PAIN(ped, 8, 1f, false, false);
-                // A tackle's ragdoll was landing before the grapple task, so the
-                // hold logged and never played. The task owns that ped.
-                bool holding = PED.GET_PED_IS_BEING_GRAPPLED(ped) || (ped == _grapplePed && unchecked(Environment.TickCount - _grappleMs) < 1800);
-                if (!holding) PED.SET_PED_TO_RAGDOLL(ped, 500, 500, 0, false, false, null);
-            }
-            PED.APPLY_DAMAGE_TO_PED(ped, damage, 0, hit.Bone, inflictor);
-            bool head = hit.Bone == Hit.HeadBone;
+            // The knife, the punch, or the bullet's own flinch. A ragdoll here
+            // was cancelling that scene.
+            int scene = Reactions.Play(ped, inflictor, hit.Damage, hit.Bone, hit.Weapon);
+            if (fists) AUDIO.PLAY_PAIN(ped, 8, 1f, false, false);
+            bool meleeScene = scene >= Reactions.MeleeMs;
+            PED.APPLY_DAMAGE_TO_PED(ped, meleeScene ? System.Math.Min(damage, 80) : damage, 0, hit.Bone, inflictor);
             bool person = PED.IS_PED_HUMAN(ped);
             if (hit.Damage == Hit.Kill)
             {
-                ENTITY.SET_ENTITY_HEALTH(ped, 0, inflictor);
-                if (person) { Blood.Spray(ped, head, hit.Weapon, true); Blood.Pool(ped); }
+                // The knife scene is left to play. The body drops once it has.
+                if (meleeScene) Reactions.QueueKill(ped, inflictor);
+                else ENTITY.SET_ENTITY_HEALTH(ped, 0, inflictor);
+                if (person) Blood.Pool(ped);
             }
-            else if (person) Blood.Spray(ped, head, hit.Weapon, true);
-            else if (fists && Peds.Exists(ped) && !ENTITY.IS_ENTITY_DEAD(ped) && Peds.Exists(inflictor))
+            else if (!person && fists && Peds.Exists(ped) && !ENTITY.IS_ENTITY_DEAD(ped) && Peds.Exists(inflictor))
             {
                 PED.SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(ped, false);
                 TASK.TASK_COMBAT_PED(ped, inflictor, 0, 16);
@@ -524,7 +542,8 @@ namespace RDR2Coop.Mod
                 int bone = 0;
                 unsafe { PED.GET_PED_LAST_DAMAGE_BONE(h, &bone); }
                 ENTITY.CLEAR_ENTITY_LAST_DAMAGE_ENTITY(h);
-                short dmg = (short)(bone == Hit.HeadBone ? 80 : 24);
+                bool dead = ENTITY.IS_ENTITY_DEAD(h);
+                short dmg = dead ? Hit.Kill : (short)(bone == Hit.HeadBone ? 80 : 24);
                 uint weapon = Peds.CurrentWeapon(meH);
                 foreach (var kv in followers)
                     link.SendHit(kv.Key, states[i].Id, dmg, bone, weapon);
