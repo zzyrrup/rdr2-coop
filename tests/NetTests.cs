@@ -2537,6 +2537,11 @@ static class NetTests
         Check(PossePlay.Ended(PossePlay.EndDecideMs, false, false, true) == false, "the fail camera is a fail");
         Check(PossePlay.Ended(PossePlay.EndDecideMs, false, false, false) == true, "alive, no fail cam, script still gone is the complete card");
         Check(StoryBeat.SnowScript("winter1") && StoryBeat.SnowScript("winter2 3") && !StoryBeat.SnowScript("saloon1"), "the snow scripts are Chapter 1");
+        Check(MissionCard.SideScript("rcm_down3") && MissionCard.SideScript("rcm_beau_and_penelope10") && !MissionCard.SideScript("saloon1") && !MissionCard.SideScript(""), "a debt and a stranger mission are small jobs");
+        Check(MissionCard.Title("saloon1") == "A QUIET TIME" && MissionCard.Title("rcm_down3") == "MONEY LENDING" && MissionCard.Title("rcm_callaway1") == "CALLAWAY", "the card names the job");
+        Check(MissionCard.Line(true, "", "Ride to the Valentine saloon") == "Ride to the Valentine saloon" && MissionCard.Line(false, "", "Ride to the Valentine saloon") == "" && MissionCard.Line(false, "Collect the debt", "") == "Collect the debt", "a story card holds its line; a debt card shows the sentence, or nothing");
+        Check(MissionCard.Join("SAL1_INT", 13f) == false && MissionCard.Join("RDOWN3_INT", 20f) && MissionCard.Join("anything", 2f) && !MissionCard.Join("RDOWN3_INT", 90f), "a debt scene can still be joined; a long story scene cannot");
+        Check(MissionCard.Stay(18f, 6f, true) && !MissionCard.Stay(18f, 17f, true) && !MissionCard.Stay(18f, 6f, false), "the guest stays while the host is still in the beating");
         var colter = new Vec3(-1320f, 2440f, 310f);
         var valentine = new Vec3(-300f, 800f, 118f);
         Check(StoryBeat.Colter(colter) && !StoryBeat.Colter(valentine), "Colter is the snow box, Valentine is not");

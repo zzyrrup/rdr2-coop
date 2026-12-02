@@ -1201,12 +1201,14 @@ namespace RDR2Coop.Mod
                         PED.SET_PED_TO_RAGDOLL(m.Ped, 2200, 2200, 0, false, false, null);
                     }
                     break;
-                default:   // knocked over or hogtied: limp, where the owner's lies
+                default:   // knocked over: stay down, where the owner's lies, and whimper
                     if (now - m.LastTaskMs < 800) break;
                     m.LastTaskMs = now;
                     if (Peds.Position(m.Ped).DistanceTo(at) > 2f)
                         ENTITY._SET_ENTITY_COORDS_AND_HEADING(m.Ped, at, e.Heading, false, false, false);
-                    PED.SET_PED_TO_RAGDOLL(m.Ped, 1500, 1500, 0, false, false, null);
+                    PED.SET_PED_CAN_RAGDOLL(m.Ped, true);
+                    PED.SET_PED_TO_RAGDOLL(m.Ped, 4000, 4000, 0, false, false, null);
+                    if (changed) AUDIO.PLAY_PAIN(m.Ped, 8, 1f, false, false);
                     break;
             }
             return true;

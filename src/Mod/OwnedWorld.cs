@@ -294,7 +294,7 @@ namespace RDR2Coop.Mod
             if (PED.IS_PED_LASSOED(h)) return EntityAction.Lassoed;
             if (PED.IS_PED_INCAPACITATED(h)) return EntityAction.KnockedOut;
             if (PED.GET_PED_IS_BEING_GRAPPLED(h)) return EntityAction.Grappled;
-            if (PED.IS_PED_RAGDOLL(h)) return EntityAction.Ragdoll;
+            if (PED.IS_PED_RAGDOLL(h) || TASK.IS_PED_IN_WRITHE(h) || PED.IS_PED_PRONE(h)) return EntityAction.Ragdoll;
             if (PED._IS_PED_COWERING(h)) return EntityAction.Cower;
             if (TASK.GET_IS_TASK_ACTIVE(h, HandsUpTask)) return EntityAction.HandsUp;
             if (!PED.IS_PED_USING_ANY_SCENARIO(h)) return EntityAction.None;

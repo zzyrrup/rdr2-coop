@@ -148,6 +148,8 @@ namespace RDR2Coop.Mod
                 // Between missions: where they start. During one: the yellow objectives on our map.
                 var list = new List<Objective>();
                 bool story = MissionProbe.StoryMission;
+                string side = story ? null : SideScriptNow(now);
+                bool sideJob = MissionCard.SideScript(side);
                 // The saloon ride is a known door. Do not make probe pins for it:
                 // those stayed on her map as extra destinations, and the read
                 // came back empty so the guest never got the line.
@@ -155,7 +157,7 @@ namespace RDR2Coop.Mod
                 if (Sync.Markers && !MissionProbe.SceneSettling && !saloon)
                 {
                     var near = CoopScript.ToNet(Game.Player.Character.Position);
-                    list = story ? YellowBlips.Read(near, DefaultRadius)
+                    list = story || sideJob ? YellowBlips.Read(near, DefaultRadius)
                          : MissionProbe.GlobalsOk ? MissionMarkers.Read(MissionProbe.GInt, MissionProbe.GFloat, near, DefaultRadius)
                          : list;
                 }
@@ -170,7 +172,7 @@ namespace RDR2Coop.Mod
                         CoopScript.Log("yellow line: Valentine saloon door");
                     }
                 }
-                if (!story) _fromYellow = false;
+                if (!story && !sideJob) _fromYellow = false;
                 else if (list.Count > 0) _fromYellow = true;
                 // A camp marker from before the mission is not her yellow line. Holding it
                 // put a pin on Dutch for the whole ride to the saloon. An empty read of the
@@ -338,11 +340,26 @@ namespace RDR2Coop.Mod
         public void OnObjective(string text)
         {
             string raw = text ?? "";
+            if (string.IsNullOrEmpty(raw.Trim()))
+            {
+                if (_objective.Length == 0 && _detail.Length == 0) return;
+                _objective = "";
+                _detail = "";
+                _beatShown = "";
+                FeedScript = "";
+                CoopScript.Log("host's objective cleared");
+                return;
+            }
             int n = raw.IndexOf('\n');
-            string line = StoryBeat.Next(_beatShown, Clean(n < 0 ? raw : raw.Substring(0, n)), ref _sawGoLenny);
+            string detail = n < 0 ? "" : raw.Substring(n + 1).Trim();
+            string sentence = Clean(n < 0 ? raw : raw.Substring(0, n));
+            // A debt, or any other small job, is not a Quiet Time step. The Lenny
+            // order would keep the saloon line up over "collect the debt".
+            string line = MissionCard.SideScript(detail)
+                ? sentence
+                : StoryBeat.Next(_beatShown, sentence, ref _sawGoLenny);
             _beatShown = line;
             OwnHorse = StoryBeat.Rank(line) == StoryBeat.Mount;
-            string detail = n < 0 ? "" : raw.Substring(n + 1).Trim();
             if (line == _objective && detail == _detail) return;
             _objective = line;
             _detail = detail;
@@ -375,17 +392,16 @@ namespace RDR2Coop.Mod
 
         void ShareObjective(ServerLink link)
         {
-            string line = "";
-            if (MissionProbe.StoryMission)
-            {
-                try { line = Clean(RDR2.Native.Function.Call<string>(0x15A4461BEB788096)); }
-                catch (Exception e) { CoopScript.Log("mission objective: " + e.Message); line = Sentence(_objectiveSent); }
-                // An empty read while the mission is still on (the fade after the Dutch scene)
-                // was wiping "Ride to the Valentine saloon" off the guest.
-                if (line.Length == 0) line = Sentence(_objectiveSent);
-            }
+            string hud = "";
+            try { hud = Clean(RDR2.Native.Function.Call<string>(0x15A4461BEB788096)); }
+            catch (Exception e) { CoopScript.Log("mission objective: " + e.Message); hud = ""; }
+            bool story = MissionProbe.StoryMission;
+            // An empty read while the story mission is still on (the fade after the
+            // Dutch scene) was wiping "Ride to the Valentine saloon" off the guest.
+            // A smaller job shows whatever the host's screen is showing, including nothing.
+            string line = MissionCard.Line(story, hud, Sentence(_objectiveSent));
             string raw = line;
-            line = StoryBeat.Next(_beatShown, line, ref _sawGoLenny);
+            if (story) line = StoryBeat.Next(_beatShown, line, ref _sawGoLenny);
             if (line != raw && _heldLine != raw)
             {
                 _heldLine = raw;
@@ -397,11 +413,16 @@ namespace RDR2Coop.Mod
             bool lennyStep = raw.IndexOf("lenny", StringComparison.OrdinalIgnoreCase) >= 0
                 || line.IndexOf("lenny", StringComparison.OrdinalIgnoreCase) >= 0;
             string payload = line;
-            if (MissionProbe.StoryMission && !string.IsNullOrEmpty(MissionProbe.RunningName))
+            if (story && !string.IsNullOrEmpty(MissionProbe.RunningName))
             {
                 int cp = MissionProbe.Checkpoint;
                 string detail = cp >= 0 && cp < 64 ? MissionProbe.RunningName + " " + cp : MissionProbe.RunningName;
                 payload = (line.Length > 0 ? line + "\n" : "\n") + detail;
+            }
+            else if (!story)
+            {
+                string side = SideScriptNow(Environment.TickCount);
+                if (line.Length > 0 && MissionCard.SideScript(side)) payload = line + "\n" + side;
             }
             if (payload == _objectiveSent) return;
             // Find Lenny becoming Go to Lenny was the tick that scanned the saloon
@@ -409,7 +430,7 @@ namespace RDR2Coop.Mod
             if (lennyStep && line != _objective) MissionProbe.HoldEntities(90000);
             _objectiveSent = payload;
             _objective = line;
-            FeedScript = MissionProbe.RunningName ?? "";
+            FeedScript = story ? (MissionProbe.RunningName ?? "") : SideScriptNow(Environment.TickCount) ?? "";
             int cut = payload.IndexOf('\n');
             _detail = cut < 0 ? "" : payload.Substring(cut + 1).Trim();
             link.SendNotice(Protocol.Broadcast, NoticeKind.Objective, payload);
@@ -446,10 +467,34 @@ namespace RDR2Coop.Mod
             return s.Contains("valentine") && s.Contains("saloon");
         }
 
-        static string MissionTitle(string script)
+        static string MissionTitle(string script) => MissionCard.Title(script);
+
+        List<(string name, uint hash)> _sideScripts;
+        string _sideNow;
+        long _sideMs = -1000;
+
+        // The rcm_ script running here (a debt, a stranger mission), or null.
+        // Not the main story list: those already have a card.
+        string SideScriptNow(long now)
         {
-            if (string.Equals(script, "saloon1", StringComparison.OrdinalIgnoreCase)) return "A QUIET TIME";
-            return script.Length == 0 ? "STORY" : script.ToUpperInvariant();
+            if (now - _sideMs < 1000) return _sideNow;
+            _sideMs = now;
+            _sideNow = null;
+            if (MissionProbe.RestartHold || MissionProbe.EntityHold || MissionProbe.HostQuiet || MissionProbe.InMissionScene)
+                return null;
+            if (_sideScripts == null)
+            {
+                _sideScripts = new List<(string, uint)>();
+                foreach (var n in MissionMap.Scripts())
+                    if (MissionCard.SideScript(n)) _sideScripts.Add((n, MISC.GET_HASH_KEY(n)));
+            }
+            foreach (var s in _sideScripts)
+                if (SCRIPTS.GET_NUMBER_OF_THREADS_RUNNING_THE_SCRIPT_WITH_THIS_HASH(s.hash) > 0)
+                {
+                    _sideNow = s.name;
+                    break;
+                }
+            return _sideNow;
         }
 
         static string Sentence(string payload)
