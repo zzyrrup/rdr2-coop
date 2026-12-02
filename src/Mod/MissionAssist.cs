@@ -78,6 +78,7 @@ namespace RDR2Coop.Mod
         string _posseChip = "";
         bool _lineMode;    // her yellow line. Otherwise the mission pins on her map, with no route through them.
         bool _emptyRouteSaid;
+        string _pinnedFor = "";
         bool _hostInMission, _sawHostMission;
         bool _mapShown;
         bool _inCut, _guestCut;
@@ -155,6 +156,8 @@ namespace RDR2Coop.Mod
                 // "Go to Carmody Dell" is that case: the route has to be the yellow pin.
                 bool objectiveUp = _objective.Length > 0;
                 bool fromScript = false;
+                bool viaGps = false;
+                bool triedGps = false;
                 // The saloon ride is a known door. Do not make probe pins for it:
                 // those stayed on her map as extra destinations, and the read
                 // came back empty so the guest never got the line.
@@ -176,6 +179,33 @@ namespace RDR2Coop.Mod
                         var pins = YellowBlips.ScriptPins(script, near, DefaultRadius);
                         if (pins.Count > 0) { list = pins; fromScript = true; }
                     }
+                    // The line she is actually following. Its far end is the waypoint,
+                    // for every objective, not only the Valentine door.
+                    if (objectiveUp && !mapQuiet && Game.Player.Character != null)
+                    {
+                        triedGps = true;
+                        var here = Game.Player.Character.Position;
+                        if (YellowBlips.GpsEnd(here, out var end))
+                        {
+                            list.Clear();
+                            list.Add(new Objective { Position = CoopScript.ToNet(end), Radius = DefaultRadius });
+                            fromScript = false;
+                            viaGps = true;
+                        }
+                        else if (HorseObjective(_objective))
+                        {
+                            int horse = PLAYER.GET_MOUNT_OWNED_BY_PLAYER(Game.Player.Handle);
+                            if (horse == 0) horse = PED._GET_LAST_MOUNT(PLAYER.PLAYER_PED_ID());
+                            if (horse != 0 && ENTITY.DOES_ENTITY_EXIST(horse))
+                            {
+                                var c = ENTITY.GET_ENTITY_COORDS(horse, true, false);
+                                list.Clear();
+                                list.Add(new Objective { Position = CoopScript.ToNet(c), Radius = DefaultRadius });
+                                fromScript = false;
+                                viaGps = true;
+                            }
+                        }
+                    }
                 }
                 if (saloon)
                 {
@@ -191,23 +221,28 @@ namespace RDR2Coop.Mod
                 bool lineRead = story || sideJob || objectiveUp;
                 if (!lineRead) _fromYellow = false;
                 else if (list.Count > 0) _fromYellow = true;
-                if (lineRead && objectiveUp && list.Count == 0 && !_emptyRouteSaid)
+                if (lineRead && objectiveUp && triedGps && list.Count == 0 && !_emptyRouteSaid)
                 {
                     _emptyRouteSaid = true;
-                    CoopScript.Log("yellow line: the objective is up and no route pin was read");
+                    CoopScript.Log("yellow line: the objective is up and the GPS route has no end yet");
                 }
                 if (list.Count > 0) _emptyRouteSaid = false;
                 // A camp marker from before the mission is not her yellow line. Holding it
                 // put a pin on Dutch for the whole ride to the saloon. An empty read of the
                 // line itself is kept, so one failed read does not take the saloon off.
-                // "Find Lenny in the saloon" is not the ride to the door. An empty
-                // yellow read was dropping the zone while the sentence stayed put.
+                // The same sentence keeps the pin it already found. A new sentence does not
+                // keep the previous destination.
                 bool findLenny = story && _objective.IndexOf("lenny", StringComparison.OrdinalIgnoreCase) >= 0;
+                bool sameSentence = objectiveUp && _pinnedFor.Length > 0 && _pinnedFor == _objective;
                 bool hold = list.Count == 0 && _sent.Count > 0 && _fromYellow
-                    && (MissionProbe.SceneSettling || findLenny || ++_emptyReads <= 8);
+                    && (MissionProbe.SceneSettling || findLenny || sameSentence || (!objectiveUp && ++_emptyReads <= 8));
                 if (hold) list = _sent;
                 else if (list.Count == 0) _emptyReads = 0;
-                else _emptyReads = 0;
+                else
+                {
+                    _emptyReads = 0;
+                    if (objectiveUp) _pinnedFor = _objective;
+                }
                 // Find Lenny is the search inside, not the street door from the ride.
                 if (story && StoryBeat.Rank(_objective) == StoryBeat.FindLenny)
                     list = WithoutDoor(list);
@@ -229,8 +264,11 @@ namespace RDR2Coop.Mod
                     _sentYellow = _fromYellow;
                     _changedMs = now;
                     _lastSendMs = -SendEveryMs;
-                    CoopScript.Log($"our mission markers for the guests: {_sent.Count}" +
-                                   (_sentYellow ? " (yellow line during the mission" + (fromScript ? ", from the mission script" : "") + ")" : " (mission pins on her map)"));
+                    string where = _sent.Count > 0
+                        ? " at " + _sent[0].Position.X.ToString("0.#") + " " + _sent[0].Position.Y.ToString("0.#")
+                        : "";
+                    CoopScript.Log($"our mission markers for the guests: {_sent.Count}" + where +
+                                   (_sentYellow ? " (yellow line during the mission" + (viaGps ? ", along her GPS route" : fromScript ? ", from the mission script" : "") + ")" : " (mission pins on her map)"));
                 }
             }
             // Again every few seconds for anyone who joined since (and a few times after a change, in case one got lost).
@@ -480,6 +518,13 @@ namespace RDR2Coop.Mod
             try { line = Clean(RDR2.Native.Function.Call<string>(0x15A4461BEB788096)); }
             catch (Exception) { line = ""; }
             return SaloonText(line);
+        }
+
+        static bool HorseObjective(string line)
+        {
+            if (string.IsNullOrEmpty(line)) return false;
+            string s = line.ToLowerInvariant();
+            return s.Contains("mount") || s.Contains("horse");
         }
 
         static bool SaloonText(string line)

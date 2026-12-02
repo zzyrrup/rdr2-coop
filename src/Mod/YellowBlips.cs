@@ -636,6 +636,134 @@ namespace RDR2Coop.Mod
             if (MAP.DOES_BLIP_EXIST(b)) MAP.REMOVE_BLIP(&b);
         }
 
+        static bool _gpsLogged;
+
+        // The yellow line on her map is the game's GPS route. Its far end is the
+        // objective. Blip memory never classified that pin (Carmody Dell, the horse),
+        // and this does not guess a blip handle.
+        static Vector3 _cachedEnd, _cachedFrom;
+        static int _cachedAt;
+
+        public static bool GpsEnd(Vector3 from, out Vector3 end)
+        {
+            end = default;
+            try
+            {
+                if (_cachedAt != 0 && unchecked(Environment.TickCount - _cachedAt) < 4000 && Flat(from, _cachedFrom) < 40f)
+                {
+                    end = _cachedEnd;
+                    return true;
+                }
+                if (!PATHFIND.GET_GPS_BLIP_ROUTE_FOUND()) return false;
+                if (!Closest(from.X, from.Y, from.Z, out var origin)) return false;
+                var blocked = new List<Vector3> { origin };
+                var first = new List<Vector3>();
+                Collect(origin, 75f, blocked, first);
+                if (first.Count == 0) Collect(origin, 160f, blocked, first);
+                Vector3 best = origin;
+                float bestD = Flat(from, origin);
+                int n = first.Count > 2 ? 2 : first.Count;
+                for (int i = 0; i < n; i++)
+                {
+                    var reached = Walk(origin, first[i]);
+                    float d = Flat(from, reached);
+                    if (d > bestD) { bestD = d; best = reached; }
+                }
+                if (bestD < 8f) return false;
+                if (!MissionBlips.Usable(new Vec3(best.X, best.Y, best.Z))) return false;
+                _cachedEnd = best;
+                _cachedFrom = from;
+                _cachedAt = Environment.TickCount;
+                end = best;
+                return true;
+            }
+            catch (Exception e)
+            {
+                if (!_gpsLogged) { _gpsLogged = true; CoopScript.Log("yellow line: " + e.Message); }
+                return false;
+            }
+        }
+
+        static Vector3 Walk(Vector3 origin, Vector3 first)
+        {
+            var recent = new List<Vector3>(24) { origin, first };
+            var cur = first;
+            for (int step = 0; step < 90; step++)
+            {
+                Vector3 next;
+                if (!Step(cur, 75f, recent, out next) && !Step(cur, 160f, recent, out next)) break;
+                cur = next;
+                recent.Add(cur);
+                if (recent.Count > 24) recent.RemoveAt(0);
+            }
+            return cur;
+        }
+
+        static void Collect(Vector3 cur, float reach, List<Vector3> recent, List<Vector3> into)
+        {
+            for (int a = 0; a < 16 && into.Count < 2; a++)
+            {
+                double ang = a * (Math.PI * 2.0 / 16.0);
+                float px = cur.X + (float)Math.Cos(ang) * reach;
+                float py = cur.Y + (float)Math.Sin(ang) * reach;
+                if (!Closest(px, py, cur.Z, out var snap)) continue;
+                if (!Forward(cur, reach, recent, px, py, snap)) continue;
+                bool dup = false;
+                for (int i = 0; i < into.Count; i++)
+                    if (Flat(into[i], snap) < 18f) dup = true;
+                if (!dup) into.Add(snap);
+            }
+        }
+
+        static unsafe bool Closest(float x, float y, float z, out Vector3 at)
+        {
+            at = default;
+            Vector3 o;
+            if (!MAP._FIND_CLOSEST_GPS_POSITION(x, y, z, &o)) return false;
+            if (float.IsNaN(o.X) || float.IsNaN(o.Y) || float.IsInfinity(o.X) || float.IsInfinity(o.Y)) return false;
+            at = o;
+            return true;
+        }
+
+        // One step along the route. A probe off the road snaps back to it; a probe
+        // past the end snaps back to the end and does not count as progress.
+        static bool Step(Vector3 cur, float reach, List<Vector3> recent, out Vector3 next)
+        {
+            next = cur;
+            float best = 0f;
+            bool any = false;
+            for (int a = 0; a < 16; a++)
+            {
+                double ang = a * (Math.PI * 2.0 / 16.0);
+                float px = cur.X + (float)Math.Cos(ang) * reach;
+                float py = cur.Y + (float)Math.Sin(ang) * reach;
+                if (!Closest(px, py, cur.Z, out var snap)) continue;
+                if (!Forward(cur, reach, recent, px, py, snap)) continue;
+                float moved = Flat(cur, snap);
+                if (any && moved <= best) continue;
+                best = moved;
+                next = snap;
+                any = true;
+            }
+            return any;
+        }
+
+        static bool Forward(Vector3 cur, float reach, List<Vector3> recent, float px, float py, Vector3 snap)
+        {
+            float moved = Flat(cur, snap);
+            if (moved < reach * 0.25f) return false;
+            if (Flat(new Vector3(px, py, snap.Z), snap) > reach * 2.5f) return false;
+            for (int r = 0; r < recent.Count; r++)
+                if (Flat(recent[r], snap) < 18f) return false;
+            return true;
+        }
+
+        static float Flat(Vector3 a, Vector3 b)
+        {
+            float dx = a.X - b.X, dy = a.Y - b.Y;
+            return (float)Math.Sqrt(dx * dx + dy * dy);
+        }
+
         static ulong[] _stack;
         static bool _scriptLogged;
 
