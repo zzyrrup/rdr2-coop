@@ -151,15 +151,28 @@ namespace RDR2Coop.Net
     }
 
     // The other screen did not fire this bullet. A head, a reported bone, or a weapon
-    // still gets a round there. A bare flinch does not.
+    // still gets a round there. A bare flinch does not. A corpse gets every layer.
     public static class WoundMark
     {
         public const int ChestBone = 14413;   // SKEL_Spine3
+        public const int Packs = 7;
 
         public static bool Fire(bool round, bool head, int bone, uint weapon) =>
             round && (head || bone != 0 || weapon != 0);
 
         public static int AimBone(bool head, int bone) =>
             bone != 0 ? bone : head ? Hit.HeadBone : ChestBone;
+
+        // 0 front spray, 1 throat and chest, 2 face splatter, 3 face left, 4 face right,
+        // 5 dead chest, 6 dead back. A live head gets the face. A live body gets the chest.
+        // A corpse gets all of them, which is what the killing screen already shows.
+        public static bool Pack(int index, bool round, bool head, int bone, uint weapon, bool dead)
+        {
+            if (index < 0 || index >= Packs) return false;
+            if (dead) return true;
+            if (!Fire(round, head, bone, weapon)) return false;
+            if (head) return index == 2 || index == 3 || index == 4;
+            return index == 0 || index == 1;
+        }
     }
 }

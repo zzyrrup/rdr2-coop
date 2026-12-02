@@ -33,6 +33,11 @@ namespace RDR2Coop.Mod
             public bool NameBlanked;
             public string Prompt;
             public bool BloodPool;
+            public int GoreBone;
+            public uint GoreWeapon;
+            public int GorePasses;      // corpse blood, twice: the death itself wipes the first
+            public long GoreNext;
+            public bool GoreShown;      // a hit that arrived before this body existed
             public bool SeenDead;       // the owner has had this copy dead
             public int AliveReadings;   // alive readings since that death
             public long BusyUntilMs;
@@ -89,6 +94,7 @@ namespace RDR2Coop.Mod
         readonly Dictionary<ushort, MirrorVehicle> _vehicles = new Dictionary<ushort, MirrorVehicle>();
         readonly WorldBuffer _buffer;
         readonly Dictionary<ushort, Mirror> _mirrors = new Dictionary<ushort, Mirror>();
+        readonly Dictionary<ushort, (int Bone, uint Weapon)> _wounds = new Dictionary<ushort, (int, uint)>();
         long _hitLogMs, _deadLogMs;   // diagnostics (0.9.0): one line a second at most
         const int KillWaitMs = 3000;  // a copy we killed stays down this long for the owner's game to catch up
         readonly HashSet<uint> _missingModels = new HashSet<uint>();   // not in this game's files: never tried again
@@ -322,6 +328,16 @@ namespace RDR2Coop.Mod
                 m = new Mirror { Ped = ped, Model = e.Model };
                 _mirrors[e.Id] = m;
             }
+            if (_wounds.TryGetValue(e.Id, out var wound))
+            {
+                m.GoreBone = wound.Bone;
+                m.GoreWeapon = wound.Weapon;
+                if (!m.GoreShown && !e.Dead && !Cutscenes.Playing
+                    && !MissionProbe.EntityHold && !MissionProbe.RestartHold && !MissionProbe.HostQuiet
+                    && !MissionProbe.InMissionScene && !MissionProbe.ReleaseTick
+                    && Blood.Spray(m.Ped, wound.Bone == Hit.HeadBone, wound.Weapon, true, wound.Bone))
+                    m.GoreShown = true;
+            }
             if (Cutscenes.Scripted.Contains(m.Ped)) return;   // playing the host's cutscene here
             if (Carrying.Copies.Contains(m.Ped)) return;   // a carried body is not also walked
 
@@ -449,11 +465,19 @@ namespace RDR2Coop.Mod
                 m.SeenDead = true;
                 m.AliveReadings = 0;
                 if (!deadHere) ENTITY.SET_ENTITY_HEALTH(m.Ped, 0, 0);
-                if (!m.BloodPool && (e.Flags & (EntityFlags.Animal | EntityFlags.PlayerHorse | EntityFlags.Protected)) == 0)
+                if ((e.Flags & (EntityFlags.Animal | EntityFlags.PlayerHorse | EntityFlags.Protected)) == 0
+                    && m.GorePasses < 2 && now >= m.GoreNext
+                    && !MissionProbe.EntityHold && !MissionProbe.RestartHold && !MissionProbe.HostQuiet
+                    && !MissionProbe.InMissionScene && !MissionProbe.ReleaseTick)
                 {
-                    m.BloodPool = true;
-                    Blood.Pool(m.Ped);
-                    Blood.Spray(m.Ped, false, 0, true, WoundMark.ChestBone);
+                    int bone = m.GoreBone != 0 ? m.GoreBone : WoundMark.ChestBone;
+                    bool head = bone == Hit.HeadBone;
+                    if (Blood.Spray(m.Ped, head, m.GoreWeapon, true, bone, true))
+                    {
+                        if (!m.BloodPool) { m.BloodPool = true; Blood.Pool(m.Ped); }
+                        m.GorePasses++;
+                        m.GoreNext = now + 700;   // the death clears the first coat; the second stays
+                    }
                 }
                 return;
             }
@@ -997,6 +1021,18 @@ namespace RDR2Coop.Mod
 
         // The same body, still there when the hit killed it, so the blood and the head wound land on it.
         public int BodyOf(ushort id) => _mirrors.TryGetValue(id, out var m) && Peds.Exists(m.Ped) ? m.Ped : 0;
+
+        // A shot the other screen already has. Kept if this copy is not here yet, and
+        // used again when the body dies, because that death wipes the first coat of blood.
+        public void RememberWound(ushort id, int bone, uint weapon, bool painted)
+        {
+            if (_wounds.Count > 256) _wounds.Clear();
+            _wounds[id] = (bone, weapon);
+            if (!_mirrors.TryGetValue(id, out var m)) return;
+            m.GoreBone = bone;
+            m.GoreWeapon = weapon;
+            m.GoreShown = painted;
+        }
 
         public IEnumerable<(uint model, Vector3 pos)> CopyModels() => _mirrors.Values.Where(m => Peds.Exists(m.Ped)).Select(m => (m.Model, Peds.Position(m.Ped)));
         public IEnumerable<int> CopyHandles() => _mirrors.Values.Select(m => m.Ped).Where(Peds.Exists);

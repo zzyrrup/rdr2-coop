@@ -2458,6 +2458,9 @@ static class NetTests
         Check(WoundMark.Fire(true, false, 14412, 0x169F59F7) && WoundMark.Fire(true, true, 0, 0) && WoundMark.Fire(true, false, 0, 0x169F59F7), "a body shot, a head shot, and a gun are marked on the other screen");
         Check(!WoundMark.Fire(false, true, Hit.HeadBone, 0x169F59F7) && !WoundMark.Fire(true, false, 0, 0), "the screen that already fired, and a bare flinch, are not marked again");
         Check(WoundMark.AimBone(false, 14412) == 14412 && WoundMark.AimBone(true, 0) == Hit.HeadBone && WoundMark.AimBone(false, 0) == WoundMark.ChestBone, "the round goes into the bone that was hit, or the chest");
+        Check(WoundMark.Pack(0, true, false, 14412, 1, false) && WoundMark.Pack(1, true, false, 14412, 1, false) && !WoundMark.Pack(2, true, false, 14412, 1, false), "a body shot paints the chest, not the face");
+        Check(WoundMark.Pack(2, true, true, 0, 0, false) && WoundMark.Pack(3, true, true, 0, 0, false) && !WoundMark.Pack(0, true, true, 0, 0, false), "a head shot paints the face");
+        Check(WoundMark.Pack(5, false, false, 0, 0, true) && WoundMark.Pack(6, true, false, 0, 0, true) && !WoundMark.Pack(0, true, false, 0, 0, false), "a corpse gets the dead blood; a flinch does not");
         Check(ReloadCue.Send(true, 0x169F59F7) && !ReloadCue.Send(false, 0x169F59F7), "a gun that is reloading is sent");
         Check(!ReloadCue.Send(true, 0) && !ReloadCue.Send(true, LassoThrow.Lasso) && !ReloadCue.Send(true, LassoThrow.Reinforced), "empty hands and a lasso are not a reload");
         Check(BrawlStrike.Again(1000, 0) && BrawlStrike.Again(1000, 200) && !BrawlStrike.Again(1000, 500), "the hold is sent again while it lasts");
