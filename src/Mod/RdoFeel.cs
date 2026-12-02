@@ -22,11 +22,19 @@ namespace RDR2Coop.Mod
             "GENERIC_THANKS",                // 6 net_fetch
             "GENERIC_SHOCKED_MED",           // 7 net_fetch
             "GENERIC_ANGRY_SHOUT",           // 8 net_fetch
+            "GENERIC_CURSE_HIGH",            // 9 net_fetch
+            "GENERIC_SHOCKED_HIGH",          // 10 net_coach_holdup
+            "GREET_PLAYER_CAPTURED_BOUNTY",  // 11 net_coach_holdup
+            "CHALLENGE_THREATEN",            // 12 net_fetch
+            "GENERIC_ANGRY_REACTION",        // 13 net_fetch
+            "WHISTLE_HORSE_DEAD",            // 14 player_horse
+            "GREET_SHOUTED",                 // 15 net_coach_holdup
+            "NICE_HORSE",                    // 16 net_fetch
         };
 
         const int GapMs = 1200;
-        uint _drink, _drunk, _smoke, _cigar, _eat, _unarmed;
-        bool _wasDrink, _wasSmoke, _wasEat, _wasArmed, _wasRagdoll, _wasCombat, _wasItem;
+        uint _drink, _drunk, _smoke, _cigar, _eat, _unarmed, _whistle;
+        bool _wasDrink, _wasSmoke, _wasEat, _wasArmed, _wasRagdoll, _wasCombat, _wasItem, _wasAim, _wasShot, _wasLasso;
         int _lastHp;
         long _sayMs;
         int _due = -1;
@@ -69,6 +77,7 @@ namespace RDR2Coop.Mod
                 _cigar = MISC.GET_HASH_KEY("WORLD_HUMAN_SMOKE_CIGAR");           // net_assassination
                 _eat = MISC.GET_HASH_KEY("WORLD_HUMAN_EATING");
                 _unarmed = MISC.GET_HASH_KEY("WEAPON_UNARMED");
+                _whistle = MISC.GET_HASH_KEY("INPUT_WHISTLE");
             }
             bool drink = Using(ped, _drink) || Using(ped, _drunk);
             bool smoke = Using(ped, _smoke) || Using(ped, _cigar);
@@ -90,15 +99,30 @@ namespace RDR2Coop.Mod
             int hp = 0;
             try { hp = ENTITY.GET_ENTITY_HEALTH(ped); } catch { }
 
+            bool shot = false, aim = false, lasso = false, whistle = false;
+            try { shot = PED.IS_PED_SHOOTING(ped); } catch { }
+            try { aim = PLAYER.IS_PLAYER_FREE_AIMING(PLAYER.PLAYER_ID()); } catch { }
+            try { int caught = PED._GET_LASSO_TARGET(ped); lasso = caught != 0; } catch { }
+            try
+            {
+                whistle = _whistle != 0 && (PAD.IS_CONTROL_JUST_PRESSED(0, _whistle) || PAD.IS_DISABLED_CONTROL_JUST_PRESSED(0, _whistle));
+            }
+            catch { }
             int cue = -1;
-            if (drink && !_wasDrink) cue = Near(ped, puppets) ? 3 : 0;
+            if (whistle) cue = HorseDead(ped) ? 14 : 16;   // player_horse / net_fetch
+            else if (drink && !_wasDrink) cue = Near(ped, puppets) ? 3 : 0;
             else if (smoke && !_wasSmoke) cue = 1;
             else if (eat && !_wasEat) cue = 2;
             else if (item && !_wasItem) cue = 6;
+            else if (lasso && !_wasLasso) cue = 11;        // net_coach_holdup
+            else if (shot && !_wasShot) cue = 9;           // net_fetch GENERIC_CURSE_HIGH
+            else if (aim && !_wasAim) cue = 12;            // net_fetch CHALLENGE_THREATEN
             else if (armed && !_wasArmed) cue = 4;
             else if (ragdoll && !_wasRagdoll) cue = 7;
-            else if (combat && !_wasCombat) cue = 8;
+            else if (combat && !_wasCombat) cue = armed ? 15 : 8;   // net_coach_holdup GREET_SHOUTED, else net_fetch
+            else if (_lastHp > 0 && hp > 0 && hp < _lastHp - 80) cue = 10;   // net_coach_holdup
             else if (_lastHp > 0 && hp > 0 && hp < _lastHp - 40) cue = 5;
+            else if (_lastHp > 0 && hp > 0 && hp < _lastHp - 8) cue = 13;     // net_fetch GENERIC_ANGRY_REACTION
 
             _wasDrink = drink;
             _wasSmoke = smoke;
@@ -107,11 +131,25 @@ namespace RDR2Coop.Mod
             _wasArmed = armed;
             _wasRagdoll = ragdoll;
             _wasCombat = combat;
+            _wasAim = aim;
+            _wasShot = shot;
+            _wasLasso = lasso;
             _lastHp = hp;
 
             if (cue < 0 || unchecked((int)now - (int)_sayMs) < GapMs) return;
             _sayMs = now;
             link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, "rdo " + cue.ToString());
+        }
+
+        static bool HorseDead(int ped)
+        {
+            try
+            {
+                int mount = PED.GET_MOUNT(ped);
+                if (mount == 0) mount = PED._GET_LAST_MOUNT(ped);   // player_horse, whistled while standing
+                return mount != 0 && ENTITY.IS_ENTITY_DEAD(mount);
+            }
+            catch { return false; }
         }
 
         static bool Using(int ped, uint hash)

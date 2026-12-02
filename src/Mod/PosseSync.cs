@@ -1680,8 +1680,7 @@ namespace RDR2Coop.Mod
         {
             if (which == 2)
             {
-                TASK.TASK_WHISTLE_ANIM(ped, 0, 0);   // WHISTLE_MAIN
-                RdoFeel.Speak(ped, "NICE_HORSE");    // net_fetch
+                TASK.TASK_WHISTLE_ANIM(ped, 0, 0);   // WHISTLE_MAIN. The line is rdo 14 or 16.
                 return;
             }
             if (which == 0)

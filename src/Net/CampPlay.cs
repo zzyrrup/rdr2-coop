@@ -31,6 +31,22 @@ namespace RDR2Coop.Net
             "WORLD_PLAYER_DYNAMIC_CAMP_FIRE_KNEEL_MP_FEMALE_A", // net_camp
             "WORLD_HUMAN_DRINKING_DRUNK",            // net_assassination
             "WORLD_HUMAN_SMOKE_CIGAR",              // net_assassination
+            "WORLD_HUMAN_SMOKE_INTERACTION",        // net_assassination
+            "WORLD_HUMAN_SMOKE_NERVOUS_STRESSED",   // net_assassination
+            "WORLD_HUMAN_STAND_FISHING",            // net_assassination
+            "WORLD_HUMAN_CROUCH_INSPECT",           // net_assassination
+            "WORLD_HUMAN_KNOCK_DOOR",               // net_assassination
+            "WORLD_HUMAN_DRUNK_BRACE_WALL",         // net_assassination
+            "WORLD_HUMAN_LEAN_BACK_WALL_DRINKING",  // net_assassination
+            "WORLD_HUMAN_LEAN_RAILING_SMOKING",     // net_assassination
+            "WORLD_HUMAN_WRITE_NOTEBOOK",           // net_assassination
+            "WORLD_HUMAN_SIT_FALL_ASLEEP",          // net_assassination
+            "WORLD_PLAYER_DYNAMIC_KNEEL_COOKGRILL1",      // player_camp
+            "WORLD_PLAYER_DYNAMIC_KNEEL_COOKGRILL2",      // player_camp
+            "WORLD_PLAYER_DYNAMIC_KNEEL_FIRE_CRAFT",      // player_camp
+            "WORLD_PLAYER_DYNAMIC_KNEEL_KNIFE",           // player_camp
+            "WORLD_PLAYER_DYNAMIC_KNEEL_POST_FIRE_CRAFT", // player_camp
+            "WORLD_PLAYER_SLEEP_BEDROLL_ARTHUR",          // player_camp
             "WORLD_PLAYER_CAMP_FIRE_LAY_BACK",
             "WORLD_CAMP_FIRE_COOKING",
             "WORLD_HUMAN_CAULDRON",
@@ -84,7 +100,12 @@ namespace RDR2Coop.Net
                 || scenario == Hash("WORLD_PLAYER_DYNAMIC_CAMP_FIRE_KNEEL_ARTHUR")
                 || scenario == Hash("WORLD_PLAYER_DYNAMIC_CAMP_FIRE_KNEEL_MP_FEMALE_A")
                 || scenario == Hash("WORLD_CAMP_FIRE_COOKING")
-                || scenario == Hash("WORLD_HUMAN_CAULDRON");
+                || scenario == Hash("WORLD_HUMAN_CAULDRON")
+                || scenario == Hash("WORLD_PLAYER_DYNAMIC_KNEEL_COOKGRILL1")
+                || scenario == Hash("WORLD_PLAYER_DYNAMIC_KNEEL_COOKGRILL2")
+                || scenario == Hash("WORLD_PLAYER_DYNAMIC_KNEEL_FIRE_CRAFT")
+                || scenario == Hash("WORLD_PLAYER_DYNAMIC_KNEEL_KNIFE")
+                || scenario == Hash("WORLD_PLAYER_DYNAMIC_KNEEL_POST_FIRE_CRAFT");
         }
 
         public static bool Drunk(uint scenario) => scenario == Hash("WORLD_HUMAN_DRINKING_DRUNK");
