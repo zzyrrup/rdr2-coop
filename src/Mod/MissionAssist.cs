@@ -154,6 +154,7 @@ namespace RDR2Coop.Mod
                 // The sentence can be up before the side-script scan names the job.
                 // "Go to Carmody Dell" is that case: the route has to be the yellow pin.
                 bool objectiveUp = _objective.Length > 0;
+                bool fromScript = false;
                 // The saloon ride is a known door. Do not make probe pins for it:
                 // those stayed on her map as extra destinations, and the read
                 // came back empty so the guest never got the line.
@@ -164,6 +165,17 @@ namespace RDR2Coop.Mod
                     list = story || sideJob || objectiveUp ? YellowBlips.Read(near, DefaultRadius)
                          : MissionProbe.GlobalsOk ? MissionMarkers.Read(MissionProbe.GInt, MissionProbe.GFloat, near, DefaultRadius)
                          : list;
+                    // The saloon door is a known point. Every other objective is the
+                    // pin the mission script itself created, the same route the guest got
+                    // on the ride to Valentine.
+                    bool mapQuiet = MissionProbe.HostQuiet || MissionProbe.InMissionScene
+                        || MissionProbe.RestartHold || MissionProbe.EntityHold || MissionProbe.ReleaseTick;
+                    if ((story || sideJob || objectiveUp) && !mapQuiet)
+                    {
+                        string script = story ? MissionProbe.RunningName : side;
+                        var pins = YellowBlips.ScriptPins(script, near, DefaultRadius);
+                        if (pins.Count > 0) { list = pins; fromScript = true; }
+                    }
                 }
                 if (saloon)
                 {
@@ -218,7 +230,7 @@ namespace RDR2Coop.Mod
                     _changedMs = now;
                     _lastSendMs = -SendEveryMs;
                     CoopScript.Log($"our mission markers for the guests: {_sent.Count}" +
-                                   (_sentYellow ? " (yellow line during the mission)" : " (mission pins on her map)"));
+                                   (_sentYellow ? " (yellow line during the mission" + (fromScript ? ", from the mission script" : "") + ")" : " (mission pins on her map)"));
                 }
             }
             // Again every few seconds for anyone who joined since (and a few times after a change, in case one got lost).

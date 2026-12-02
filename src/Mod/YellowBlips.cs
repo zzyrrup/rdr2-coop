@@ -636,6 +636,99 @@ namespace RDR2Coop.Mod
             if (MAP.DOES_BLIP_EXIST(b)) MAP.REMOVE_BLIP(&b);
         }
 
+        static ulong[] _stack;
+        static bool _scriptLogged;
+
+        // The mission script keeps the handle of the pin it put on the map.
+        // Reading that handle is how a "go to" objective becomes a coordinate
+        // when the marker array did not classify the pin. A handle is only
+        // asked for its position after its own bytes are an objective blip.
+        public static List<Objective> ScriptPins(string script, Vec3 near, float radius)
+        {
+            var seen = new List<MissionBlips.Seen>();
+            try
+            {
+                if (!ScriptMemory.Check(ScriptMemory.GameDir())) return new List<Objective>();
+                int budget = 1500;
+                if (!string.IsNullOrEmpty(script)) CollectScript(MISC.GET_HASH_KEY(script), seen, ref budget);
+                if (seen.Count == 0)
+                {
+                    int extra = 400;
+                    CollectOtherScripts(script, seen, ref extra);
+                }
+            }
+            catch (Exception e)
+            {
+                if (!_scriptLogged) { _scriptLogged = true; CoopScript.Log("yellow line: " + e.Message); }
+            }
+            return MissionBlips.Choose(seen, near, radius, true);
+        }
+
+        static HashSet<uint> _missionHashes;
+
+        static bool MissionScript(uint hash)
+        {
+            if (hash == 0) return false;
+            if (_missionHashes == null)
+            {
+                _missionHashes = new HashSet<uint>();
+                foreach (var n in MissionMap.Scripts())
+                {
+                    uint h = MISC.GET_HASH_KEY(n);
+                    if (h != 0) _missionHashes.Add(h);
+                }
+            }
+            return _missionHashes.Contains(hash);
+        }
+
+        // Another mission script that is actually running. Not an ambient script:
+        // those also keep yellow icons, and one of them is not the objective.
+        static void CollectOtherScripts(string skip, List<MissionBlips.Seen> seen, ref int budget)
+        {
+            var ids = new uint[128];
+            var hashes = new uint[128];
+            int n = ScriptMemory.Threads(ids, hashes);
+            if (n <= 0) return;
+            uint skipHash = string.IsNullOrEmpty(skip) ? 0 : MISC.GET_HASH_KEY(skip);
+            if (n > ids.Length) n = ids.Length;
+            int scanned = 0;
+            for (int i = 0; i < n && seen.Count == 0 && budget > 0 && scanned < 6; i++)
+            {
+                if (hashes[i] == 0 || hashes[i] == skipHash || !MissionScript(hashes[i])) continue;
+                scanned++;
+                CollectScript(hashes[i], seen, ref budget);
+            }
+        }
+
+        static void CollectScript(uint hash, List<MissionBlips.Seen> seen, ref int budget)
+        {
+            if (hash == 0 || budget <= 0 || seen.Count >= 4) return;
+            if (ScriptMemory.Info(hash, out int size, out int sp) <= 0) return;
+            int count = sp > 0 && sp <= size ? sp : size;
+            if (count > 8192) count = 8192;
+            if (count <= 0) return;
+            if (_stack == null || _stack.Length < count) _stack = new ulong[count];
+            for (int at = 0; at < count; at += 2048)
+                if (ScriptMemory.Read(hash, at, _stack, at, Math.Min(2048, count - at)) <= 0) return;
+            for (int i = 0; i < count && seen.Count < 4 && budget > 0; i++)
+            {
+                ulong v = _stack[i];
+                if ((v >> 32) != 0) continue;
+                int handle = (int)(uint)v;
+                if (handle < 256) continue;
+                int slot = (int)((uint)handle >> 8);
+                if (slot <= 0 || slot > 8192) continue;
+                budget--;
+                if (!BlipIsYellow(handle)) continue;
+                Vector3 c;
+                try { c = MAP.GET_BLIP_COORDS(handle); }
+                catch (Exception) { continue; }
+                var pos = new Vec3(c.X, c.Y, c.Z);
+                if (!MissionBlips.Usable(pos)) continue;
+                seen.Add(new MissionBlips.Seen { Handle = handle, Position = pos, Route = true });
+            }
+        }
+
         static void Fail(string why)
         {
             Delete(ref _waitA);
