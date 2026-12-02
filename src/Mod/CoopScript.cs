@@ -235,6 +235,7 @@ namespace RDR2Coop.Mod
                                          () => _hostWorld?.InHostStory == true ? null : _updater?.MenuLabel,
                                          () => { if (_hostWorld?.InHostStory != true) _updater?.Begin(); });
             _spectate.Key = _teleportKey; ServerBrowser.Extras.Add(new MenuExtra(() => _spectate.MenuLabel, () => _spectate.MenuAct(), help: () => "Watch a partner through their camera while you're down or dead."));
+            ServerBrowser.Extras.Add(new MenuExtra(() => PartnerToVisit() == null ? null : "Go to your partner (" + _teleportKey + ")", () => RequestTeleport(), help: () => "Moves you next to a partner, however far they rode. The same key does it. While you're down, that key watches them instead."));
             ServerBrowser.Extras.Add(new MenuExtra(() => _emotes.MenuLabel(_link), () => _emotes.Open(), help: () => "Wave, tip your hat, point, clap and more. Your partners see it."));
             // Not while we're in the host's story as a guest: our own story comes back through this version's leave.
             ServerBrowser.Extras.Add(new MenuExtra(() => _hostWorld?.InHostStory == true || MissionProbe.StoryMission ? null : _updater?.SwitchLabel, () => { if (_hostWorld?.InHostStory != true && !MissionProbe.StoryMission) _updater?.Switch(); }, MenuExtra.More, () => _updater?.SwitchHelp));
@@ -1875,6 +1876,7 @@ namespace RDR2Coop.Mod
             if (_logs != null && _logs.OnKey(e.KeyCode)) return;   // the beta-logs question comes before every other Y/N
             if (_hostWorld != null && _hostWorld.OnKey(e.KeyCode)) return;   // bring back the last session's checkpoint?
             if (TableGames.Busy && (e.KeyCode == Keys.Y || e.KeyCode == Keys.N)) return;   // the questions they answer wait too
+            if (_party.MoveQuestion && (e.KeyCode == Keys.Y || e.KeyCode == Keys.N)) { _party.OnKey(e.KeyCode, _link); return; }
             if (Activities.Busy && (e.KeyCode == _teleportKey || e.KeyCode == _travelKey || e.KeyCode == _ride.Key)) { Say("Co-op: finish what you're doing first"); return; }
             if (_partyKey != Keys.None && e.KeyCode == _partyKey) { _party.Toggle(_link); return; }
             if (_partyList.OnKey(e.KeyCode)) return;
@@ -1980,36 +1982,7 @@ namespace RDR2Coop.Mod
                 Say("Co-op: spawned a train");
                 Log("spawned a test train");
             }
-            else if (e.KeyCode == _teleportKey)
-            {
-                if (MissionProbe.InMissionScene || MissionProbe.HostQuiet || Cutscenes.Playing)
-                {
-                    Say("Co-op: wait until the scene ends");
-                    return;
-                }
-                // The stand-in only exists nearby. Far partners still have a last position, which is when this is useful.
-                var me = Game.Player.Character;
-                Vector3 at = default;
-                string name = null;
-                float best = float.MaxValue;
-                foreach (var kv in _remotes)
-                {
-                    var r = kv.Value;
-                    Vector3 p;
-                    if (r.Puppet != null && r.Puppet.Exists) p = r.Puppet.Position;
-                    else if (r.HasLast) p = ToGame(r.Last.Position);
-                    else continue;
-                    float d = p.DistanceTo(me.Position);
-                    if (d >= best) continue;
-                    best = d;
-                    at = p;
-                    name = _link.NameOf(kv.Key);
-                }
-                if (name == null) { Say("Co-op: nobody to teleport to"); return; }
-                _teleportAt = at + new Vector3(1.5f, 1.5f, 0f);
-                _teleportName = name;
-                _teleportPending = true;
-            }
+            else if (e.KeyCode == _teleportKey) RequestTeleport();
         }
 
         void OnAborted(object sender, EventArgs e)
@@ -2166,6 +2139,57 @@ namespace RDR2Coop.Mod
             PLAYER.SET_PLAYER_CONTROL(Game.Player.Handle, true, 0, false);
             _debtHid = false;
             if (!quiet && !DebtScript()) _debtSaid = false;
+        }
+
+        // A partner we can stand next to, for the co-op menu. Null hides the row.
+        string PartnerToVisit()
+        {
+            if (_link == null || _link.State != LinkState.Connected) return null;
+            foreach (var kv in _remotes)
+            {
+                if ((kv.Value.Puppet != null && kv.Value.Puppet.Exists) || kv.Value.HasLast)
+                    return _link.NameOf(kv.Key);
+            }
+            return null;
+        }
+
+        // F9 and the co-op menu. Next to them even when they are too far for a stand-in.
+        // While down, F9 watches instead; the menu row still comes here.
+        void RequestTeleport()
+        {
+            if (_link == null) return;
+            if (MissionProbe.InMissionScene || MissionProbe.HostQuiet || Cutscenes.Playing)
+            {
+                Say("Co-op: wait until the scene ends");
+                return;
+            }
+            var me = Game.Player.Character;
+            if (me == null || !me.Exists()) return;
+            Vector3 at = default;
+            string name = null;
+            float heading = 0f;
+            float best = float.MaxValue;
+            foreach (var kv in _remotes)
+            {
+                var r = kv.Value;
+                Vector3 p;
+                if (r.Puppet != null && r.Puppet.Exists) p = r.Puppet.Position;
+                else if (r.HasLast) p = ToGame(r.Last.Position);
+                else continue;
+                float d = p.DistanceTo(me.Position);
+                if (d >= best) continue;
+                best = d;
+                at = p;
+                name = _link.NameOf(kv.Key);
+                heading = r.HasLast ? r.Last.Heading : 0f;
+            }
+            if (name == null) { Say("Co-op: nobody to teleport to"); return; }
+            double rad = heading * Math.PI / 180.0;
+            _teleportAt = at + new Vector3((float)Math.Cos(rad) * 2f, (float)Math.Sin(rad) * 2f, 0f);
+            _teleportName = name;
+            _teleportPending = true;
+            _assist.CancelJoin();
+            Say("Co-op: going to " + name);
         }
 
         static unsafe void TravelTo(Vector3 at, string name, string verb = "travelled to")

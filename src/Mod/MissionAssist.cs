@@ -5,9 +5,9 @@
 // Guests see her map: the fog is taken off, and the same mission pins, with no
 // line through them. During a mission those pins come off and only her yellow
 // line stays. A guest in the mission party who gets to
-// one first can ask the host over ([Gameplay] MissionSteps): the host sees a
-// prompt and only moves if they press JoinMission (F3). It waits a moment, so
-// it does not fight TeleportToPartner. Guests can't do a mission step (talk,
+// one first used to ask the host over. That prompt moved the host and fought
+// both teleports (F9, and the party's "press N to stay, Y to go now"), so it
+// is off. Guests can't do a mission step (talk,
 // open, pick up) for the host: the prompt only answers the host's own buttons
 // where the host stands, and the scene after it moves the host's character.
 using System;
@@ -23,8 +23,7 @@ namespace RDR2Coop.Mod
     sealed class MissionAssist
     {
         public const float DefaultRadius = 8f;   // map points don't say how big their area is
-        const float HostFarAway = 30f;
-        const int AskEveryMs = 15000, OfferMs = 12000, SendEveryMs = 3000, ReadEveryMs = 2000, RepeatChangeMs = 10000;
+        const int SendEveryMs = 3000, ReadEveryMs = 2000, RepeatChangeMs = 10000;
         const int JoinDelayMs = 3000;   // after F3, so a teleport on the other key is not the same move
 
         // Host: our mission markers as last shared.
@@ -84,13 +83,8 @@ namespace RDR2Coop.Mod
         List<Objective> _theirs = new List<Objective>();
         byte _theirsFrom;
         readonly List<int> _marks = new List<int>();
-        long _lastAskMs = -AskEveryMs;
-        bool _wasAtOne;
-
-        // Host: a guest asked us over.
-        byte _askedBy;
-        long _offerUntil, _lastSay, _goAt, _assistGoAt;
-        bool _goPending, _moving;
+        long _assistGoAt;
+        bool _moving;
         public bool MayStart = true;   // false until both players have readied, when there are two
         bool _readySaid;
 
@@ -246,32 +240,6 @@ namespace RDR2Coop.Mod
             // Her own mission already draws the gold objective. A second card from
             // us on that same tick, the first one after a scene, closed her game.
 
-            if (_askedBy == 0) return;
-            // A mission of ours started meanwhile (the markers were where missions start), or an activity
-            // of ours did (Y isn't ours then): the offer is over.
-            if ((now > _offerUntil && !_goPending) || MissionProbe.StoryMission || Activities.Busy) { _askedBy = 0; _goPending = false; _goAt = 0; return; }
-            if (_goPending && !MayStart) { if (!MissionProbe.ReleaseTick) SayReady(); }
-            else if (_goPending)
-            {
-                if (_goAt == 0)
-                {
-                    _goAt = now + JoinDelayMs;
-                    Say($"Co-op: joining {link.NameOf(_askedBy)} in a moment");
-                }
-                if (now < _goAt) return;
-                _goPending = false;
-                _goAt = 0;
-                _readySaid = false;
-                var st = stateOf(_askedBy);
-                if (st.HasValue) GoTo(CoopScript.ToGame(st.Value.Position), link.NameOf(_askedBy));
-                _askedBy = 0;
-                return;
-            }
-            if (now - _lastSay > 2500)
-            {
-                _lastSay = now;
-                Say($"Co-op: {link.NameOf(_askedBy)} is at one of your mission markers - press {JoinKey} to join them");
-            }
         }
 
         // Guest side, every tick.
@@ -305,18 +273,6 @@ namespace RDR2Coop.Mod
             }
             DrawObjective();
             RouteToObjective();
-            if (!Sync.MissionSteps || !partyMember || !host.HasValue || _theirs.Count == 0) return;
-            var me = Game.Player.Character.Position;
-            bool atOne = _theirs.Any(o => me.DistanceTo2D(CoopScript.ToGame(o.Position)) <= o.Radius + 4f);
-            // Once per arrival: many missions start in camp, and a guest waiting there mustn't keep asking.
-            bool arrived = atOne && !_wasAtOne;
-            _wasAtOne = atOne;
-            var h = host.Value;
-            if (!arrived || (h.Flags & (StateFlags.InCutscene | StateFlags.ScreenFaded)) != 0) return;
-            if (me.DistanceTo(CoopScript.ToGame(h.Position)) < HostFarAway || now - _lastAskMs < AskEveryMs) return;
-            _lastAskMs = now;
-            link.SendParty(new PartyMsg { Kind = PartyKind.AtObjective });
-            Say($"Co-op: you're at {link.NameOf(link.HostId)}'s mission marker - {link.NameOf(link.HostId)} can press {JoinKey} to join you");
         }
 
         // An older host's objective packet is the start list, never a route through every mission.
@@ -681,30 +637,20 @@ namespace RDR2Coop.Mod
 
         public void OnAtObjective(byte from, ServerLink link, long now)
         {
-            if (!Sync.MissionSteps || !link.IAmHost || MissionProbe.InMissionScene || MissionProbe.StoryMission) return;
-            _askedBy = from;
-            _offerUntil = now + OfferMs;
-            _lastSay = 0;
-            CoopScript.Log($"{link.NameOf(from)} asked us to the mission marker");
         }
 
         // A teleport to a partner cancels a join that has not moved yet.
         public void CancelJoin()
         {
             if (_moving) return;
-            _goPending = false;
             _assistPending = false;
-            _goAt = 0;
             _assistGoAt = 0;
         }
 
         // True when the key was ours.
         public bool OnKey(System.Windows.Forms.Keys key)
         {
-            if (JoinKey == System.Windows.Forms.Keys.None || key != JoinKey || _askedBy == 0 || _goPending) return false;
-            _goPending = true;   // moved from the tick, after JoinDelayMs, not inside the key handler
-            _goAt = 0;
-            return true;
+            return false;   // the marker join no longer takes a key; F9 and the party's Y/N teleport do
         }
 
         // Someone joined or came back: the next tick sends the list we already have, mission or not.
@@ -728,9 +674,6 @@ namespace RDR2Coop.Mod
             _lineMode = false;
             HideHerMap();
             ClearRoute();
-            _askedBy = 0;
-            _goPending = false;
-            _goAt = 0;
             _assistGoAt = 0;
             _assistPending = false;
             _pressFrames = 0;
