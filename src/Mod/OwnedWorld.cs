@@ -50,7 +50,10 @@ namespace RDR2Coop.Mod
             _idNow = now;
             // A story cutscene owns these people. Scanning them, and deleting one the scene just made, closed the host
             // a second into SAL1_INT (the Valentine saloon, someone talking to Arthur). The guest is playing that scene.
-            if (MissionProbe.InMissionScene || MissionProbe.RestartHold || MissionProbe.EntityHold || MissionProbe.HostQuiet
+            // EntityHold stays on the prompt and label reads. It does not stay on this send: Protect Micah
+            // moved the checkpoint every half minute, each one held entities for two minutes, and the guest
+            // got no enemies for the whole fight. The 20 s restart hold is still the tear-down.
+            if (MissionProbe.InMissionScene || MissionProbe.RestartHold || MissionProbe.HostQuiet
                 || MissionProbe.SceneSettling || MissionProbe.ReleaseTick)
             {
                 if (MissionProbe.InMissionScene) _tracked.Clear();
@@ -646,17 +649,31 @@ namespace RDR2Coop.Mod
             var ps = guests.Where(p => p.Exists).ToList();
             foreach (int h in _tracked)
             {
-                if (!Peds.Exists(h) || ENTITY.IS_ENTITY_DEAD(h) || !PED.IS_PED_HUMAN(h) || PED.IS_PED_IN_COMBAT(h, 0)) { _seeingSince.Remove(h); continue; }
+                if (!Peds.Exists(h) || ENTITY.IS_ENTITY_DEAD(h) || !PED.IS_PED_HUMAN(h)) { _seeingSince.Remove(h); continue; }
                 int rel = PED.GET_RELATIONSHIP_BETWEEN_PEDS(h, me);
                 Puppet seen = null;
                 foreach (var p in ps)
                 {
                     if (Peds.Position(h).DistanceTo(p.Position) > SpotRange) continue;
+                    if (PED.IS_PED_IN_COMBAT(h, 0))
+                    {
+                        // Already on Arthur. Register the guest as well, so the
+                        // task the mission gave is not replaced and the guest is in it.
+                        PED.REGISTER_TARGET(h, p.Handle, true);
+                        if (now - _lastWatchLog > 5000)
+                        {
+                            _lastWatchLog = now;
+                            CoopScript.Log($"mission fight: {ENTITY.GET_ENTITY_MODEL(h):X8} also targets the guest");
+                        }
+                        seen = p;
+                        break;
+                    }
                     if (PED.IS_TARGET_PED_IN_PERCEPTION_AREA(h, p.Handle, -1f, -1f, -1f, -1f)
                         && ENTITY.HAS_ENTITY_CLEAR_LOS_TO_ENTITY(h, p.Handle, 17)
                         && PED.CAN_PED_SEE_ENTITY(h, p.Handle, true, false) == 1) { seen = p; break; }
                 }
                 if (seen == null) { _seeingSince.Remove(h); continue; }
+                if (PED.IS_PED_IN_COMBAT(h, 0)) { _seeingSince.Remove(h); continue; }
                 if (rel < 4)   // 4 dislike, 5 hate: only those raise the alarm
                 {
                     if (now - _lastWatchLog > 5000) { _lastWatchLog = now; CoopScript.Log($"stealth: {ENTITY.GET_ENTITY_MODEL(h):X8} sees a guest but its relationship to us is {rel}: ignored"); }

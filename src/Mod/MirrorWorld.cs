@@ -1328,12 +1328,17 @@ namespace RDR2Coop.Mod
         // packet, they are put back, then the task is given again next time.
         bool KeepFight(Mirror m, EntityState e, IDictionary<byte, Puppet> puppets, long now)
         {
-            if (e.Dead || e.Aim == 0 || (e.Flags & EntityFlags.Hostile) == 0) return false;
-            if (MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet
+            if (e.Dead || (e.Flags & EntityFlags.Hostile) == 0) return false;
+            if (e.Aim == 0 && !MissionProbe.StoryMission) return false;
+            if (MissionProbe.RestartHold || MissionProbe.HostQuiet
                 || MissionProbe.InMissionScene || MissionProbe.SceneSettling || MissionProbe.ReleaseTick)
                 return false;
-            int who = e.Aim == _myId ? PLAYER.PLAYER_PED_ID()
+            int me = PLAYER.PLAYER_PED_ID();
+            int who = e.Aim == _myId ? me
                 : puppets != null && puppets.TryGetValue(e.Aim, out var fighter) && fighter.Exists ? fighter.Handle : 0;
+            // The mission aims them at the host. On this screen the guest is the one fighting.
+            if (MissionProbe.StoryMission && me != 0 && Peds.Position(m.Ped).DistanceTo(Peds.Position(me)) < 40f)
+                who = me;
             if (who == 0 || !Peds.Exists(who)) return false;
             bool gun = e.Weapon != 0 && WEAPON.IS_WEAPON_A_GUN(e.Weapon);
             if (!PED.IS_PED_IN_COMBAT(m.Ped, who))
