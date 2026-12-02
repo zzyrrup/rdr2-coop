@@ -210,6 +210,17 @@ namespace RDR2Coop.Mod
         // Their emote (EmoteMenu.cs; the animation is loaded), as a secondary upper-body task: following, walking and
         // riding carry on under it, so Follow needn't know. Not while it lies down or sits in a vehicle, and never on an
         // animal stand-in ([Coop] AppearAs= can be any ped model): the gestures are for a human skeleton.
+        // The tonic, meal, or smoke she started. The game spawns the prop from the
+        // same item and interaction it used. Not on a scene hold.
+        public void PlayItem(uint item, uint state)
+        {
+            if (!Exists || item == 0 || state == 0 || !PED.IS_PED_HUMAN(_ped)) return;
+            if (MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet
+                || MissionProbe.InMissionScene || MissionProbe.ReleaseTick)
+                return;
+            TASK.START_TASK_ITEM_INTERACTION(_ped, item, state, 1, 0, -1f);
+        }
+
         public void PlayEmote(string dict, string clip, int ms)
         {
             if (!Exists || !PED.IS_PED_HUMAN(_ped) || PED.IS_PED_RAGDOLL(_ped) || PED.IS_PED_IN_ANY_VEHICLE(_ped, false)) return;
