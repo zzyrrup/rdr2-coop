@@ -27,25 +27,15 @@ namespace RDR2Coop.Mod
             return hash != 0 && (hash == _brush || hash == _feed || hash == _pat || hash == _oint);
         }
 
-        // 0 when they are not tending a horse.
+        // 0 when they are not tending a horse. Only the local player, and not
+        // during a story mission: asking this of the mission's people closed the host.
         public static uint Read(int ped)
         {
             Ready();
-            if (ped == 0) return 0;
+            if (ped == 0 || ped != PLAYER.PLAYER_PED_ID()) return 0;
+            if (MissionProbe.StoryMission || MissionProbe.InMissionScene || MissionProbe.HostQuiet) return 0;
             try
             {
-                if (TASK.IS_PED_RUNNING_TASK_ITEM_INTERACTION(ped))
-                {
-                    uint state = TASK.GET_ITEM_INTERACTION_STATE(ped);
-                    if (Is(state)) return state;
-                    uint item = TASK.GET_ITEM_INTERACTION_ITEM_ID(ped);
-                    if (item == MISC.GET_HASH_KEY("KIT_HORSE_BRUSH") || item == MISC.GET_HASH_KEY("CONSUMABLE_HORSE_BRUSH"))
-                        return _brush;
-                    if (item == MISC.GET_HASH_KEY("CONSUMABLE_HORSE_MEAL") || item == MISC.GET_HASH_KEY("CONSUMABLE_HORSE_STIMULANT"))
-                        return _feed;
-                    if (item == MISC.GET_HASH_KEY("CONSUMABLE_HORSE_MEDICINE") || item == MISC.GET_HASH_KEY("CONSUMABLE_HORSE_OINTMENT"))
-                        return _oint;
-                }
                 if (PED._IS_ANIMAL_INTERACTION_RUNNING(ped)) return _brush;
             }
             catch (System.Exception) { }
@@ -62,6 +52,8 @@ namespace RDR2Coop.Mod
         public static void Play(int ped, int horse, uint kind)
         {
             if (!Peds.Exists(ped) || !Peds.Exists(horse) || !Is(kind)) return;
+            if (!Peds.Ours.Contains(horse)) return;   // a mission horse: this task closed the host
+            if (MissionProbe.StoryMission || MissionProbe.InMissionScene || MissionProbe.HostQuiet) return;
             PED.SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(ped, false);
             PED.SET_PED_KEEP_TASK(ped, true);
             TASK.TASK_ANIMAL_INTERACTION(ped, horse, kind, 0, false);

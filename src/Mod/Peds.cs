@@ -173,18 +173,13 @@ namespace RDR2Coop.Mod
                 standing = false;
                 return 0;
             }
-            // Close and already moving: match the packet's velocity. A new path
-            // every tick is what makes a copy arrive late. RedM's position node
-            // does this, and the walk or the gallop they already have keeps playing.
-            bool close = horse ? gap < 14f && gap > 0.5f && speed > 4f : gap < 6f && gap > 0.2f && speed > 0.8f;
-            if (close && lastTaskMs != 0 && now - lastTaskMs < (horse ? HorseHoldMs : MeshHoldMs))
+            // Close and already walking: match the packet's velocity. A horse is
+            // not. Setting a mount's velocity closed the host.
+            if (!horse && gap < 2.5f && gap > 0.2f && speed > 0.8f && lastTaskMs != 0 && now - lastTaskMs < MeshHoldMs)
             {
                 var v = CoopScript.ToGame(velocity);
                 var pull = target - Position(ped);
-                float z = v.Z;
-                if (horse) { if (z > 3f) z = 3f; if (z < -6f) z = -6f; }
-                float gain = horse ? 1.5f : 2f;
-                ENTITY.SET_ENTITY_VELOCITY(ped, new Vector3(v.X + pull.X * gain, v.Y + pull.Y * gain, z));
+                ENTITY.SET_ENTITY_VELOCITY(ped, new Vector3(v.X + pull.X * 2f, v.Y + pull.Y * 2f, 0f));
                 return lastTaskMs;
             }
             if (speed < 0.3f && gap < (horse ? 1f : 0.6f))

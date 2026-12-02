@@ -41,7 +41,7 @@ namespace RDR2Coop.Mod
         public static string CarrySteer = "rider";
         public static bool CarryGroup;
         bool _carrying;
-        bool _wasMounted, _horseMiss, _mounting, _dismounting;
+        bool _wasMounted, _horseMiss, _mounting, _dismounting, _mountFlag;
         long _stanceSnap, _careUntil;
         bool _careSaid;
         long _mountMs, _dismountMs, _offMs, _wrongMountSince;
@@ -717,9 +717,13 @@ namespace RDR2Coop.Mod
         void FollowMounted(PlayerState s, long now)
         {
             bool hold = MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet || MissionProbe.InMissionScene;
-            // The whole time they are mounted. Set on the dismount frame only, the
-            // game had already spawned the second horse.
-            if (!hold) PED.SET_PED_CONFIG_FLAG(_ped, 307, true);
+            // Once per mount. Every frame during a story mission closed the host.
+            // Set on the dismount frame only, the game had already spawned the second horse.
+            if (!hold && !_mountFlag)
+            {
+                PED.SET_PED_CONFIG_FLAG(_ped, 307, true);
+                _mountFlag = true;
+            }
             if (s.MountModel == 0)
             {
                 if (_emptyMountSince == 0) _emptyMountSince = now;
@@ -905,6 +909,7 @@ namespace RDR2Coop.Mod
             _dismounting = false;
             _wasMounted = false;
             _mounting = false;
+            _mountFlag = false;
             bool waits = Visuals.Horses && Peds.Exists(horse);
             if (waits) WaitingHorses.Leave(_ped, horse);
             if (!play) TASK.CLEAR_PED_TASKS_IMMEDIATELY(_ped, false, true);

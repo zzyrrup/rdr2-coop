@@ -151,8 +151,7 @@ namespace RDR2Coop.Mod
         long _lastSendMs, _lastTickMs;
         PlayerState _sentState;
         bool _haveState;
-        long _resumeGap, _horseSafeUntil, _dismountGuardUntil;
-        int _horseSafe;
+        long _resumeGap, _dismountGuardUntil;
         bool _wasRiding, _wildSent;
         long _drunkMs, _wantedMs;
         byte _drunkByte, _wantedShown;
@@ -950,13 +949,7 @@ namespace RDR2Coop.Mod
             {
                 long resumed = _resumeGap;
                 _resumeGap = 0;
-                Unthrow(me, resumed, now);
-            }
-            if (_horseSafe != 0 && now > _horseSafeUntil)
-            {
-                try { if (Peds.Exists(_horseSafe)) ENTITY.SET_ENTITY_INVINCIBLE(_horseSafe, false); }
-                catch (Exception) { }
-                _horseSafe = 0;
+                Unthrow(me, resumed);
             }
             byte myId = _link.MyId;
             var myPos = ToNet(me.Position);
@@ -1755,50 +1748,22 @@ namespace RDR2Coop.Mod
                 foreach (var m in _bubbleMirrors.Values) m.Hold(ped, until);
         }
 
-        // The pause map lifts the rider and the horse. The script does not tick
-        // while the map is open, so the first tick back is the one that finds
-        // them in the air. Put the ride back where it was, and get the horse up.
-        void Unthrow(Ped me, long gap, long now)
+        // The pause map lifts the rider. Moving them back, or resurrecting the
+        // horse, closed the host (that horse belongs to the mission). The bad
+        // position is simply not sent. The ride stays where the game put it.
+        void Unthrow(Ped me, long gap)
         {
             if (!_haveState || gap < 2000 || gap > 20000) return;
             var was = (_sentState.Flags & StateFlags.Mounted) != 0 ? _sentState.MountPosition : _sentState.Position;
-            int horse = 0;
-            try
+            var here = ToNet(me.Position);
+            var vel = ToNet(me.Velocity);
+            if (!RideGuard.Thrown(was, here, vel, gap / 1000f)) return;
+            _sentState.Velocity = default(Vec3);
+            if (!_wildSent)
             {
-                if (me.IsOnMount && me.CurrentMount != null && me.CurrentMount.Exists()) horse = me.CurrentMount.Handle;
-                if (horse == 0) horse = PED._GET_LAST_MOUNT(me.Handle);
+                _wildSent = true;
+                Log("map: the ride was thrown while the map was open; that position is not sent");
             }
-            catch (Exception) { horse = 0; }
-            var here = Peds.Exists(horse) ? ToNet(Peds.Position(horse)) : ToNet(me.Position);
-            var vel = Peds.Exists(horse) ? ToNet(ENTITY.GET_ENTITY_VELOCITY(horse, 0)) : ToNet(me.Velocity);
-            bool dead = Peds.Exists(horse) && ENTITY.IS_ENTITY_DEAD(horse);
-            bool thrown = RideGuard.Thrown(was, here, vel, gap / 1000f);
-            if (!thrown && !(dead && (_sentState.Flags & StateFlags.Mounted) != 0 && me.Position.Z > ToGame(was).Z + 8f))
-                return;
-            var back = ToGame(was);
-            try
-            {
-                ENTITY.SET_ENTITY_VELOCITY(me.Handle, new Vector3(0f, 0f, 0f));
-                if (Peds.Exists(horse))
-                {
-                    ENTITY.SET_ENTITY_VELOCITY(horse, new Vector3(0f, 0f, 0f));
-                    ENTITY.SET_ENTITY_COORDS(horse, back, false, false, false, false);
-                    if (ENTITY.IS_ENTITY_DEAD(horse))
-                    {
-                        PED.RESURRECT_PED(horse);
-                        ENTITY.SET_ENTITY_HEALTH(horse, Math.Max(100, ENTITY.GET_ENTITY_MAX_HEALTH(horse, false)), 0);
-                    }
-                    ENTITY.SET_ENTITY_INVINCIBLE(horse, true);
-                    _horseSafe = horse;
-                    _horseSafeUntil = now + 8000;
-                    if (me.IsOnMount && PED.GET_MOUNT(me.Handle) != horse)
-                        PED.SET_PED_ONTO_MOUNT(me.Handle, horse, -1, true);
-                }
-                if (!me.IsOnMount)
-                    ENTITY.SET_ENTITY_COORDS(me.Handle, back, false, false, false, false);
-                Log("map: the ride was thrown while the map was open; put back, and the horse is up");
-            }
-            catch (Exception ex) { Log("map: could not put the ride back: " + ex.Message); }
         }
 
         // The horse she is on, right now. Not a scan of script peds: the last

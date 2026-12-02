@@ -107,6 +107,7 @@ namespace RDR2Coop.Mod
                     }
                     if (h != riding && ENTITY.GET_ENTITY_MODEL(h) != w.Model) continue;
                     if (Peds.Ours.Contains(h) || WaitingHorses.IsWaiting(h)) continue;
+                    if (ENTITY.IS_ENTITY_A_MISSION_ENTITY(h)) continue;   // her story horse: deleting it closed the host
                     if (PED._GET_VEHICLE_DRAFT_HORSE_IS_ATTACHED_TO(h) != 0) continue;
                     int rider = 0;
                     try { rider = PED._GET_RIDER_OF_MOUNT(h, false); }

@@ -972,7 +972,14 @@ namespace RDR2Coop.Mod
             }
             // No chair or rail in this world. Play it where they are. Standing
             // still here is why a guest never saw the owner's animation.
+            // A story mission's scenario hash is not one this call can start, and
+            // starting it closed the host.
             ENTITY._SET_ENTITY_COORDS_AND_HEADING(ped, at, heading, false, false, false);
+            if (MissionProbe.StoryMission || MissionProbe.InMissionScene || MissionProbe.HostQuiet)
+            {
+                TASK.TASK_STAND_STILL(ped, -1);
+                return;
+            }
             TASK.TASK_START_SCENARIO_IN_PLACE_HASH(ped, scenario, 0, true, 0, heading, false);
         }
 

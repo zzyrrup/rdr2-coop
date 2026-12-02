@@ -397,8 +397,6 @@ namespace RDR2Coop.Mod
             if (PED.IS_PED_RAGDOLL(h) || TASK.IS_PED_IN_WRITHE(h) || PED.IS_PED_PRONE(h)) return EntityAction.Ragdoll;
             if (PED._IS_PED_COWERING(h)) return EntityAction.Cower;
             if (TASK.GET_IS_TASK_ACTIVE(h, HandsUpTask)) return EntityAction.HandsUp;
-            uint care = HorseCare.Read(h);
-            if (care != 0) { scenario = care; return EntityAction.Scenario; }
             if (!PED.IS_PED_USING_ANY_SCENARIO(h)) return EntityAction.None;
             // Benches, rails and counters are scenario points; the rest run in place.
             scenario = (uint)TASK._GET_SCENARIO_POINT_TYPE_PED_IS_USING(h);
