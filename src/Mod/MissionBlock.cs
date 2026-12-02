@@ -63,9 +63,16 @@ namespace RDR2Coop.Mod
 
         void StopOwn(long now)
         {
-            if (MissionProbe.RestartHold || MissionProbe.EntityHold || MissionProbe.HostQuiet) return;
+            if (MissionProbe.RestartHold || MissionProbe.EntityHold || MissionProbe.HostQuiet || MissionProbe.ScriptStarted) return;
             if (now - _lastStop < 500) return;
             _lastStop = now;
+            // The load into story still owns these threads. Ending one while the
+            // screen is down never finishes that load. A story script beside the
+            // host's, once the player has control, is the second copy.
+            var me = Game.Player.Character;
+            if (me == null || !me.Exists() || !PLAYER.IS_PLAYER_CONTROL_ON(Game.Player.Handle)) return;
+            if (CAM.IS_SCREEN_FADED_OUT() || CAM.IS_SCREEN_FADING_IN() || CAM.IS_SCREEN_FADING_OUT()) return;
+            if (STREAMING.IS_LOAD_SCENE_ACTIVE()) return;
             EnsureOwn();
             if (_own.Count == 0) return;
             int killed = 0;
