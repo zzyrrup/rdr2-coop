@@ -37,6 +37,7 @@ namespace RDR2Coop.Mod
         readonly List<(byte who, int which)> _due = new List<(byte, int)>();
         uint _greet, _antag, _whistle;
         long _lipsMs = -1000, _lipsSend = -1000, _heardUntil;
+        int _roadAt;
         string _lipsSent;
         bool _lipsPlayer, _lipsWas, _guestLips;
         PossePlay.Speaker[] _lips;
@@ -201,7 +202,7 @@ namespace RDR2Coop.Mod
                         }
                     }
                 }
-                else if (myPed != 0)
+                else if (myPed != 0 && LiveLines())
                     ShareLine(link, myPed, now);   // camp, the road, a stranger: no story script required
             }
             if (!link.IAmHost && _failPending && !quiet) ApplyFail();
@@ -611,20 +612,36 @@ namespace RDR2Coop.Mod
             return AUDIO._IS_PED_IN_ANY_CONVERSATION(ped, false);
         }
 
-        // Whoever is actually speaking near Arthur: Hosea, a stranger, a debtor.
-        // Players are the other machine's stand-ins and are not a second copy of her line.
+        // The load is still bringing the world in for a while after the screen
+        // looks up. Asking who is talking in that window closed her game.
+        public bool LiveLines()
+        {
+            try
+            {
+                var me = Game.Player.Character;
+                if (me == null || !me.Exists() || !PLAYER.IS_PLAYER_CONTROL_ON(Game.Player.Handle)) return false;
+                if (CAM.IS_SCREEN_FADED_OUT() || CAM.IS_SCREEN_FADING_IN() || CAM.IS_SCREEN_FADING_OUT()) return false;
+                if (STREAMING.IS_LOAD_SCENE_ACTIVE()) return false;
+            }
+            catch (Exception) { return false; }
+            if (_roadAt == 0) _roadAt = Environment.TickCount + 20000;
+            return unchecked(Environment.TickCount - _roadAt) >= 0;
+        }
+
+        // A person near Arthur with a sentence actually playing. A conversation
+        // that has not started, and asking it of every ped in the load, closed her.
         static int SpeakerNear(int myPed)
         {
             var me = ENTITY.GET_ENTITY_COORDS(myPed, true, false);
             var list = EntityScan.Peds(new[] { me }, 40f);
             int seen = 0;
-            for (int i = 0; i < list.Count && seen < 24; i++)
+            for (int i = 0; i < list.Count && seen < 8; i++)
             {
                 int h = list[i];
-                if (h == 0 || h == myPed || ENTITY.IS_ENTITY_DEAD(h)) continue;
-                if (PED.IS_PED_A_PLAYER(h)) continue;
+                if (h == 0 || h == myPed || !ENTITY.DOES_ENTITY_EXIST(h) || ENTITY.IS_ENTITY_DEAD(h)) continue;
+                if (!PED.IS_PED_HUMAN(h) || PED.IS_PED_A_PLAYER(h)) continue;
                 seen++;
-                if (LineLive(h)) return h;
+                if (AUDIO.IS_ANY_SPEECH_PLAYING(h)) return h;
             }
             return 0;
         }

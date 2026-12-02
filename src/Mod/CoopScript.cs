@@ -1329,7 +1329,7 @@ namespace RDR2Coop.Mod
             // Her speakers, for the whole mission. Not gated on "someone is talking":
             // that question is what closed her when Lenny spoke. Half a second after
             // the card, so it is not on the tick that used to die.
-            _speech.Tick(_link, _posse.Heard, MissionProbe.InMissionScene || MissionProbe.HostQuiet || _posse.FreshMission(500), _posse.ReleaseTap);
+            _speech.Tick(_link, _posse.Heard, MissionProbe.InMissionScene || MissionProbe.HostQuiet || _posse.FreshMission(500) || !_posse.LiveLines(), _posse.ReleaseTap);
             Trace("tick: enRage link");
             _enrage.Tick(_link, _down.IsDown, now);
             // A saloon full of enRage plates is the nametag spam. The partner's
