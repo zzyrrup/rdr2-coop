@@ -82,21 +82,29 @@ namespace RDR2Coop.Mod
             Say("Co-op: " + why);
         }
 
-        // Y/N while "going to the host in N s" is on screen.
+        // The "going to them in N s, N stays, Y goes now" question is on screen.
+        public bool MoveQuestion => _mode == Mode.Member && _prompt.Asking;
+
+        // Y/N while "going to the host in N s" is on screen. That question owns Y and N.
+        // The mission-ready Y is only when this countdown is not up.
         public void OnKey(System.Windows.Forms.Keys key, ServerLink link)
         {
-            if (key == System.Windows.Forms.Keys.Y && _roster.Count > 1 && !MayStartMission)
+            if (MoveQuestion)
             {
-                SendReady(link);
+                if (key == System.Windows.Forms.Keys.N && _prompt.Decline(Environment.TickCount))
+                {
+                    link.SendParty(new PartyMsg { Kind = PartyKind.Decline, PartyId = _partyId });
+                    Say($"Co-op: staying here; you're asked again in {FollowPrompt.StayMs / 60000} minutes (or when {link.NameOf(_host)} is far again)");
+                }
+                else if (key == System.Windows.Forms.Keys.Y && _prompt.Accept())
+                {
+                    _goNow = true;
+                    CoopScript.Log("party: Y, going to the host now");
+                }
                 return;
             }
-            if (_mode != Mode.Member) return;
-            if (key == System.Windows.Forms.Keys.N && _prompt.Decline(Environment.TickCount))
-            {
-                link.SendParty(new PartyMsg { Kind = PartyKind.Decline, PartyId = _partyId });
-                Say($"Co-op: staying here; you're asked again in {FollowPrompt.StayMs / 60000} minutes (or when {link.NameOf(_host)} is far again)");
-            }
-            else if (key == System.Windows.Forms.Keys.Y && _prompt.Accept()) _goNow = true;
+            if (key == System.Windows.Forms.Keys.Y && _roster.Count > 1 && !MayStartMission)
+                SendReady(link);
         }
         bool _goNow;
 

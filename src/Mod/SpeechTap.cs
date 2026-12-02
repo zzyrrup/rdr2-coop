@@ -142,6 +142,12 @@ namespace RDR2Coop.Mod
 
         public void Hear(uint seq, byte[] pcm)
         {
+            // Cutscene dialogue already plays in this game. The relay is for live lines, so a scene drops her frames.
+            if (Cutscenes.Playing || MissionProbe.InMissionScene || MissionProbe.HostQuiet)
+            {
+                PreferLocal(800);
+                return;
+            }
             if (LocalCue) return;   // this line already played here; her frames are not a second copy
             if (!Sync.Speech || pcm == null || pcm.Length < 2 || (pcm.Length & 1) != 0) return;
             if (!_saidHear) { _saidHear = true; CoopScript.Log("speech tap: playing her audio"); }
