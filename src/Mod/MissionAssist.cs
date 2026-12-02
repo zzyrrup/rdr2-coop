@@ -77,6 +77,7 @@ namespace RDR2Coop.Mod
         bool _inMission;
         string _posseChip = "";
         bool _lineMode;    // her yellow line. Otherwise the mission pins on her map, with no route through them.
+        bool _emptyRouteSaid;
         bool _hostInMission, _sawHostMission;
         bool _mapShown;
         bool _inCut, _guestCut;
@@ -150,6 +151,9 @@ namespace RDR2Coop.Mod
                 bool story = MissionProbe.StoryMission;
                 string side = story ? null : SideScriptNow(now);
                 bool sideJob = MissionCard.SideScript(side);
+                // The sentence can be up before the side-script scan names the job.
+                // "Go to Carmody Dell" is that case: the route has to be the yellow pin.
+                bool objectiveUp = _objective.Length > 0;
                 // The saloon ride is a known door. Do not make probe pins for it:
                 // those stayed on her map as extra destinations, and the read
                 // came back empty so the guest never got the line.
@@ -157,7 +161,7 @@ namespace RDR2Coop.Mod
                 if (Sync.Markers && !MissionProbe.SceneSettling && !saloon)
                 {
                     var near = CoopScript.ToNet(Game.Player.Character.Position);
-                    list = story || sideJob ? YellowBlips.Read(near, DefaultRadius)
+                    list = story || sideJob || objectiveUp ? YellowBlips.Read(near, DefaultRadius)
                          : MissionProbe.GlobalsOk ? MissionMarkers.Read(MissionProbe.GInt, MissionProbe.GFloat, near, DefaultRadius)
                          : list;
                 }
@@ -172,8 +176,15 @@ namespace RDR2Coop.Mod
                         CoopScript.Log("yellow line: Valentine saloon door");
                     }
                 }
-                if (!story && !sideJob) _fromYellow = false;
+                bool lineRead = story || sideJob || objectiveUp;
+                if (!lineRead) _fromYellow = false;
                 else if (list.Count > 0) _fromYellow = true;
+                if (lineRead && objectiveUp && list.Count == 0 && !_emptyRouteSaid)
+                {
+                    _emptyRouteSaid = true;
+                    CoopScript.Log("yellow line: the objective is up and no route pin was read");
+                }
+                if (list.Count > 0) _emptyRouteSaid = false;
                 // A camp marker from before the mission is not her yellow line. Holding it
                 // put a pin on Dutch for the whole ride to the saloon. An empty read of the
                 // line itself is kept, so one failed read does not take the saloon off.

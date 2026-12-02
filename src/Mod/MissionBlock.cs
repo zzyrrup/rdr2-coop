@@ -67,7 +67,10 @@ namespace RDR2Coop.Mod
         void StopOwn(long now)
         {
             if (MissionProbe.RestartHold || MissionProbe.EntityHold || MissionProbe.HostQuiet || MissionProbe.ScriptStarted) return;
-            if (now - _lastStop < 500) return;
+            // While her scene is up, the guest's copy has to die the same frame it
+            // starts. A half-second gap is long enough for that copy to begin the audio.
+            bool hostScene = Cutscenes.Scene != 0;
+            if (!hostScene && now - _lastStop < 500) return;
             _lastStop = now;
             // The load into story still owns these threads. Ending one while the
             // screen is down never finishes that load. Once the world is up, a
@@ -77,7 +80,6 @@ namespace RDR2Coop.Mod
             if (me == null || !me.Exists()) return;
             if (CAM.IS_SCREEN_FADED_OUT() || CAM.IS_SCREEN_FADING_IN() || CAM.IS_SCREEN_FADING_OUT()) return;
             if (STREAMING.IS_LOAD_SCENE_ACTIVE()) return;
-            if (!PLAYER.IS_PLAYER_CONTROL_ON(Game.Player.Handle) && !Cutscenes.Playing) return;
             EnsureOwn();
             if (_own.Count == 0) return;
             int killed = 0;
@@ -100,10 +102,18 @@ namespace RDR2Coop.Mod
                 return;
             }
             if (killed == 0) { _stopped = null; return; }
-            // Not an 8 s freeze, and not a gap where the script is allowed to
-            // come back. Standing on the start after her cutscene was that gap:
-            // the guest's own copy of the scene started.
-            Killed = true;
+            // The thread dying does not stop a scene it already started. That
+            // leftover scene is the second copy of the cutscene audio.
+            int ped = PLAYER.PLAYER_PED_ID();
+            if (ped != 0)
+            {
+                AUDIO.STOP_CURRENT_PLAYING_SPEECH(ped, 0);
+                AUDIO.STOP_CURRENT_PLAYING_AMBIENT_SPEECH(ped, 0);
+            }
+            // Her own scene is still playing on this tick. Skipping the tick
+            // would freeze that playback. The start-volume kill still skips
+            // the rest of the frame.
+            if (!hostScene) Killed = true;
             string tag = which.ToString("X8");
             if (_stopped == tag) return;
             _stopped = tag;

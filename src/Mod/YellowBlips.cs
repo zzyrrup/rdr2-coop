@@ -501,22 +501,52 @@ namespace RDR2Coop.Mod
         // style on the pin and not one of the modifier hashes.
         static bool Marked(byte[] buf, int origin, int length) => MarkedSpan(buf, origin, length);
 
+        static uint[] _markWords;
+
+        // Objective styles and the objective sprite. A "go to" pin is often the
+        // round volume style, not BLIP_STYLE_OBJECTIVE, so that one hash missed
+        // Carmody Dell.
+        static uint[] MarkWords()
+        {
+            if (_markWords != null) return _markWords;
+            var list = new List<uint>();
+            string[] names =
+            {
+                "BLIP_STYLE_OBJECTIVE", "BLIP_STYLE_OBJECTIVE_MINOR",
+                "BLIP_STYLE_OBJECTIVE_VOL_ROUND", "BLIP_STYLE_OBJECTIVE_VOL_BOX",
+                "BLIP_STYLE_UPCOMING_OBJECTIVE", "BLIP_STYLE_LOOT_OBJECTIVE",
+                "BLIP_STYLE_CHALLENGE_OBJECTIVE", "BLIP_STYLE_NEUTRAL_OBJECTIVE",
+                "blip_objective", "blip_objective_minor"
+            };
+            for (int i = 0; i < names.Length; i++)
+            {
+                uint h = MISC.GET_HASH_KEY(names[i]);
+                if (h != 0) list.Add(h);
+            }
+            _markWords = list.ToArray();
+            return _markWords;
+        }
+
         static bool MarkedSpan(byte[] buf, int origin, int length)
         {
-            if (_objectiveStyle == 0) _objectiveStyle = MISC.GET_HASH_KEY("BLIP_STYLE_OBJECTIVE");
-            return HasGold(buf, origin, length) || (_objectiveStyle != 0 && HasWord(buf, origin, length, _objectiveStyle));
+            if (HasGold(buf, origin, length)) return true;
+            var words = MarkWords();
+            for (int w = 0; w < words.Length; w++)
+                if (HasWord(buf, origin, length, words[w])) return true;
+            return false;
         }
 
         // The style often sits one pointer past the position. A bad pointer is skipped.
         static bool ChildMarked(byte[] body, int at)
         {
-            int end = at + 0x40;
-            if (end > body.Length) end = body.Length;
+            int end = body.Length;
             var child = new byte[0x180];
-            for (int i = at; i + 8 <= end; i += 8)
+            int followed = 0;
+            for (int i = at; i + 8 <= end && followed < 4; i += 8)
             {
                 long c = BitConverter.ToInt64(body, i);
                 if (c < 0x10000 || c > 0x7FFFFFFFFFFFL || (c & 7) != 0) continue;
+                followed++;
                 if (ReadBytes(c, child) && MarkedSpan(child, 0, child.Length)) return true;
             }
             return false;

@@ -312,6 +312,69 @@ namespace RDR2Coop.Mod
             return false;
         }
 
+        readonly HashSet<int> _droppedScenes = new HashSet<int>();
+        long _guestCopyMs;
+        string _guestCopyLabel;
+
+        // The guest's own mission starts the same scene beside the one we play
+        // for the host. Killing the thread leaves that scene's audio running.
+        void StopGuestCopy(long now)
+        {
+            if (_label != _guestCopyLabel)
+            {
+                _guestCopyLabel = _label;
+                _droppedScenes.Clear();
+                _guestCopyMs = 0;
+            }
+            int story = MissionProbe.Scene;
+            if (story != 0 && story != _scene) DropScene(story);
+            if (string.IsNullOrEmpty(_label) || now - _guestCopyMs < 200) return;
+            _guestCopyMs = now;
+            int side = SideHandle(_label);
+            if (side != 0 && side != _scene) DropScene(side);
+        }
+
+        void DropScene(int scene)
+        {
+            if (scene == 0 || scene == _scene || !_droppedScenes.Add(scene)) return;
+            try
+            {
+                if (!ANIMSCENE.DOES_ANIM_SCENE_EXIST(scene)) return;
+                ANIMSCENE.ABORT_ANIM_SCENE(scene, false);
+                ANIMSCENE._DELETE_ANIM_SCENE(scene);
+                CoopScript.Log("cutscene: stopped the guest's own scene");
+            }
+            catch (Exception e)
+            {
+                CoopScript.Log("cutscene: guest scene stop: " + e.Message);
+            }
+        }
+
+        // The scene handle the guest's own script stored next to this label.
+        // Not our playback. One candidate, and only when the name matches.
+        int SideHandle(string label)
+        {
+            string script = RunningRcm();
+            if (script == null || !ScriptMemory.Check(ScriptMemory.GameDir())) return 0;
+            uint hash = MISC.GET_HASH_KEY(script);
+            if (ScriptMemory.Info(hash, out int size, out int sp) <= 0) return 0;
+            int count = Math.Min(sp > 0 && sp <= size ? sp : size, 32768);
+            if (_mem == null || _mem.Length < count) _mem = new ulong[count];
+            for (int at = 0; at < count; at += 16384)
+                if (ScriptMemory.Read(hash, at, _mem, at, Math.Min(16384, count - at)) <= 0) return 0;
+            for (int i = 4; i + 10 < count; i++)
+            {
+                string found = Text(_mem, i - 4, 4);
+                if (found.StartsWith("cutscene@", StringComparison.OrdinalIgnoreCase))
+                    found = found.Substring("cutscene@".Length);
+                if (!found.Equals(label, StringComparison.OrdinalIgnoreCase) || !Plain(found, 4, 32)) continue;
+                int handle = (int)(uint)_mem[i];
+                if (handle <= 0 || handle > 300000 || handle == _scene) continue;
+                return handle;
+            }
+            return 0;
+        }
+
         string RunningRcm()
         {
             if (_rcm == null)
@@ -491,8 +554,10 @@ namespace RDR2Coop.Mod
                 ANIMSCENE.START_ANIM_SCENE(_scene);
                 _started = true;
                 CoopScript.Log($"cutscene: {_label} started here {now - _createdMs} ms after the notice, the host at {hostTime:0.0} s");
+                StopGuestCopy(now);
                 return;
             }
+            StopGuestCopy(now);
             BindParts(mirror, standIn, host);   // Strauss and the rest, once their copies exist
             // Load what the host's mission has queued. The list the scene was made with plays to its end (a mission
             // rewrites its list slot as bookkeeping: MUD3_INT is made with its 77 s "2-IfMUD2NotComplete" and the slot
