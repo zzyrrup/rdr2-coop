@@ -20,6 +20,8 @@ namespace RDR2Coop.Net
         uint _lastSeq;
         bool _any;
 
+        int MountCap(PlayerState s) => s.Mounted ? Math.Min(_maxExtrapolateMs, 200) : _maxExtrapolateMs;
+
         public Interpolator(int delayMs = 70, int maxExtrapolateMs = 1200)
         {
             _delayMs = delayMs;
@@ -77,11 +79,16 @@ namespace RDR2Coop.Net
 
             // Newer than anything we have: carry on along the last velocity,
             // but not for long, so a lost connection doesn't send them flying.
+            // A mount is capped harder. The pause map used to extrapolate a
+            // gallop, and the horse on the other screen ran into the rider.
             var last = _buffer[_buffer.Count - 1];
-            float ahead = Math.Min(t - last.ArrivedMs, _maxExtrapolateMs) / 1000f;
+            int cap = MountCap(last.State);
+            float ahead = Math.Min(t - last.ArrivedMs, cap) / 1000f;
             var s = last.State;
-            s.Position = s.Position + s.Velocity * ahead;
-            if (s.Mounted) s.MountPosition = s.MountPosition + s.Velocity * ahead;
+            var vel = RideGuard.Calm(s.Velocity);
+            s.Velocity = vel;
+            s.Position = s.Position + vel * ahead;
+            if (s.Mounted) s.MountPosition = s.MountPosition + vel * ahead;
             return s;
         }
 

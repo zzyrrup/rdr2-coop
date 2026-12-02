@@ -142,9 +142,10 @@ namespace RDR2Coop.Mod
         // wider gait bands. Returns the new last-task time.
         // standing: whether the ped already has its standing order (callers
         // reset lastTaskMs to 0 after giving it any other task).
-        public static long Steer(int ped, Vec3 position, Vec3 velocity, float heading, bool horse, long lastTaskMs, ref bool standing, long now)
+        public static long Steer(int ped, Vec3 position, Vec3 velocity, float heading, bool horse, long lastTaskMs, ref bool standing, long now, bool mesh = true)
         {
             if (LocalRide(ped)) return lastTaskMs;
+            velocity = RideGuard.Calm(velocity);
             var target = CoopScript.ToGame(position);
             float gap = Position(ped).DistanceTo(target);
             float speed = velocity.Length;
@@ -152,29 +153,38 @@ namespace RDR2Coop.Mod
 
             // A short gap is a run, on screen or not. A coordinate move is only when
             // they are far enough that the run cannot catch the packet.
+            // A player is not put on the navmesh: the samples already are the path
+            // they took, and a failed route is what slid them and then teleported them.
             float snapAt = TeleportDistance * (horse ? 2f : 1f);
             // On foot, a gap you can see is still a miss: they were standing while the packet moved.
             // A horse is not moved this way while someone can be sitting it; that throw is the old bug.
-            if (!horse && gap > 12f)
+            // A player puppet gets more room, so a fence does not pop them across it.
+            if (!horse && gap > (mesh ? 12f : 20f))
             {
                 ENTITY._SET_ENTITY_COORDS_AND_HEADING(ped, target, heading, false, false, false);
                 standing = false;
                 return 0;
             }
-            if (gap > 48f && !ENTITY.IS_ENTITY_ON_SCREEN(ped))
+            // A galloping horse leaves the camera and used to pop back at 48 m.
+            // Off screen it can be further behind before one correction.
+            if (gap > (horse ? 90f : 48f) && !ENTITY.IS_ENTITY_ON_SCREEN(ped))
             {
                 ENTITY._SET_ENTITY_COORDS_AND_HEADING(ped, target, heading, false, false, false);
                 standing = false;
                 return 0;
             }
-            // Close and already walking: match the packet's velocity. A new path
+            // Close and already moving: match the packet's velocity. A new path
             // every tick is what makes a copy arrive late. RedM's position node
-            // does this, and the walk they already have keeps playing.
-            if (!horse && gap < 2.5f && gap > 0.2f && speed > 0.8f && lastTaskMs != 0 && now - lastTaskMs < MeshHoldMs)
+            // does this, and the walk or the gallop they already have keeps playing.
+            bool close = horse ? gap < 14f && gap > 0.5f && speed > 4f : gap < 6f && gap > 0.2f && speed > 0.8f;
+            if (close && lastTaskMs != 0 && now - lastTaskMs < (horse ? HorseHoldMs : MeshHoldMs))
             {
                 var v = CoopScript.ToGame(velocity);
                 var pull = target - Position(ped);
-                ENTITY.SET_ENTITY_VELOCITY(ped, new Vector3(v.X + pull.X * 2f, v.Y + pull.Y * 2f, v.Z));
+                float z = v.Z;
+                if (horse) { if (z > 3f) z = 3f; if (z < -6f) z = -6f; }
+                float gain = horse ? 1.5f : 2f;
+                ENTITY.SET_ENTITY_VELOCITY(ped, new Vector3(v.X + pull.X * gain, v.Y + pull.Y * gain, z));
                 return lastTaskMs;
             }
             if (speed < 0.3f && gap < (horse ? 1f : 0.6f))
@@ -190,13 +200,13 @@ namespace RDR2Coop.Mod
                 return now;
             }
 
-            // Blend 1 = walk, 2 = run/canter, 3 = sprint/gallop. RAGE sets this on the
-            // task that is already playing. A new task every packet is what slid them.
+            // Blend 1 = walk, 2 = run/canter, 3 = sprint/gallop. 4 is not a gait:
+            // the task restarted and the gallop looked like a teleport.
             float blend = gap > snapAt ? 3f
-                        : horse ? (speed > 14f ? 4f : speed > 9f ? 3f : speed > 3.5f ? 2f : 1f)
+                        : horse ? (speed > 9f ? 3f : speed > 3.5f ? 2f : 1f)
                                 : (speed > 5.5f ? 3f : speed > 2.2f ? 2f : 1f);
             int hold = horse ? HorseHoldMs : MeshHoldMs;
-            if (!standing && lastTaskMs != 0 && now - lastTaskMs < hold && gap < (horse ? 10f : 8f))
+            if (!standing && lastTaskMs != 0 && now - lastTaskMs < hold && gap < (horse ? 18f : 8f))
             {
                 Pace(ped, blend);
                 return lastTaskMs;
@@ -204,20 +214,21 @@ namespace RDR2Coop.Mod
 
             // A short lead, one or two snapshots, the way a RAGE clone predicts.
             // Half a second ahead made them run past the real spot and turn around.
-            var ahead = CoopScript.ToGame(position + velocity * (horse ? 0.2f : 0.08f));
+            // A gallop needs a little more lead or the horse never catches the packet.
+            var ahead = CoopScript.ToGame(position + velocity * (horse ? 0.35f : 0.08f));
             // On foot, walk the navmesh the way RDO does, so a lawman goes around the
             // jail instead of through the wall. A mesh that made no progress (an interior
-            // with no mesh) falls back to the straight walk. Horses stay on the straight
-            // order: the owner's samples already are the path, and a road route would
-            // pull them off the trail she actually rode. No mesh query during a scene hold.
-            bool mesh = false;
-            if (!horse && !SceneQuiet())
+            // with no mesh) falls back to the straight walk. A player is not meshed:
+            // their samples are the path, and a failed route is the teleport.
+            // Horses stay on the straight order. No mesh query during a scene hold.
+            bool useMesh = false;
+            if (mesh && !horse && !SceneQuiet())
             {
-                mesh = true;
+                useMesh = true;
                 if (_step.TryGetValue(ped, out var prev) && prev.Mesh && gap > prev.Gap - 0.25f)
-                    mesh = false;
+                    useMesh = false;
             }
-            if (mesh)
+            if (useMesh)
             {
                 // Same arguments as the game's own navmesh go-to: stop within a metre,
                 // flag 4, heading 40000 so the walk does not spin at the end.
@@ -229,7 +240,7 @@ namespace RDR2Coop.Mod
                 }
             }
             else TASK.TASK_GO_STRAIGHT_TO_COORD(ped, ahead, blend, -1, heading, horse ? 0.5f : 0.2f, 0);
-            _step[ped] = new Step { Gap = gap, Mesh = mesh };
+            _step[ped] = new Step { Gap = gap, Mesh = useMesh };
             if (_step.Count > 400) _step.Clear();
             standing = false;
             return now;
@@ -270,8 +281,8 @@ namespace RDR2Coop.Mod
                 standing = true;
                 return now;
             }
-            float blend = speed > 14f ? 4f : speed > 9f ? 3f : speed > 3.5f ? 2f : 1f;
-            if (!standing && lastTaskMs != 0 && now - lastTaskMs < HorseHoldMs && gap < 10f)
+            float blend = speed > 9f ? 3f : speed > 3.5f ? 2f : 1f;
+            if (!standing && lastTaskMs != 0 && now - lastTaskMs < HorseHoldMs && gap < 18f)
             {
                 Pace(rider, blend);
                 return lastTaskMs;

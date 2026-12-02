@@ -22,6 +22,8 @@ static class NetTests
         Run("heading blends the short way round", HeadingWrap);
         Run("stale and duplicate snapshots are dropped", DropsStale);
         Run("extrapolation is capped", ExtrapolationCapped);
+        Run("a galloping mount is not guessed far ahead", MountExtrapolationCapped);
+        Run("a map launch is a thrown ride, a gallop is not", RideGuardRules);
         Run("mounting snaps instead of blending", MountSnaps);
         Run("ride double: passengers are sent on foot, only riders carry", RideDoubleRules);
         Run("carrying: where a partner's load goes, odd values show nothing", CarryWhere);
@@ -2340,6 +2342,30 @@ static class NetTests
         i.Push(s, 1000);
         Near(i.Sample(1200).Position.X, 1f, "100 ms ahead");
         Near(i.Sample(9000).Position.X, 2.5f, "capped at 250 ms");
+    }
+
+    static void MountExtrapolationCapped()
+    {
+        var i = new Interpolator(delayMs: 0);
+        var s = At(1, 0);
+        s.Flags = StateFlags.Mounted;
+        s.MountPosition = new Vec3(1, 0, 0);
+        s.Velocity = new Vec3(20, 0, 0);
+        i.Push(s, 1000);
+        Near(i.Sample(1000 + 5000).MountPosition.X, 5f, "a mount is carried 200 ms, not the whole gap");
+    }
+
+    static void RideGuardRules()
+    {
+        var ground = new Vec3(10, 20, 30);
+        Check(!RideGuard.Thrown(ground, new Vec3(12, 20, 30.2f), new Vec3(8, 0, 0), 0.2f), "a gallop stays");
+        Check(RideGuard.Thrown(ground, new Vec3(10, 20, 80), new Vec3(0, 0, 0), 1f), "the map lifted them");
+        Check(RideGuard.Thrown(ground, new Vec3(80, 20, 30), new Vec3(0, 0, 0), 0.05f), "one packet cannot cross a field");
+        Check(!RideGuard.Thrown(ground, new Vec3(50, 20, 32), new Vec3(15, 0, 0), 3f), "three seconds of riding is still the ride");
+        var calm = RideGuard.Calm(new Vec3(0, 0, 40));
+        Check(calm.Z <= 6f, "upward speed is cut");
+        var nan = RideGuard.Calm(new Vec3(float.NaN, 0, 0));
+        Check(nan.X == 0f && nan.Y == 0f && nan.Z == 0f, "a bad velocity is stopped");
     }
 
     static void MountSnaps()

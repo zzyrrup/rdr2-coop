@@ -95,7 +95,15 @@ namespace RDR2Coop.Mod
             if ((step & StanceStep.Dive) != 0) { step &= ~StanceStep.Ragdoll; TASK.TASK_JUMP(ped, true); _diveCheckAt = now + 300; _diveKind = "a dive"; }   // one dive: a miss is not a ragdoll
             int cover = _moves.TakeCover();
             bool hold = MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet || MissionProbe.InMissionScene;
-            if (!hold && cover > 0) AICOVERPOINT.TASK_ENTER_COVER(ped);
+            if (!hold && cover > 0)
+            {
+                // Their cover, not whichever rock is nearest the stand-in.
+                // A different cover point is the slide through the wall.
+                float coverGap = Peds.Position(ped).DistanceTo(them);
+                if (coverGap > 1.2f && coverGap < 15f)
+                    ENTITY._SET_ENTITY_COORDS_AND_HEADING(ped, them, s.Heading, false, false, false);
+                AICOVERPOINT.TASK_ENTER_COVER(ped);
+            }
             if (!hold && cover < 0) AICOVERPOINT.TASK_EXIT_COVER(ped);
             if ((step & StanceStep.Evade) != 0)
             {

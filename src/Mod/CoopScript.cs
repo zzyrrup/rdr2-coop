@@ -50,6 +50,9 @@ namespace RDR2Coop.Mod
             public int AppliedMountHorse;
             public long BindSince;
             public bool BindSaid, QuietSaid, DeadSaid;
+            public Vec3 Anchor;
+            public long AnchorMs;
+            public bool HasAnchor, WildSaid;
             public int Fire, FireBlip;
         }
 
@@ -148,6 +151,9 @@ namespace RDR2Coop.Mod
         long _lastSendMs, _lastTickMs;
         PlayerState _sentState;
         bool _haveState;
+        long _resumeGap, _horseSafeUntil, _dismountGuardUntil;
+        int _horseSafe;
+        bool _wasRiding, _wildSent;
         long _drunkMs, _wantedMs;
         byte _drunkByte, _wantedShown;
         int _wantedMirrored = -1;
@@ -844,6 +850,7 @@ namespace RDR2Coop.Mod
                 // positions meanwhile, so give them a fresh 20 s before they count as away, and
                 // models asked for just before it their 15 s again.
                 Log($"tick gap {gap} ms (pause menu, alt-tab or loading)");
+                _resumeGap = gap;
                 foreach (var r in _remotes.Values) r.HeardMs = now;
                 _mirror.AfterGap();
                 foreach (var bm in _bubbleMirrors.Values) bm.AfterGap();
@@ -939,6 +946,18 @@ namespace RDR2Coop.Mod
 
             var me = Game.Player.Character;
             if (me == null || !me.Exists()) return;
+            if (_resumeGap != 0)
+            {
+                long resumed = _resumeGap;
+                _resumeGap = 0;
+                Unthrow(me, resumed, now);
+            }
+            if (_horseSafe != 0 && now > _horseSafeUntil)
+            {
+                try { if (Peds.Exists(_horseSafe)) ENTITY.SET_ENTITY_INVINCIBLE(_horseSafe, false); }
+                catch (Exception) { }
+                _horseSafe = 0;
+            }
             byte myId = _link.MyId;
             var myPos = ToNet(me.Position);
 
@@ -1025,6 +1044,7 @@ namespace RDR2Coop.Mod
             }
             if (now - _lastSendMs >= _sendEveryMs)
             {
+                long sinceSend = _lastSendMs == 0 ? 16 : now - _lastSendMs;
                 _lastSendMs = now;
                 Trace("tick: capture");
                 var s = Capture(me, now);
@@ -1079,6 +1099,48 @@ namespace RDR2Coop.Mod
                     s.VehicleId = 0;
                     s.Seat = 0;
                 }
+                if (_haveState)
+                {
+                    float dt = Math.Max(0.016f, sinceSend / 1000f);
+                    var from = (_sentState.Flags & StateFlags.Mounted) != 0 ? _sentState.MountPosition : _sentState.Position;
+                    var to = (s.Flags & StateFlags.Mounted) != 0 ? s.MountPosition : s.Position;
+                    if (RideGuard.Thrown(from, to, s.Velocity, dt))
+                    {
+                        s.Position = _sentState.Position;
+                        s.MountPosition = _sentState.MountPosition;
+                        s.Heading = _sentState.Heading;
+                        s.MountHeading = _sentState.MountHeading;
+                        s.Velocity = default(Vec3);
+                        s.Flags = (s.Flags & ~StateFlags.Mounted) | (_sentState.Flags & StateFlags.Mounted);
+                        s.MountModel = _sentState.MountModel;
+                        if (!_wildSent)
+                        {
+                            _wildSent = true;
+                            Log("map: kept the last position; the ride had been thrown");
+                        }
+                    }
+                    else _wildSent = false;
+                }
+                s.Velocity = RideGuard.Calm(s.Velocity);
+                bool ridingNow = (s.Flags & StateFlags.Mounted) != 0;
+                if (_wasRiding && !ridingNow && !MissionProbe.EntityHold && !MissionProbe.RestartHold
+                    && !MissionProbe.HostQuiet && !MissionProbe.InMissionScene)
+                {
+                    int left = 0;
+                    try { left = PED._GET_LAST_MOUNT(me.Handle); }
+                    catch (Exception) { left = 0; }
+                    if (left != 0) HorseDup.Arm(left, now);
+                    try { PED.SET_PED_CONFIG_FLAG(me.Handle, 307, true); }
+                    catch (Exception) { }
+                    _dismountGuardUntil = now + 4000;
+                }
+                if (_dismountGuardUntil != 0 && now > _dismountGuardUntil)
+                {
+                    try { PED.SET_PED_CONFIG_FLAG(me.Handle, 307, false); }
+                    catch (Exception) { }
+                    _dismountGuardUntil = 0;
+                }
+                _wasRiding = ridingNow;
                 _sentState = s;
                 _haveState = true;
                 _link.SendState(s);
@@ -1144,6 +1206,30 @@ namespace RDR2Coop.Mod
                 Blips.Remove(ref r.FarBlip);   // close enough: the puppet carries their marker
                 r.FarMission = false;
                 var st = r.Interp.Sample(now);
+                st.Velocity = RideGuard.Calm(st.Velocity);
+                var stood = st.Mounted ? st.MountPosition : st.Position;
+                if (r.HasAnchor)
+                {
+                    float dt = Math.Max(0.016f, (now - r.AnchorMs) / 1000f);
+                    if (RideGuard.Thrown(r.Anchor, stood, st.Velocity, dt))
+                    {
+                        if (st.Mounted) st.MountPosition = r.Anchor;
+                        else st.Position = r.Anchor;
+                        st.Velocity = default(Vec3);
+                        if (!r.WildSaid)
+                        {
+                            r.WildSaid = true;
+                            Log($"{_link.NameOf(kv.Key)}: ignored a jump (the map, or a packet that skipped)");
+                        }
+                    }
+                    else
+                    {
+                        if (Vec3.Distance(r.Anchor, stood) > 0.5f) r.AnchorMs = now;
+                        r.Anchor = stood;
+                        r.WildSaid = false;
+                    }
+                }
+                else { r.Anchor = stood; r.AnchorMs = now; r.HasAnchor = true; }
                 if (r.Puppet == null || r.Puppet.PedModel != st.PedModel)
                 {
                     Trace($"puppet {kv.Key}: spawn");
@@ -1669,6 +1755,52 @@ namespace RDR2Coop.Mod
                 foreach (var m in _bubbleMirrors.Values) m.Hold(ped, until);
         }
 
+        // The pause map lifts the rider and the horse. The script does not tick
+        // while the map is open, so the first tick back is the one that finds
+        // them in the air. Put the ride back where it was, and get the horse up.
+        void Unthrow(Ped me, long gap, long now)
+        {
+            if (!_haveState || gap < 2000 || gap > 20000) return;
+            var was = (_sentState.Flags & StateFlags.Mounted) != 0 ? _sentState.MountPosition : _sentState.Position;
+            int horse = 0;
+            try
+            {
+                if (me.IsOnMount && me.CurrentMount != null && me.CurrentMount.Exists()) horse = me.CurrentMount.Handle;
+                if (horse == 0) horse = PED._GET_LAST_MOUNT(me.Handle);
+            }
+            catch (Exception) { horse = 0; }
+            var here = Peds.Exists(horse) ? ToNet(Peds.Position(horse)) : ToNet(me.Position);
+            var vel = Peds.Exists(horse) ? ToNet(ENTITY.GET_ENTITY_VELOCITY(horse, 0)) : ToNet(me.Velocity);
+            bool dead = Peds.Exists(horse) && ENTITY.IS_ENTITY_DEAD(horse);
+            bool thrown = RideGuard.Thrown(was, here, vel, gap / 1000f);
+            if (!thrown && !(dead && (_sentState.Flags & StateFlags.Mounted) != 0 && me.Position.Z > ToGame(was).Z + 8f))
+                return;
+            var back = ToGame(was);
+            try
+            {
+                ENTITY.SET_ENTITY_VELOCITY(me.Handle, new Vector3(0f, 0f, 0f));
+                if (Peds.Exists(horse))
+                {
+                    ENTITY.SET_ENTITY_VELOCITY(horse, new Vector3(0f, 0f, 0f));
+                    ENTITY.SET_ENTITY_COORDS(horse, back, false, false, false, false);
+                    if (ENTITY.IS_ENTITY_DEAD(horse))
+                    {
+                        PED.RESURRECT_PED(horse);
+                        ENTITY.SET_ENTITY_HEALTH(horse, Math.Max(100, ENTITY.GET_ENTITY_MAX_HEALTH(horse, false)), 0);
+                    }
+                    ENTITY.SET_ENTITY_INVINCIBLE(horse, true);
+                    _horseSafe = horse;
+                    _horseSafeUntil = now + 8000;
+                    if (me.IsOnMount && PED.GET_MOUNT(me.Handle) != horse)
+                        PED.SET_PED_ONTO_MOUNT(me.Handle, horse, -1, true);
+                }
+                if (!me.IsOnMount)
+                    ENTITY.SET_ENTITY_COORDS(me.Handle, back, false, false, false, false);
+                Log("map: the ride was thrown while the map was open; put back, and the horse is up");
+            }
+            catch (Exception ex) { Log("map: could not put the ride back: " + ex.Message); }
+        }
+
         // The horse she is on, right now. Not a scan of script peds: the last
         // saved state was where the ride got pulled back to.
         void RefreshRide(long now)
@@ -1749,6 +1881,7 @@ namespace RDR2Coop.Mod
             s.Drunk = (byte)(drunk * 255f);
             bool horseHeld = MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet
                 || MissionProbe.InMissionScene || MissionProbe.ReleaseTick;
+            if (!horseHeld) HorseCare.Fill(ref s, me.Handle);
             if (horseHeld)
             {
                 s.HorseHealth = _sentState.HorseHealth;

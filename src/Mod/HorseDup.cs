@@ -10,8 +10,8 @@ namespace RDR2Coop.Mod
 {
     static class HorseDup
     {
-        const int WatchMs = 4000;
-        const float Near = 8f;
+        const int WatchMs = 8000;
+        const float Near = 14f;
 
         struct Watch
         {
@@ -32,9 +32,11 @@ namespace RDR2Coop.Mod
             if (!Peds.Exists(horse) || !PED._IS_THIS_MODEL_A_HORSE(ENTITY.GET_ENTITY_MODEL(horse))) return;
             var at = Peds.Position(horse);
             var known = new HashSet<int>();
-            foreach (int h in EntityScan.Peds(new[] { at }, 12f))
+            foreach (int h in EntityScan.Peds(new[] { at }, 30f))
                 if (Peds.Exists(h) && PED._IS_THIS_MODEL_A_HORSE(ENTITY.GET_ENTITY_MODEL(h))) known.Add(h);
             known.Add(horse);
+            try { known.Add(PED._GET_LAST_MOUNT(PLAYER.PLAYER_PED_ID())); }
+            catch (System.Exception) { }
             int active = 0;
             Vector3 activeAt = at;
             try
@@ -81,7 +83,13 @@ namespace RDR2Coop.Mod
                     // Their own saddle horse warps in beside the one they just left.
                     // It goes back to where it was standing. A new horse of the same
                     // breed is the extra the game spawned, and that one goes.
-                    if (h == riding) continue;   // the horse she is on: moving it back is the ride stopping
+                    // Getting off put her on a horse that was not there. That one is the extra.
+                    if (h == riding)
+                    {
+                        if (w.Known.Contains(h) || h == w.Active) continue;
+                        try { PED._REMOVE_PED_FROM_MOUNT(me, true, false); }
+                        catch (System.Exception) { continue; }
+                    }
                     if (h == w.Active)
                     {
                         var nowAt = Peds.Position(h);
@@ -97,7 +105,7 @@ namespace RDR2Coop.Mod
                         }
                         continue;
                     }
-                    if (ENTITY.GET_ENTITY_MODEL(h) != w.Model) continue;
+                    if (h != riding && ENTITY.GET_ENTITY_MODEL(h) != w.Model) continue;
                     if (Peds.Ours.Contains(h) || WaitingHorses.IsWaiting(h)) continue;
                     if (PED._GET_VEHICLE_DRAFT_HORSE_IS_ATTACHED_TO(h) != 0) continue;
                     int rider = 0;
