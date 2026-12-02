@@ -1919,7 +1919,11 @@ namespace RDR2Coop.Mod
         }
 
         // The weapon actually in the hand. A gun in the holster is not one.
-        // Not called on a hold tick.
+        // The lasso sits on attach point 5 (WEAPON_ATTACH_POINT_LASSO). Point 0
+        // never sees it, so the other screen never got the coil or the swing.
+        // RDO's rope catch is the NetworkLassoAttach event; the swing is this
+        // weapon plus the aim, and spd_swampweirdo1 / spd_sunworshipper1 name
+        // the reaction PLAYER_LASSO_SWINGING. Not called on a hold tick.
         static unsafe uint WeaponInHand(int ped)
         {
             uint unarmed = MISC.GET_HASH_KEY("WEAPON_UNARMED");
@@ -1927,6 +1931,10 @@ namespace RDR2Coop.Mod
             {
                 uint held = WEAPON._GET_PED_CURRENT_HELD_WEAPON(ped);
                 if (held != 0 && held != unarmed) return held;
+                uint coil = 0;
+                if (WEAPON.GET_CURRENT_PED_WEAPON(ped, &coil, true, 5, false)
+                    && coil != 0 && coil != unarmed && WEAPON._IS_WEAPON_LASSO(coil))
+                    return coil;
                 if (!WEAPON.IS_PED_ARMED(ped, 7)) return 0;
             }
             catch (Exception) { }

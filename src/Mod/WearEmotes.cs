@@ -81,7 +81,27 @@ namespace RDR2Coop.Mod
                 if (_once[i].Ped == ped && _once[i].Tick == tick) return;
             _once[_onceAt] = (ped, tick);
             _onceAt = (_onceAt + 1) % _once.Length;
+            // The packs RDO applies on the ped that got hit, so the other screen
+            // shows the same gore. PD_Blood_Spray_FRONT_V1 is beat_chain_gang,
+            // beat_corpse_cart and beat_torch_procession. The face packs are
+            // beat_corpse_cart / beat_torch_procession. PD_Ped_Throat_slash,
+            // PD_Face_Splatter, PD_Fall_death and PD_BulletFatalShotgun_Enemy
+            // are the same family.
             PED.APPLY_PED_DAMAGE_PACK(ped, "PD_Blood_Spray", 0f, head ? 1.6f : 1f);
+            PED.APPLY_PED_DAMAGE_PACK(ped, "PD_Blood_Spray_FRONT_V1", 0f, 1f);
+            if (head)
+            {
+                PED.APPLY_PED_DAMAGE_PACK(ped, "PD_Face_Splatter", 0f, 1f);
+                PED.APPLY_PED_DAMAGE_PACK(ped, (ped & 1) == 0 ? "PD_Blood_face_right" : "PD_Blood_face_left", 0f, 1f);
+            }
+            if (weapon != 0 && WEAPON.IS_WEAPON_MELEE_WEAPON(weapon))
+                PED.APPLY_PED_DAMAGE_PACK(ped, "PD_Ped_Throat_slash", 0f, 1f);
+            if (ENTITY.IS_ENTITY_DEAD(ped))
+            {
+                if (!head) PED.APPLY_PED_DAMAGE_PACK(ped, "PD_Fall_death", 0f, 1f);
+                if (weapon != 0 && WEAPON.IS_WEAPON_SHOTGUN(weapon))
+                    PED.APPLY_PED_DAMAGE_PACK(ped, "PD_BulletFatalShotgun_Enemy", 0f, 1f);
+            }
             Splat(ped, head ? Hit.HeadBone : 0);
             _ped = ped;
             _ms = Environment.TickCount;
