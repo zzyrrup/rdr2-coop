@@ -68,6 +68,7 @@ namespace RDR2Coop.Mod
             if (now - _seenMs > 250) Stop(ref lastTaskMs);   // it rode, sat or lay down meanwhile: start afresh
             _seenMs = now;
             if (Lasso(ped, s, now, false, false)) { lastTaskMs = now; return true; }
+            if (LassoThrow.IsLasso(s.Weapon)) return Stop(ref lastTaskMs);
             if (Activities.RodHash != 0 && s.Weapon == Activities.RodHash) return Stop(ref lastTaskMs);   // fishing is not a fight
             if (!Visuals.Aiming || (s.Pose & PoseFlags.Aiming) == 0 || s.Weapon == 0) return Stop(ref lastTaskMs);
             if (now < _nextMs) return _aiming;
@@ -245,13 +246,20 @@ namespace RDR2Coop.Mod
             return true;
         }
         uint _whyLogged, _mismatchLogged;
-        bool _lassoWas, _lassoSpin, _lassoSaidSpin, _lassoSaidThrow, _coilSaid, _coilMiss;
+        bool _lassoWas, _lassoSpin, _lassoSaidThrow, _coilSaid, _coilMiss;
         long _lassoUntil, _lassoNext, _coilWait;
-        Vec3 _lassoAt;
+
+        // Standing lasso aim from the game's own horseback lasso set. A gun aim
+        // does not play it: the 11:00 log ordered that aim and both screens
+        // still only saw the coil in the hand.
+        const string LassoAimDict = "veh_horseback@aim@front@special@lasso@base@reelin_lead";
+        const string LassoAimClip = "stn_aim_0";
+        const int LassoAimFlags = 1 | 8 | 16;   // AF_LOOPING | AF_UPPERBODY | AF_SECONDARY
 
         // The spin, then the throw, on this stand-in. On foot, on a horse, and from
         // either seat. A shared seat is not cleared: the other rider stays on.
-        // A quiet hold does not start it.
+        // A quiet hold does not start it. No hidden body: that spawn is what a
+        // throw at "nobody" used, and the host died in that session.
         bool Lasso(int ped, PlayerState s, long now, bool onHorse, bool driveHorse)
         {
             bool quiet = MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet
@@ -266,8 +274,6 @@ namespace RDR2Coop.Mod
                 return now < _lassoUntil;
             }
             if (tying || !lasso) { StopLasso(ped, onHorse); return false; }
-            // The spin is the aim task, and it only shows when a coil object
-            // exists. A hash with an empty hand is what the last clip showed.
             if (!Peds.DrawLasso(ped, s.Weapon))
             {
                 if (_coilWait == 0) _coilWait = now;
@@ -286,60 +292,57 @@ namespace RDR2Coop.Mod
                     ? $"lasso: the coil object is in the stand-in's hand ({coil})"
                     : "lasso: the game did not spawn the coil, so the lasso weapon object is on the hand");
             }
-            DropMiss(ped, now, catching);
             bool toss = LassoThrow.Throw(_lassoWas, winding, true);
             _lassoWas = winding;
-            // A stand-in that is off the packet keeps walking. The spin waits until they are here,
-            // and the edge is already stored, so the throw is not lost.
             var packet = CoopScript.ToGame(onHorse && s.Mounted ? s.MountPosition : s.Position);
             int body = onHorse && PED.IS_PED_ON_MOUNT(ped) ? PED.GET_MOUNT(ped) : ped;
             if (body == 0) body = ped;
-            if (Peds.Position(body).DistanceTo(packet) > 3f) return false;
-            if (catching || toss)
+            if (Peds.Position(body).DistanceTo(packet) > 8f)
+                ENTITY._SET_ENTITY_COORDS_AND_HEADING(body, packet, s.Heading, false, false, false);
+            if (toss) _lassoUntil = now + 2000;
+            if (catching || now < _lassoUntil)
             {
-                if (now < _lassoUntil) return true;
+                StopWind(ped);
                 var at = LassoPoint(ped, s);
-                int mark = catching ? LassoMark(ped, at, 12f) : LassoMark(ped, at, 4f);
-                if (LassoPlay.AtPerson(mark != 0))
+                int mark = LassoMark(ped, at, 12f);
+                if (mark != 0 && PED._GET_LASSOER_OF_PED(mark) == ped) return true;
+                if (mark != 0 && now >= _lassoNext)
                 {
+                    PED.SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(ped, false);
+                    PED.SET_PED_KEEP_TASK(ped, true);
                     PED._SET_PED_CAN_BE_LASSOED(mark, true);
                     PED.SET_PED_CAN_RAGDOLL(mark, true);
                     PED.SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(mark, false);
                     TASK.TASK_LASSO_PED(ped, mark);
-                    _attempt = mark;
-                    _attemptUntil = now + 1100;
+                    _lassoNext = now + 800;
+                    if (!_lassoSaidThrow) { _lassoSaidThrow = true; CoopScript.Log("lasso: the throw goes for someone"); }
                 }
-                else if (LassoPlay.AtEmpty(true, false))
-                    ThrowEmpty(ped, at, now);
-                _lassoUntil = now + 900;
-                _lassoSpin = false;
-                if (!_lassoSaidThrow) { _lassoSaidThrow = true; CoopScript.Log(mark != 0 ? "lasso: the throw goes for someone" : "lasso: the throw misses"); }
+                else if (mark == 0 && !_lassoSaidThrow)
+                {
+                    _lassoSaidThrow = true;
+                    CoopScript.Log("lasso: the throw has no one in reach");
+                }
                 return true;
             }
-            if (now < _lassoUntil) return true;
             if (!winding) { StopLasso(ped, onHorse); return false; }
-            if (_lassoSpin && now < _lassoNext && !Aim.Moved(CoopScript.ToNet(Peds.Position(ped)), _lassoAt, s.AimAt)) return true;
-            _lassoNext = now + 1000;
-            var aim = LassoPoint(ped, s);
-            if (driveHorse && s.Mounted && s.Velocity.Length >= 0.3f)
+            PED.SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(ped, false);
+            if (!ENTITY.IS_ENTITY_PLAYING_ANIM(ped, LassoAimDict, LassoAimClip, 3))
             {
-                float speed = s.Velocity.Length;
-                float blend = speed > 14f ? 4f : speed > 9f ? 3f : speed > 3.5f ? 2f : 1f;
-                var to = CoopScript.ToGame(s.MountPosition + s.Velocity * 0.6f);
-                Function.Call(GoWhileAiming, ped, to.X, to.Y, to.Z, aim.X, aim.Y, aim.Z, blend,
-                              false, 0.5f, 0.5f, false, 0, false, BurstFire, 0);
+                if (!STREAMING.HAS_ANIM_DICT_LOADED(LassoAimDict)) STREAMING.REQUEST_ANIM_DICT(LassoAimDict);
+                else TASK.TASK_PLAY_ANIM(ped, LassoAimDict, LassoAimClip, 8f, -8f, -1, LassoAimFlags, 0f, false, 0, false, "", false);
             }
-            else if (!onHorse && s.Velocity.Length >= 0.3f)
+            if (!_lassoSpin)
             {
-                var to = CoopScript.ToGame(s.Position + s.Velocity * 0.5f);
-                Function.Call(GoWhileAiming, ped, to.X, to.Y, to.Z, aim.X, aim.Y, aim.Z, s.Velocity.Length > 2.2f ? 2f : 1f,
-                              false, 0.2f, 0.2f, false, 0, false, BurstFire, 0);
+                _lassoSpin = true;
+                CoopScript.Log("lasso: wind-up clip on the stand-in");
             }
-            else TASK.TASK_AIM_GUN_AT_COORD(ped, aim, -1, false, false);
-            _lassoSpin = true;
-            _lassoAt = s.AimAt;
-            if (!_lassoSaidSpin) { _lassoSaidSpin = true; CoopScript.Log("lasso: wind-up on the stand-in"); }
             return true;
+        }
+
+        void StopWind(int ped)
+        {
+            if (ENTITY.IS_ENTITY_PLAYING_ANIM(ped, LassoAimDict, LassoAimClip, 3))
+                TASK.STOP_ANIM_TASK(ped, LassoAimDict, LassoAimClip, 8f);
         }
 
         void StopLasso(int ped, bool onHorse)
@@ -347,6 +350,7 @@ namespace RDR2Coop.Mod
             _lassoWas = false;
             _coilWait = 0;
             Peds.StowCoil(ped);
+            StopWind(ped);
             if (!_lassoSpin) return;
             _lassoSpin = false;
             if (onHorse) WEAPON._HOLSTER_PED_WEAPONS(ped, false, false, false, false);
@@ -363,52 +367,18 @@ namespace RDR2Coop.Mod
         {
             int me = PLAYER.PLAYER_PED_ID();
             int mount = PED.IS_PED_ON_MOUNT(ped) ? PED.GET_MOUNT(ped) : 0;
+            var stand = Peds.Position(ped);
             int victim = 0;
             float best = reach;
-            foreach (int h in EntityScan.Peds(new[] { at }, best))
+            foreach (int h in EntityScan.Peds(new[] { at, stand }, best))
             {
                 if (h == ped || h == me || h == mount || !Peds.Exists(h) || ENTITY.IS_ENTITY_DEAD(h)) continue;
                 float d = Peds.Position(h).DistanceTo(at);
-                if (d >= best) continue;
-                best = d;
-                victim = h;
+                float beside = Peds.Position(h).DistanceTo(stand);
+                if (d < best) { best = d; victim = h; }
+                else if (beside < best) { best = beside; victim = h; }
             }
             return victim;
-        }
-
-        int _decoy;
-        long _decoyUntil;
-        int _attempt;
-        long _attemptUntil;
-
-        // The rope at nobody. A hidden body at the aim point takes the throw,
-        // cannot be caught, and is gone once the rope has fallen.
-        void ThrowEmpty(int ped, Vector3 at, long now)
-        {
-            if (_decoy != 0 && Peds.Exists(_decoy)) Peds.Delete(_decoy);
-            _decoy = Peds.Spawn(ENTITY.GET_ENTITY_MODEL(ped), at, ENTITY.GET_ENTITY_HEADING(ped));
-            if (_decoy == 0) return;
-            ENTITY.SET_ENTITY_VISIBLE(_decoy, false);
-            ENTITY.SET_ENTITY_INVINCIBLE(_decoy, true);
-            ENTITY.FREEZE_ENTITY_POSITION(_decoy, true);
-            PED._SET_PED_CAN_BE_LASSOED(_decoy, false);
-            PED.SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(_decoy, true);
-            TASK.TASK_LASSO_PED(ped, _decoy);
-            _decoyUntil = now + 1100;
-        }
-
-        // A rope that did not take. The throw has played; the catch is let go.
-        void DropMiss(int ped, long now, bool catching)
-        {
-            if (_decoy != 0 && now >= _decoyUntil)
-            {
-                if (Peds.Exists(_decoy)) Peds.Delete(_decoy);
-                _decoy = 0;
-            }
-            if (_attempt == 0 || catching || now < _attemptUntil) return;
-            if (Peds.Exists(_attempt) && PED._GET_LASSOER_OF_PED(_attempt) == ped)
-                TASK.CLEAR_PED_TASKS(ped, false, false);
-            _attempt = 0;
         }
 
         bool Stop(ref long lastTaskMs)

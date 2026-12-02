@@ -458,12 +458,20 @@ namespace RDR2Coop.Mod
                 || MissionProbe.InMissionScene || MissionProbe.ReleaseTick)
                 return _lassoing && now - _lassoMs < 1200 && NearPacket(s);
             if (!Peds.DrawLasso(_ped, s.Weapon)) return false;
-            if (_lassoing && now - _lassoMs < 1200) return NearPacket(s);
             int victim = LassoVictim(s, _lassoVictim);
-            if (victim == 0) return false;
-            if (PED.IS_PED_LASSOED(victim) || PED.IS_PED_HOGTIED(victim)) return false;
+            if (victim != 0 && PED._GET_LASSOER_OF_PED(victim) == _ped)
+            {
+                _lassoing = true;
+                _lassoVictim = victim;
+                return true;
+            }
+            if (_lassoing && now - _lassoMs < 800) return true;
+            if (victim == 0 || PED.IS_PED_HOGTIED(victim)) return false;
+            PED.SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(_ped, false);
+            PED.SET_PED_KEEP_TASK(_ped, true);
             PED.SET_PED_CAN_RAGDOLL(victim, true);
             PED._SET_PED_CAN_BE_LASSOED(victim, true);
+            PED.SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(victim, false);
             TASK.TASK_LASSO_PED(_ped, victim);
             _lassoing = true;
             _lassoVictim = victim;
@@ -531,7 +539,10 @@ namespace RDR2Coop.Mod
                 victim = h;
             }
             if (victim == 0) return false;
+            PED.SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(_ped, false);
+            PED.SET_PED_KEEP_TASK(_ped, true);
             PED._SET_PED_CAN_BE_LASSOED(victim, true);
+            PED.SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(victim, false);
             TASK.TASK_HOGTIEABLE(victim);
             TASK.TASK_HOGTIE_TARGET_PED(_ped, victim);
             _hogtying = true;
@@ -599,9 +610,11 @@ namespace RDR2Coop.Mod
                 Pull(s, victim);
                 return true;
             }
+            PED.SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(_ped, false);
+            PED.SET_PED_KEEP_TASK(_ped, true);
             PED.SET_PED_CAN_RAGDOLL(victim, true);
             PED._SET_PED_CAN_BE_LASSOED(victim, true);
-            PED.SET_PED_LASSO_HOGTIE_FLAG(victim, 0, true);
+            PED.SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(victim, false);
             TASK.TASK_LASSO_PED(_ped, victim);
             _dragging = true;
             _dragMs = now;
