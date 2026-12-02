@@ -42,6 +42,7 @@ namespace RDR2Coop.Mod
         uint _greet, _antag, _whistle;
         long _lipsMs = -1000, _lipsSend = -1000, _heardUntil;
         int _roadAt;
+        bool _roadSaid;
         string _lipsSent;
         bool _lipsPlayer, _lipsWas, _guestLips;
         PossePlay.Speaker[] _lips;
@@ -477,6 +478,11 @@ namespace RDR2Coop.Mod
         {
             if (now - _lipsMs < 400 || myPed == 0) return;
             _lipsMs = now;
+            if (!_roadSaid)
+            {
+                _roadSaid = true;
+                CoopScript.Log("speech: the road is up, listening for lines");
+            }
             AskSpeechText();
             bool player = false;
             int other = 0;
@@ -699,14 +705,19 @@ namespace RDR2Coop.Mod
             return AUDIO._IS_PED_IN_ANY_CONVERSATION(ped, false);
         }
 
+        // A guest joined while the world was still coming in. The speech scan
+        // waits. Three sessions died on that scan about 20 s after the script
+        // started, which is when it used to begin, with the guest already here.
+        public void HoldLines(int ms)
+        {
+            int until = Environment.TickCount + (ms < 1000 ? 1000 : ms);
+            if (_roadAt == 0 || unchecked(until - _roadAt) > 0) _roadAt = until;
+        }
+
         // The load is still bringing the world in for a while after the screen
         // looks up. Asking who is talking in that window closed her game.
         public bool LiveLines()
         {
-            // No natives for the first 20 s. The load is still finishing, and a
-            // question here is on the same frames as a guest's stand-in appearing.
-            if (_roadAt == 0) _roadAt = Environment.TickCount + 20000;
-            if (unchecked(Environment.TickCount - _roadAt) < 0) return false;
             try
             {
                 var me = Game.Player.Character;
@@ -715,7 +726,10 @@ namespace RDR2Coop.Mod
                 if (STREAMING.IS_LOAD_SCENE_ACTIVE()) return false;
             }
             catch (Exception) { return false; }
-            return true;
+            // The clock starts once the screen is actually up, not from the
+            // first tick of a load. A guest pushes it out further (HoldLines).
+            if (_roadAt == 0) _roadAt = Environment.TickCount + 20000;
+            return unchecked(Environment.TickCount - _roadAt) >= 0;
         }
 
         // A person near Arthur with a sentence actually playing. A conversation

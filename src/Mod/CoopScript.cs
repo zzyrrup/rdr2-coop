@@ -152,6 +152,8 @@ namespace RDR2Coop.Mod
         PlayerState _sentState;
         bool _haveState;
         bool _wildSent;
+        Vec3 _rejectAt;
+        long _rejectSince;
         long _drunkMs, _wantedMs;
         byte _drunkByte, _wantedShown;
         int _wantedMirrored = -1;
@@ -714,6 +716,7 @@ namespace RDR2Coop.Mod
                     if (id == _link.MyId || before.Contains(id)) continue;
                     arrived = true;
                     _hostWorld?.OnRosterBack(id);   // back on the diff stream; no world swap and no save
+                    _posse.HoldLines(45000);   // the speech ped scan was closing her as the guest arrived
                 }
                 if (MissionProbe.StoryMission)
                 {
@@ -1091,20 +1094,35 @@ namespace RDR2Coop.Mod
                     var to = (s.Flags & StateFlags.Mounted) != 0 ? s.MountPosition : s.Position;
                     if (RideGuard.Thrown(from, to, s.Velocity, dt))
                     {
-                        s.Position = _sentState.Position;
-                        s.MountPosition = _sentState.MountPosition;
-                        s.Heading = _sentState.Heading;
-                        s.MountHeading = _sentState.MountHeading;
-                        s.Velocity = default(Vec3);
-                        s.Flags = (s.Flags & ~StateFlags.Mounted) | (_sentState.Flags & StateFlags.Mounted);
-                        s.MountModel = _sentState.MountModel;
-                        if (!_wildSent)
+                        // A map launch keeps moving. Standing at the new spot for a
+                        // second, without a climb, is a real teleport (the guest
+                        // taking the host's world). Sending the old spot forever
+                        // left them off her screen.
+                        bool climb = to.Z - from.Z > 18f;
+                        if (_rejectSince == 0 || Vec3.Distance(_rejectAt, to) > 3f)
                         {
-                            _wildSent = true;
-                            Log("map: kept the last position; the ride had been thrown");
+                            _rejectAt = to;
+                            _rejectSince = now;
                         }
+                        bool settled = !climb && now - _rejectSince >= 1000;
+                        if (!settled)
+                        {
+                            s.Position = _sentState.Position;
+                            s.MountPosition = _sentState.MountPosition;
+                            s.Heading = _sentState.Heading;
+                            s.MountHeading = _sentState.MountHeading;
+                            s.Velocity = default(Vec3);
+                            s.Flags = (s.Flags & ~StateFlags.Mounted) | (_sentState.Flags & StateFlags.Mounted);
+                            s.MountModel = _sentState.MountModel;
+                            if (!_wildSent)
+                            {
+                                _wildSent = true;
+                                Log("map: kept the last position; the ride had been thrown");
+                            }
+                        }
+                        else _rejectSince = 0;
                     }
-                    else _wildSent = false;
+                    else { _wildSent = false; _rejectSince = 0; }
                 }
                 s.Velocity = RideGuard.Calm(s.Velocity);
                 _sentState = s;
