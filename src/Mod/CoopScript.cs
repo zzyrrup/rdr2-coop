@@ -828,6 +828,22 @@ namespace RDR2Coop.Mod
             _missionRoles.Tick(now);
             _missionRec?.Tick(now, h => _remotes.Values.Any(r => r.Puppet != null && r.Puppet.Handle == h) ? "partner" : null);
             _missionBlock.Tick(!Sync.OwnMissionsAsGuest && _link != null && _link.State == LinkState.Connected && !_link.IAmHost, now);
+            if (_missionBlock.Killed)
+            {
+                // The thread is gone. The rest of this frame does not ask about
+                // peds or the scene. Her position still goes out, so she stays.
+                Trace("tick: own mission stopped");
+                _link.Poll(now);
+                if (!_link.IAmHost && _link.State == LinkState.Connected && _haveState && now - _lastSendMs >= _sendEveryMs)
+                {
+                    _lastSendMs = now;
+                    var held = _sentState;
+                    held.TimeMs = (int)now;
+                    _link.SendState(held);
+                }
+                _posse.Hold(_link, 0);
+                return;
+            }
             OwnMissionWarning(now);
             PlayerTruce.ClearIfStory();
             _tables.Tick(_link, now);

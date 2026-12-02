@@ -23,8 +23,9 @@ namespace RDR2Coop.Mod
         readonly HashSet<uint> _own = new HashSet<uint>();
         bool _on, _warned, _ownReady;
         long _lastScan, _lastStop;
-        int _quietUntil;
         string _stopped;
+        /// <summary>This tick ended the guest's own mission thread. The rest of the tick stays quiet.</summary>
+        public bool Killed { get; private set; }
 
         public bool On => _on;
 
@@ -36,6 +37,7 @@ namespace RDR2Coop.Mod
                 if (guest && !_warned) { _warned = true; CoopScript.Log("own missions NOT blocked as a guest: the script globals don't match this game build, so a mission started next to the host runs twice"); }
                 return;
             }
+            Killed = false;
             if (guest)
             {
                 if (!_on || now - _lastScan > RescanMs) { _lastScan = now; Block(); }
@@ -66,15 +68,16 @@ namespace RDR2Coop.Mod
         {
             if (MissionProbe.RestartHold || MissionProbe.EntityHold || MissionProbe.HostQuiet || MissionProbe.ScriptStarted) return;
             if (now - _lastStop < 500) return;
-            if (_quietUntil != 0 && unchecked((int)now - _quietUntil) < 0) return;
             _lastStop = now;
             // The load into story still owns these threads. Ending one while the
-            // screen is down never finishes that load. A story script beside the
-            // host's, once the player has control, is the second copy.
+            // screen is down never finishes that load. Once the world is up, a
+            // story script beside the host's is the second copy, including while
+            // the host's cutscene has the guest frozen.
             var me = Game.Player.Character;
-            if (me == null || !me.Exists() || !PLAYER.IS_PLAYER_CONTROL_ON(Game.Player.Handle)) return;
+            if (me == null || !me.Exists()) return;
             if (CAM.IS_SCREEN_FADED_OUT() || CAM.IS_SCREEN_FADING_IN() || CAM.IS_SCREEN_FADING_OUT()) return;
             if (STREAMING.IS_LOAD_SCENE_ACTIVE()) return;
+            if (!PLAYER.IS_PLAYER_CONTROL_ON(Game.Player.Handle) && !Cutscenes.Playing) return;
             EnsureOwn();
             if (_own.Count == 0) return;
             int killed = 0;
@@ -97,8 +100,10 @@ namespace RDR2Coop.Mod
                 return;
             }
             if (killed == 0) { _stopped = null; return; }
-            _quietUntil = System.Environment.TickCount + 45000;
-            MissionProbe.HoldRestart();
+            // Not an 8 s freeze, and not a gap where the script is allowed to
+            // come back. Standing on the start after her cutscene was that gap:
+            // the guest's own copy of the scene started.
+            Killed = true;
             string tag = which.ToString("X8");
             if (_stopped == tag) return;
             _stopped = tag;
