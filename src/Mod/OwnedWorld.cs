@@ -16,6 +16,8 @@ namespace RDR2Coop.Mod
         readonly int _intervalMs;
         uint _seq;
         long _lastSendMs;
+        WorldSnapshot _lastSent;
+        bool _haveSent, _saidResend;
         int _myHorse, _lastMount;
         HashSet<int> _vehicles = new HashSet<int>();
         long _lastCountLogMs;
@@ -28,6 +30,8 @@ namespace RDR2Coop.Mod
         // Shots are counted every frame: IS_PED_SHOOTING is true only around
         // the frame a bullet leaves, which 20 Hz snapshots would mostly miss.
         List<int> _tracked = new List<int>();
+        readonly HashSet<int> _pinned = new HashSet<int>();
+        bool _pinSaid;
         readonly Dictionary<int, byte> _shots = new Dictionary<int, byte>();
         readonly Dictionary<int, long> _lastShotMs = new Dictionary<int, long>();
         readonly HashSet<int> _wasShooting = new HashSet<int>();
@@ -50,10 +54,27 @@ namespace RDR2Coop.Mod
             _idNow = now;
             // A story cutscene owns these people. Scanning them, and deleting one the scene just made, closed the host
             // a second into SAL1_INT (the Valentine saloon, someone talking to Arthur). The guest is playing that scene.
-            if (MissionProbe.InMissionScene || MissionProbe.RestartHold || MissionProbe.EntityHold || MissionProbe.HostQuiet
+            // EntityHold stays on the prompt and label reads. A checkpoint used to stop
+            // this send for the whole fight: the next checkpoint reset the hold, so every
+            // mission left the guest with no one to fight. The first 8 s resends the last
+            // set, with no new questions about script peds. Then the live set goes out.
+            if (MissionProbe.InMissionScene || MissionProbe.HostQuiet
                 || MissionProbe.SceneSettling || MissionProbe.ReleaseTick)
             {
                 if (MissionProbe.InMissionScene) _tracked.Clear();
+                return;
+            }
+            if (MissionProbe.ScanHold)
+            {
+                Resend(link, followers, now);
+                return;
+            }
+            // A door shop still owns the people in that room. RedM would move the
+            // town to the player who is outside. Until then the last snapshot holds,
+            // and this frame does not ask the shop's peds anything.
+            if (CoopScript.DoorShop())
+            {
+                Resend(link, followers, now);
                 return;
             }
             CoopScript.Trace("owned: shots");
@@ -78,7 +99,7 @@ namespace RDR2Coop.Mod
 
             var scanAt = followerPositions.Select(CoopScript.ToGame).Concat(new[] { me.Position }).ToList();
             var candidates = new List<Candidate>();
-            foreach (int h in EntityScan.Peds(scanAt, EntitySelector.Radius))
+            foreach (int h in EntityScan.Peds(scanAt, EntitySelector.StayRadius))
             {
                 if (skip.Contains(h) || !Peds.Exists(h) || PED.IS_PED_A_PLAYER(h)) continue;
                 if (Skip.Contains(h)) continue;   // a linked game's copy (bubbles): theirs, not ours
@@ -105,7 +126,7 @@ namespace RDR2Coop.Mod
 
             var points = new List<Vec3>(followerPositions) { CoopScript.ToNet(me.Position) };
             // Bubbles: every linked game sends its own world, so each sends less the more there are (all of it to one, half to three).
-            var picked = EntitySelector.Pick(candidates, points, MirrorWorld.Bubbles ? WorldSnapshot.MaxEntities * 2 / (followers.Count + 1) : WorldSnapshot.MaxEntities);
+            var picked = EntitySelector.Pick(candidates, points, MirrorWorld.Bubbles ? WorldSnapshot.MaxEntities * 2 / (followers.Count + 1) : WorldSnapshot.MaxEntities, _tracked);
 
             CoopScript.Trace("owned: vehicles");
             // Vehicles: ours and the followers' first, then those carrying NPCs we send.
@@ -138,6 +159,7 @@ namespace RDR2Coop.Mod
             }
             var byHandle = new Dictionary<int, Candidate>();
             foreach (var c in candidates) byHandle[c.Handle] = c;
+            HoldInWorld(picked, byHandle);
 
             var trains = DescribeTrains(allVehicles, points);   // first: whoever sits in an engine rides in its copy
             int striking = 0;
@@ -159,12 +181,33 @@ namespace RDR2Coop.Mod
                     $"players at {string.Join(" ", points)}; followers {followers.Count}");
             }
             CoopScript.Trace("owned: send");
-            link.SendWorld(new WorldSnapshot { Seq = ++_seq, Entities = list, Vehicles = vehicles, Trains = trains });
+            var shot = new WorldSnapshot { Seq = ++_seq, Entities = list, Vehicles = vehicles, Trains = trains };
+            _lastSent = shot;
+            _haveSent = list.Count > 0;
+            _saidResend = false;
+            link.SendWorld(shot);
             if (LoggedThisTick || HoldNewcomer(followers.Count)) return;
             Reactions.Finish();
             SendLooks(link, picked, list, followers.Count, now);
             ShareWounds(link, picked, list, followers, meH);
             SendNames(link, picked, list, now);
+        }
+
+        // The checkpoint frame asks nothing new. The people already in the fight stay
+        // on the guest's screen until the live scan is safe again.
+        public void Keep(ServerLink link, long now) => Resend(link, null, now);
+
+        void Resend(ServerLink link, IDictionary<byte, Puppet> followers, long now)
+        {
+            if (!_haveSent || link == null || now - _lastSendMs < _intervalMs) return;
+            if (followers != null && followers.Count == 0) return;
+            _lastSendMs = now;
+            var shot = _lastSent;
+            shot.Seq = ++_seq;
+            link.SendWorld(shot);
+            if (_saidResend) return;
+            _saidResend = true;
+            CoopScript.Log("mission fight: the people already in it stay on the guest while the checkpoint settles");
         }
 
         // Names enRage gives our NPCs (nemeses, people met), for the partners'
@@ -264,6 +307,37 @@ namespace RDR2Coop.Mod
             }
         }
 
+        // Law, a body, or a mission face the owner already sent. The population
+        // stream is what deletes them on one screen. A mission entity stays while
+        // anyone in the session is still in RedM's bubble. Ambient townsfolk are left alone.
+        void HoldInWorld(List<int> picked, Dictionary<int, Candidate> byHandle)
+        {
+            var keep = new HashSet<int>();
+            foreach (int h in picked)
+            {
+                if (!byHandle.TryGetValue(h, out var c) || (!c.Hostile && !c.Dead && !c.Key)) continue;
+                if (!_pinned.Contains(h) && _pinned.Count >= 48) continue;
+                if (Peds.Exists(h) && !ENTITY.IS_ENTITY_A_MISSION_ENTITY(h))
+                {
+                    ENTITY.SET_ENTITY_AS_MISSION_ENTITY(h, true, true);
+                    _pinned.Add(h);
+                    if (!_pinSaid)
+                    {
+                        _pinSaid = true;
+                        CoopScript.Log("redm: the people in the fight stay in the world");
+                    }
+                }
+                if (_pinned.Contains(h)) keep.Add(h);
+            }
+            foreach (int h in _pinned.Where(id => !keep.Contains(id)).ToList())
+            {
+                _pinned.Remove(h);
+                if (!Peds.Exists(h)) continue;
+                int handle = h;
+                unsafe { ENTITY.SET_ENTITY_AS_NO_LONGER_NEEDED(&handle); }
+            }
+        }
+
         EntityState Describe(int h, Candidate c, int meH, byte myId, IDictionary<byte, Puppet> followers, long now, int striking)
         {
             var e = new EntityState
@@ -287,6 +361,11 @@ namespace RDR2Coop.Mod
             e.Outfit = PED._GET_PED_META_OUTFIT_HASH(h);
             if (!c.Dead) e.Action = ActionOf(h, out e.Scenario);
             if (!c.Dead && e.Action == EntityAction.None && h != 0 && h == striking) e.Action = EntityAction.Struck;
+            // A scared ped can still be marked as sitting a scenario. Sending that keeps
+            // the other screen in the old animation while this one is already running.
+            if (!c.Dead && (e.Flags & EntityFlags.Fleeing) != 0
+                && (e.Action == EntityAction.Scenario || e.Action == EntityAction.Cower || e.Action == EntityAction.Frozen))
+                e.Action = EntityAction.None;
             int veh = Peds.VehicleOf(h);
             if (veh != 0 && (_vehicles.Contains(veh) || (Sync.Trains && _trainIds.Contains(veh))))   // a wagon we send, or a train's engine
             {
@@ -450,6 +529,7 @@ namespace RDR2Coop.Mod
             }
             if (ENTITY.IS_ENTITY_DEAD(ped)) return;
             if (ped == (Game.Player.ActiveHorse?.Handle ?? 0)) return;   // never our own horse
+            if (ShopStaff.Is(ped)) return;   // the clerk's own script: damaging them closed the gunsmith
             int damage = hit.Bone == Hit.HeadBone ? Math.Max((int)hit.Damage, 1000) : hit.Damage;
             int me = Game.Player.Character.Handle;
             int inflictor = shooter?.Handle ?? 0;
@@ -551,6 +631,15 @@ namespace RDR2Coop.Mod
             }
         }
 
+        // The rope task only lands when the stand-in is next to the ped. Never the local player.
+        static void Beside(int ped, int target)
+        {
+            if (ped == 0 || ped == PLAYER.PLAYER_PED_ID() || !Peds.Exists(ped) || !Peds.Exists(target)) return;
+            var at = Peds.Position(target);
+            if (Peds.Position(ped).DistanceTo(at) <= 2.4f) return;
+            ENTITY.SET_ENTITY_COORDS(ped, new RDR2.Math.Vector3(at.X + 1.2f, at.Y, at.Z), false, false, false, false);
+        }
+
         // A guest hogtied or lassoed their copy of one of our NPCs: the real one gets the same rope.
         public void ApplyAction(GuestAction a, Puppet actor)
         {
@@ -562,7 +651,18 @@ namespace RDR2Coop.Mod
                 int caught = _ids.HandleFor(a.EntityId);
                 if (!Peds.Exists(caught) || ENTITY.IS_ENTITY_DEAD(caught) || PED.IS_PED_LASSOED(caught) || PED.IS_PED_HOGTIED(caught)) return;
                 int who = actor != null && actor.Exists ? actor.Handle : 0;
-                if (Peds.Exists(who)) TASK.TASK_LASSO_PED(who, caught);
+                PED._SET_PED_CAN_BE_LASSOED(caught, true);
+                PED.SET_PED_CAN_RAGDOLL(caught, true);
+                if (!MissionProbe.StoryMission)
+                    PED.SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(caught, false);
+                if (Peds.Exists(who))
+                {
+                    Beside(who, caught);
+                    Peds.DrawLasso(who, LassoThrow.Lasso);
+                    PED.SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(who, false);
+                    PED.SET_PED_KEEP_TASK(who, true);
+                    TASK.TASK_LASSO_PED(who, caught);
+                }
                 CoopScript.Log($"lassoed {ENTITY.GET_ENTITY_MODEL(caught):X8} for a guest");
                 return;
             }
@@ -596,7 +696,20 @@ namespace RDR2Coop.Mod
                     CoopScript.Log($"mission: ignored a guest hogtie on non-hostile {ENTITY.GET_ENTITY_MODEL(ped):X8}");
                     return;
                 }
-                TASK.TASK_KNOCKED_OUT_AND_HOGTIED(ped, 0f, 1);
+                PED._SET_PED_CAN_BE_LASSOED(ped, true);
+                PED.SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(ped, false);
+                int tier = actor != null && actor.Exists ? actor.Handle : 0;
+                if (Peds.Exists(tier))
+                {
+                    Beside(tier, ped);
+                    Peds.DrawLasso(tier, LassoThrow.Lasso);
+                    PED.SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(tier, false);
+                    PED.SET_PED_KEEP_TASK(tier, true);
+                    TASK.TASK_HOGTIEABLE(ped);
+                    TASK.TASK_HOGTIE_TARGET_PED(tier, ped);
+                }
+                if (!PED.IS_PED_HOGTIED(ped) && !PED.IS_PED_BEING_HOGTIED(ped))
+                    TASK.TASK_KNOCKED_OUT_AND_HOGTIED(ped, 0f, 1);
                 CoopScript.Log($"hogtied {ENTITY.GET_ENTITY_MODEL(ped):X8} for a guest");
                 return;
             }
@@ -641,17 +754,31 @@ namespace RDR2Coop.Mod
             var ps = guests.Where(p => p.Exists).ToList();
             foreach (int h in _tracked)
             {
-                if (!Peds.Exists(h) || ENTITY.IS_ENTITY_DEAD(h) || !PED.IS_PED_HUMAN(h) || PED.IS_PED_IN_COMBAT(h, 0)) { _seeingSince.Remove(h); continue; }
+                if (!Peds.Exists(h) || ENTITY.IS_ENTITY_DEAD(h) || !PED.IS_PED_HUMAN(h)) { _seeingSince.Remove(h); continue; }
                 int rel = PED.GET_RELATIONSHIP_BETWEEN_PEDS(h, me);
                 Puppet seen = null;
                 foreach (var p in ps)
                 {
                     if (Peds.Position(h).DistanceTo(p.Position) > SpotRange) continue;
+                    if (PED.IS_PED_IN_COMBAT(h, 0))
+                    {
+                        // Already on Arthur. Register the guest as well, so the
+                        // task the mission gave is not replaced and the guest is in it.
+                        PED.REGISTER_TARGET(h, p.Handle, true);
+                        if (now - _lastWatchLog > 5000)
+                        {
+                            _lastWatchLog = now;
+                            CoopScript.Log($"mission fight: {ENTITY.GET_ENTITY_MODEL(h):X8} also targets the guest");
+                        }
+                        seen = p;
+                        break;
+                    }
                     if (PED.IS_TARGET_PED_IN_PERCEPTION_AREA(h, p.Handle, -1f, -1f, -1f, -1f)
                         && ENTITY.HAS_ENTITY_CLEAR_LOS_TO_ENTITY(h, p.Handle, 17)
                         && PED.CAN_PED_SEE_ENTITY(h, p.Handle, true, false) == 1) { seen = p; break; }
                 }
                 if (seen == null) { _seeingSince.Remove(h); continue; }
+                if (PED.IS_PED_IN_COMBAT(h, 0)) { _seeingSince.Remove(h); continue; }
                 if (rel < 4)   // 4 dislike, 5 hate: only those raise the alarm
                 {
                     if (now - _lastWatchLog > 5000) { _lastWatchLog = now; CoopScript.Log($"stealth: {ENTITY.GET_ENTITY_MODEL(h):X8} sees a guest but its relationship to us is {rel}: ignored"); }

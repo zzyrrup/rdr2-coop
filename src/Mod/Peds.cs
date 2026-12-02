@@ -16,8 +16,8 @@ namespace RDR2Coop.Mod
 
         // RDO corrects a remote ped on a coarse tick and lets the walk play.
         // Restarting the task every frame is what made copies slide and cut through cover.
-        const int MeshHoldMs = 800;
-        const int HorseHoldMs = 450;
+        const int MeshHoldMs = 200;    // the route refreshes five times a second; a new task every packet is what slid them
+        const int HorseHoldMs = 200;
         struct Step { public float Gap; public bool Mesh; }
         static readonly Dictionary<int, Step> _step = new Dictionary<int, Step>();
         static bool _meshSaid;
@@ -61,10 +61,86 @@ namespace RDR2Coop.Mod
 
         public static bool Exists(int ped) => ped != 0 && ENTITY.DOES_ENTITY_EXIST(ped);
 
+        // Point 0 is the gun. The lasso is attach point 5, and a point-0 read
+        // stays WEAPON_UNARMED while the coil is out. That read is what left
+        // both screens saying the stand-in held A2719263.
         public static unsafe uint CurrentWeapon(int ped)
         {
             uint hash = 0;
+            if (WEAPON.GET_CURRENT_PED_WEAPON(ped, &hash, true, 5, false) && WEAPON._IS_WEAPON_LASSO(hash))
+                return hash;
+            try
+            {
+                uint held = WEAPON._GET_PED_CURRENT_HELD_WEAPON(ped);
+                if (held != 0 && WEAPON._IS_WEAPON_LASSO(held)) return held;
+            }
+            catch (System.Exception) { }
+            hash = 0;
             return WEAPON.GET_CURRENT_PED_WEAPON(ped, &hash, true, 0, false) ? hash : 0;
+        }
+
+        static readonly Dictionary<int, int> _coil = new Dictionary<int, int>();
+        static readonly Dictionary<int, int> _coilBorn = new Dictionary<int, int>();
+
+        // True only when a coil object exists. A weapon hash is not one: the
+        // stand-in can read as holding the lasso while the hand is empty.
+        // RDO keeps it on WEAPON_ATTACH_POINT_LASSO (5). If that object never
+        // appears, the lasso weapon object goes on PH_R_Hand, the hand bone
+        // the scripts attach to. Giving it again every tick restarts the draw.
+        public static unsafe bool DrawLasso(int ped, uint weapon)
+        {
+            if (ped == 0 || !LassoThrow.IsLasso(weapon)) return false;
+            // A writhing or ragdolled ped drops every coil this makes. One dropped
+            // coil a tick is the pile of lassos on the ground.
+            try
+            {
+                if (TASK.IS_PED_IN_WRITHE(ped) || PED.IS_PED_RAGDOLL(ped)) return false;
+            }
+            catch (System.Exception) { }
+            if (!WEAPON._HAS_WEAPON_ASSET_LOADED(weapon))
+            {
+                WEAPON._REQUEST_WEAPON_ASSET(weapon, 31, false);
+                return false;
+            }
+            PED.SET_PED_CONFIG_FLAG(ped, 249, false);   // PCF_BlockWeaponSwitching
+            if (!WEAPON.HAS_PED_GOT_WEAPON(ped, weapon, 0, false))
+                WEAPON.GIVE_WEAPON_TO_PED(ped, weapon, 1, true, false, 5, false, 0.5f, 1f, 0, false, 0f, false);
+            int coil = WEAPON.GET_CURRENT_PED_WEAPON_ENTITY_INDEX(ped, 5);
+            if (!Exists(coil) && CurrentWeapon(ped) != weapon)
+            {
+                WEAPON.SET_CURRENT_PED_WEAPON(ped, weapon, true, 5, false, false);
+                WEAPON.SET_PED_CURRENT_WEAPON_VISIBLE(ped, true, false, false, false);
+                coil = WEAPON.GET_CURRENT_PED_WEAPON_ENTITY_INDEX(ped, 5);
+            }
+            if (Exists(coil))
+            {
+                ENTITY.SET_ENTITY_VISIBLE(coil, true);
+                StowCoil(ped);
+                return true;
+            }
+            if (_coil.TryGetValue(ped, out int made) && Exists(made)) return true;
+            // The last coil fell off. Making another every tick leaves them in a pile.
+            if (_coilBorn.TryGetValue(ped, out int born) && unchecked(System.Environment.TickCount - born) < 8000)
+                return false;
+            var at = ENTITY.GET_ENTITY_COORDS(ped, true, true);
+            int obj = WEAPON._CREATE_WEAPON_OBJECT(weapon, 1, at, true, 1f);
+            if (!Exists(obj)) return false;
+            int bone = ENTITY.GET_ENTITY_BONE_INDEX_BY_NAME(ped, "PH_R_Hand");
+            if (bone < 0) { int gone = obj; ENTITY.DELETE_ENTITY(&gone); return false; }
+            ENTITY.SET_ENTITY_AS_MISSION_ENTITY(obj, true, true);
+            ENTITY.ATTACH_ENTITY_TO_ENTITY(obj, ped, bone, 0f, 0f, 0f, 0f, 0f, 0f, false, false, false, false, 2, true, false, false);
+            ENTITY.SET_ENTITY_VISIBLE(obj, true);
+            _coil[ped] = obj;
+            _coilBorn[ped] = System.Environment.TickCount;
+            return true;
+        }
+
+        public static unsafe void StowCoil(int ped)
+        {
+            _coilBorn.Remove(ped);
+            if (!_coil.TryGetValue(ped, out int obj)) return;
+            _coil.Remove(ped);
+            if (Exists(obj)) ENTITY.DELETE_ENTITY(&obj);
         }
 
         public static Vector3 Position(int ped) => ENTITY.GET_ENTITY_COORDS(ped, true, true);
@@ -81,6 +157,7 @@ namespace RDR2Coop.Mod
         // reset lastTaskMs to 0 after giving it any other task).
         public static long Steer(int ped, Vec3 position, Vec3 velocity, float heading, bool horse, long lastTaskMs, ref bool standing, long now)
         {
+            if (LocalRide(ped)) return lastTaskMs;
             var target = CoopScript.ToGame(position);
             float gap = Position(ped).DistanceTo(target);
             float speed = velocity.Length;
@@ -102,6 +179,16 @@ namespace RDR2Coop.Mod
                 ENTITY._SET_ENTITY_COORDS_AND_HEADING(ped, target, heading, false, false, false);
                 standing = false;
                 return 0;
+            }
+            // Close and already walking: match the packet's velocity. A new path
+            // every tick is what makes a copy arrive late. RedM's position node
+            // does this, and the walk they already have keeps playing.
+            if (!horse && gap < 2.5f && gap > 0.2f && speed > 0.8f && lastTaskMs != 0 && now - lastTaskMs < MeshHoldMs)
+            {
+                var v = CoopScript.ToGame(velocity);
+                var pull = target - Position(ped);
+                ENTITY.SET_ENTITY_VELOCITY(ped, new Vector3(v.X + pull.X * 2f, v.Y + pull.Y * 2f, v.Z));
+                return lastTaskMs;
             }
             if (speed < 0.3f && gap < (horse ? 1f : 0.6f))
             {
@@ -130,7 +217,7 @@ namespace RDR2Coop.Mod
 
             // A short lead, one or two snapshots, the way a RAGE clone predicts.
             // Half a second ahead made them run past the real spot and turn around.
-            var ahead = CoopScript.ToGame(position + velocity * (horse ? 0.35f : 0.15f));
+            var ahead = CoopScript.ToGame(position + velocity * (horse ? 0.2f : 0.08f));
             // On foot, walk the navmesh the way RDO does, so a lawman goes around the
             // jail instead of through the wall. A mesh that made no progress (an interior
             // with no mesh) falls back to the straight walk. Horses stay on the straight
@@ -163,6 +250,17 @@ namespace RDR2Coop.Mod
 
         // The gait of the task already playing. A new task would restart the step.
         // Not during a scene hold: that tick stays off ped natives it did not already need.
+        // The player and the horse they are sitting. A copy's steer must not take either:
+        // that order is what pulled the ride backward and then stood it still.
+        static bool LocalRide(int ped)
+        {
+            if (ped == 0) return false;
+            int me = PLAYER.PLAYER_PED_ID();
+            if (me == 0) return false;
+            if (ped == me) return true;
+            return PED.IS_PED_ON_MOUNT(me) && PED.GET_MOUNT(me) == ped;
+        }
+
         static void Pace(int ped, float blend)
         {
             if (SceneQuiet() || !Exists(ped)) return;
@@ -174,6 +272,7 @@ namespace RDR2Coop.Mod
         // coordinates (that would throw off whoever sits behind): ride double. Returns the new last-task time.
         public static long SteerRider(int rider, Vec3 position, Vec3 velocity, float heading, long lastTaskMs, ref bool standing, long now)
         {
+            if (LocalRide(rider)) return lastTaskMs;
             if (lastTaskMs == 0) standing = false;
             float gap = Position(rider).DistanceTo(CoopScript.ToGame(position));
             float speed = velocity.Length;

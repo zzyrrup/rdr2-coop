@@ -326,9 +326,9 @@ namespace RDR2Coop.Mod
         // scene, and that scene is the second copy of her audio.
         public void SilenceLive()
         {
-            if (_scene == 0) return;
             int story = MissionProbe.Scene;
             if (story != 0 && story != _scene) DropScene(story);
+            if (_scene == 0) return;
             string label = !string.IsNullOrEmpty(_label) ? _label : (_last != null && !_last.End ? _last.Label : null);
             if (!string.IsNullOrEmpty(label))
             {
@@ -569,7 +569,19 @@ namespace RDR2Coop.Mod
             int freshMs = _scene != 0 ? 20000 : CutsceneMsg.StaleMs;
             bool fresh = On && _last != null && !_last.End && now - _lastAtMs < freshMs;
             bool want = fresh && (member || _scene != 0);
-            if ((_scene != 0 || _hidMe) && (!want || _label != _last.Label)) Stop(want ? "the host moved on to another cutscene" : "the host's cutscene is over");
+            if ((_scene != 0 || _hidMe) && (!want || _label != _last.Label))
+            {
+                bool ended = _last != null && _last.End;
+                string done = _label;
+                Stop(want ? "the host moved on to another cutscene" : "the host's cutscene is over");
+                // Her notice said the scene is over. A stale "in a cutscene" flag
+                // was leaving the guest on the black screen after she was already out.
+                if (ended && !string.IsNullOrEmpty(done))
+                {
+                    _doneLabel = done;
+                    Released = true;
+                }
+            }
             if (!want || (!member && _scene == 0)) { if (!fresh) _failedLabel = null; return; }
             float begun = _last.Time + (now - _lastAtMs) / 1000f;
             bool atStart = begun <= 3f;

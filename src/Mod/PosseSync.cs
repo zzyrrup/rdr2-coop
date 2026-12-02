@@ -35,12 +35,14 @@ namespace RDR2Coop.Mod
         bool _failPending, _failHeld, _waitHost;
         readonly HashSet<string> _refused = new HashSet<string>();
         readonly List<(byte who, int which)> _due = new List<(byte, int)>();
+        readonly RdoFeel _feel = new RdoFeel();
         byte _painWho;
         int _painId = -1;
         bool _voiceSaid;
         uint _greet, _antag, _whistle;
         long _lipsMs = -1000, _lipsSend = -1000, _heardUntil;
         int _roadAt;
+        bool _roadSaid;
         string _lipsSent;
         bool _lipsPlayer, _lipsWas, _guestLips;
         PossePlay.Speaker[] _lips;
@@ -223,6 +225,8 @@ namespace RDR2Coop.Mod
             {
                 Mouths(link, puppets);
                 Talk(link, myPed, now);
+                _feel.Tick(link, myPed, puppets, now);
+                _feel.Play(puppets);
                 for (int i = 0; i < _due.Count; i++)
                 {
                     Puppet puppet;
@@ -264,6 +268,7 @@ namespace RDR2Coop.Mod
 
         public void OnNotice(byte from, string text, ServerLink link)
         {
+            _feel.OnNotice(from, text, link);
             if (text != null && text.StartsWith("convo ", StringComparison.Ordinal))
             {
                 if (link.IAmHost || from != link.HostId) return;
@@ -291,6 +296,7 @@ namespace RDR2Coop.Mod
                 _musicSeq = seq;
                 if (ev == _playing || MissionProbe.InMissionScene || MissionProbe.SceneSettling) return;
                 AUDIO.PREPARE_MUSIC_EVENT(ev);
+                if (ev == "MP_BH_MISSION_COMPLETE_MUSIC") CompleteScene();   // player_camp
                 if (!AUDIO.TRIGGER_MUSIC_EVENT(ev))
                 {
                     if (_refused.Add(ev)) CoopScript.Log("posse music: " + ev + " is not a piece in this game");
@@ -472,6 +478,11 @@ namespace RDR2Coop.Mod
         {
             if (now - _lipsMs < 400 || myPed == 0) return;
             _lipsMs = now;
+            if (!_roadSaid)
+            {
+                _roadSaid = true;
+                CoopScript.Log("speech: the road is up, listening for lines");
+            }
             AskSpeechText();
             bool player = false;
             int other = 0;
@@ -694,14 +705,19 @@ namespace RDR2Coop.Mod
             return AUDIO._IS_PED_IN_ANY_CONVERSATION(ped, false);
         }
 
+        // A guest joined while the world was still coming in. The speech scan
+        // waits. Three sessions died on that scan about 20 s after the script
+        // started, which is when it used to begin, with the guest already here.
+        public void HoldLines(int ms)
+        {
+            int until = Environment.TickCount + (ms < 1000 ? 1000 : ms);
+            if (_roadAt == 0 || unchecked(until - _roadAt) > 0) _roadAt = until;
+        }
+
         // The load is still bringing the world in for a while after the screen
         // looks up. Asking who is talking in that window closed her game.
         public bool LiveLines()
         {
-            // No natives for the first 20 s. The load is still finishing, and a
-            // question here is on the same frames as a guest's stand-in appearing.
-            if (_roadAt == 0) _roadAt = Environment.TickCount + 20000;
-            if (unchecked(Environment.TickCount - _roadAt) < 0) return false;
             try
             {
                 var me = Game.Player.Character;
@@ -710,7 +726,10 @@ namespace RDR2Coop.Mod
                 if (STREAMING.IS_LOAD_SCENE_ACTIVE()) return false;
             }
             catch (Exception) { return false; }
-            return true;
+            // The clock starts once the screen is actually up, not from the
+            // first tick of a load. A guest pushes it out further (HoldLines).
+            if (_roadAt == 0) _roadAt = Environment.TickCount + 20000;
+            return unchecked(Environment.TickCount - _roadAt) >= 0;
         }
 
         // A person near Arthur with a sentence actually playing. A conversation
@@ -1601,6 +1620,20 @@ namespace RDR2Coop.Mod
             CoopScript.Log("mission card armed: " + mission);
         }
 
+        // player_camp names the two scenes that open the mission-complete card.
+        static void CompleteScene()
+        {
+            if (MissionProbe.InMissionScene || MissionProbe.SceneSettling || MissionProbe.EntityHold
+                || MissionProbe.RestartHold || MissionProbe.HostQuiet || MissionProbe.ReleaseTick)
+                return;
+            try
+            {
+                AUDIO.START_AUDIO_SCENE("Mission_Complete_Sounds");
+                AUDIO.START_AUDIO_SCENE("Mission_Complete_Enter");
+            }
+            catch { }
+        }
+
         void Finish(ServerLink link)
         {
             _tracking = false;
@@ -1637,6 +1670,12 @@ namespace RDR2Coop.Mod
                 _sent = stop;
                 link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, PossePlay.MusicLine(_seq, stop));
             }
+            _seq++;
+            _sent = "MP_BH_MISSION_COMPLETE_MUSIC";   // net_fetch
+            link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, PossePlay.MusicLine(_seq, _sent));
+            CompleteScene();   // player_camp Mission_Complete_Sounds, Mission_Complete_Enter
+            int cheer = RdoFeel.Index("GENERIC_CHEER");   // net_coach_holdup
+            if (cheer >= 0) link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, "rdo " + cheer.ToString());
             CoopScript.Log("mission complete: " + card.Mission + " " + card.Rank + " " + seconds + "s");
         }
 
@@ -1673,9 +1712,10 @@ namespace RDR2Coop.Mod
         {
             if (which == 2)
             {
-                TASK.TASK_WHISTLE_ANIM(ped, 0, 0);   // WHISTLE_MAIN
+                TASK.TASK_WHISTLE_ANIM(ped, 0, 0);   // WHISTLE_MAIN. The line is rdo 14 or 16.
                 return;
             }
+            if (which == 0 || which == 1) return;   // the line is an rdo cue (net_fetch, beat_moonshine_camp)
             if (which < 0 || which >= PossePlay.Talk.Length) return;
             Speak(ped, PossePlay.Talk[which]);
         }

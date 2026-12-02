@@ -80,14 +80,15 @@ namespace RDR2Coop.Net
 
     public static class EntitySelector
     {
-        public const float Radius = 120f;
-        public const float DeadRadius = 50f;
+        public const float Radius = 180f;
+        public const float DeadRadius = 120f;   // a body stays while the fight is still on this street
+        public const float StayRadius = 424f;   // OneSync's culling radius: someone already in the session stays until they leave it
         public const float KeyRadius = 300f;
 
         // Key NPCs (the mission's cast, cutscene parts) first, then hostiles,
         // then the nearest to any of the players (the owner and everyone
         // sharing its area). A rider always brings its horse along. Returns handles.
-        public static List<int> Pick(IEnumerable<Candidate> all, IList<Vec3> players, int cap)
+        public static List<int> Pick(IEnumerable<Candidate> all, IList<Vec3> players, int cap, ICollection<int> staying = null)
         {
             var byHandle = new Dictionary<int, Candidate>();
             foreach (var c in all) byHandle[c.Handle] = c;
@@ -99,10 +100,19 @@ namespace RDR2Coop.Net
                 return d;
             }
 
+            bool Stay(Candidate c) => staying != null && staying.Contains(c.Handle);
+            float Limit(Candidate c)
+            {
+                if (c.Key) return KeyRadius;
+                if (Stay(c)) return StayRadius;
+                return c.Dead ? DeadRadius : Radius;
+            }
+
             var ranked = byHandle.Values
-                .Where(c => Dist(c) <= (c.Dead ? DeadRadius : c.Key ? KeyRadius : Radius))
+                .Where(c => Dist(c) <= Limit(c))
                 .OrderBy(c => !c.Key)
                 .ThenBy(c => !c.Hostile)
+                .ThenBy(c => !Stay(c))
                 .ThenBy(c => Dist(c))
                 .ToList();
 
@@ -156,7 +166,7 @@ namespace RDR2Coop.Net
             var v = new Dictionary<ushort, VehicleState>();
             foreach (var e in w.Vehicles ?? new List<VehicleState>()) v[e.Id] = e;
             _buffer.Add(new Entry { ArrivedMs = arrivedMs, Seq = w.Seq, Entities = d, Vehicles = v, Trains = w.Trains ?? new List<TrainState>() });
-            if (_buffer.Count > 16) _buffer.RemoveAt(0);
+            if (_buffer.Count > 32) _buffer.RemoveAt(0);
             return true;
         }
 
@@ -219,8 +229,9 @@ namespace RDR2Coop.Net
             return _buffer[_buffer.Count - 1].Entities.TryGetValue(id, out state);
         }
 
-        // A missed packet, and the next few, still show the ped. Absent from this many in a row, it left.
-        const int MissedPackets = 4;
+        // A missed packet, and the next few, still show the ped. Eight is the same
+        // grace the old four packets were at 30 Hz, so 60 Hz does not delete anyone sooner.
+        const int MissedPackets = 8;
 
         static void KeepRecent(List<Entry> buffer, int newest, HashSet<ushort> shown, List<EntityState> result, int back)
         {

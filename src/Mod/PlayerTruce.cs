@@ -17,6 +17,8 @@ namespace RDR2Coop.Mod
 
         public static void Start() { _until = Environment.TickCount + ParleyMs; }
 
+        public static void Stop() { _until = 0; }
+
         public static void ClearIfStory() { if (MissionProbe.StoryMission) _until = 0; }
 
         public static string FireLabel => FriendlyFire ? "Friendly fire: on in free roam" : "Friendly fire: off";

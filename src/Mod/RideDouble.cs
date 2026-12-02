@@ -28,7 +28,7 @@ namespace RDR2Coop.Mod
         byte _near;                              // a partner whose horse we could get on now (looked for every 200 ms)
         int _nearHorse;
         bool _takeMountKey, _keyPressed, _seated, _keyHeld;
-        long _lastLook, _onSince, _offAt, _unseatedSince, _leftAt;
+        long _lastLook, _onSince, _unseatedSince, _leftAt;
         // Partners whose stand-in we sat behind a rider here (on our horse, or another stand-in's), and when.
         readonly Dictionary<byte, (int horse, long at)> _carried = new Dictionary<byte, (int horse, long at)>();
         readonly Dictionary<byte, long> _boarding = new Dictionary<byte, long>();
@@ -51,12 +51,15 @@ namespace RDR2Coop.Mod
             {
                 if (!Quiet())
                 {
+                    NoExtraHorse(me, true);
                     if (PED.IS_PED_ON_MOUNT(me) && now - _leftAt < 2500) return;
+                    // The get-off already played. This only finishes it.
                     if (PED.IS_PED_ON_MOUNT(me)) PED._REMOVE_PED_FROM_MOUNT(me, true, false);
                 }
                 else return;
                 _leftAt = 0;
                 PED.SET_PED_CAN_BE_KNOCKED_OFF_VEHICLE(me, 0);
+                NoExtraHorse(me, false);
             }
             // "Mount your horse" is her own horse. F next to the host was sitting
             // the guest behind her and then throwing them off.
@@ -90,7 +93,7 @@ namespace RDR2Coop.Mod
             TASK.TASK_MOUNT_ANIMAL(me, _nearHorse, 3000, Seat, 1.5f, 1, 0, 0);
             With = _near; _horse = _nearHorse; _near = 0; _withName = Clean(link.NameOf(With));
             PED.SET_PED_CAN_BE_KNOCKED_OFF_VEHICLE(me, 1);   // never: at a canter the game threw the passenger off its partner's stand-in's horse (tested 30 Oct)
-            _onSince = _lastLook = now; _seated = false; _offAt = 0; _unseatedSince = 0; _keyHeld = true;
+            _onSince = _lastLook = now; _seated = false; _unseatedSince = 0; _keyHeld = true;
             CoopScript.Say($"Co-op: riding with {_withName} (dismount to get off)");
             CoopScript.Log($"ride double: behind {_withName}");
         }
@@ -123,18 +126,22 @@ namespace RDR2Coop.Mod
         // game hasn't let us down itself by then; their getting off, going down or leaving at once.
         void WhileRiding(int me, bool down, IDictionary<byte, Puppet> puppets, Func<byte, PlayerState> stateOf, long now)
         {
-            // The mount key that sat us behind them is still down for a few frames: on a horse the same key is the
-            // game's dismount, and it took us straight off again (a tester's ride ended within a second every time,
-            // 30 Oct; our own tests used RideDouble's key). Held off until the key is let go.
+            // The game's own dismount and ours were both starting, so the get-off
+            // played twice. The control stays ours for the whole seat: one task.
+            // The mount key that sat us here is still down for a few frames, and on
+            // a horse that same key is the dismount (a tester's ride ended within a
+            // second every time, 30 Oct). It is ignored until it is let go.
+            NoExtraHorse(me, true);
+            PAD.DISABLE_CONTROL_ACTION(0, MountKey, false);
+            PAD.DISABLE_CONTROL_ACTION(0, DismountKey, false);
             if (_keyHeld)
-            {
-                PAD.DISABLE_CONTROL_ACTION(0, MountKey, false);
-                PAD.DISABLE_CONTROL_ACTION(0, DismountKey, false);
                 _keyHeld = PAD.IS_DISABLED_CONTROL_PRESSED(0, MountKey) || PAD.IS_DISABLED_CONTROL_PRESSED(0, DismountKey);
+            else if (_keyPressed || PAD.IS_DISABLED_CONTROL_JUST_PRESSED(0, DismountKey))
+            {
+                _keyPressed = false;
+                Off(me, now); With = 0; _horse = 0;
+                return;
             }
-            else if (_keyPressed) { _keyPressed = false; Off(me, now); With = 0; _horse = 0; return; }
-            else if (_offAt == 0 && (PAD.IS_CONTROL_JUST_PRESSED(0, DismountKey) || PAD.IS_DISABLED_CONTROL_JUST_PRESSED(0, DismountKey))) _offAt = now + 1500;
-            else if (_offAt != 0 && now >= _offAt) { _offAt = 0; Off(me, now); With = 0; _horse = 0; return; }
             // The rear seat greys the lasso and the drag. The reset is every frame.
             // A quiet hold does not touch it. Aim with nothing in hand takes the lasso.
             if (!Quiet() && _horse != 0 && PED.GET_MOUNT(me) == _horse) AllowRearLasso(me);
@@ -142,7 +149,7 @@ namespace RDR2Coop.Mod
             _lastLook = now;
             if (PED.GET_MOUNT(me) != _horse)
             {
-                if (now - _onSince < 3500) return;   // the rear get-on is still playing
+                if (now - _onSince < 4500) return;   // the rear get-on is still playing
                 if (!Quiet() && Peds.Exists(_horse) && PED._IS_MOUNT_SEAT_FREE(_horse, Seat))
                 {
                     PED.SET_PED_ONTO_MOUNT(me, _horse, Seat, true);
@@ -151,8 +158,9 @@ namespace RDR2Coop.Mod
                 if (!_seated) CoopScript.Say($"Co-op: couldn't get on {_withName}'s horse");
                 int on = PED.GET_MOUNT(me);
                 CoopScript.Log($"ride double: off {_withName}'s horse" + (_seated ? "" : " (never got on)") + $" (now on {on}, theirs {_horse} exists {Peds.Exists(_horse)}, their stand-in on it {(puppets.TryGetValue(With, out var sp) && PED.GET_MOUNT(sp.Handle) == _horse)})");
-                With = 0; _horse = 0; _offAt = 0; _unseatedSince = 0;
+                With = 0; _horse = 0; _unseatedSince = 0;
                 PED.SET_PED_CAN_BE_KNOCKED_OFF_VEHICLE(me, 0);   // the game's own again
+                NoExtraHorse(me, false);
                 return;
             }
             _seated = true;
@@ -215,12 +223,14 @@ namespace RDR2Coop.Mod
                 {
                     if (!_leaving.TryGetValue(id, out long started))
                     {
+                        PED.SET_PED_CONFIG_FLAG(p.Handle, 307, true);
                         HorseDup.Arm(c.horse, now);
                         TASK.TASK_DISMOUNT_ANIMAL(p.Handle, 0, 0, 0, 0, 0);
                         _leaving[id] = now;
                         return true;
                     }
                     if (now - started < 2500) return true;
+                    // One get-off. The task already played it.
                     PED._REMOVE_PED_FROM_MOUNT(p.Handle, true, false);
                 }
                 _leaving.Remove(id);
@@ -239,7 +249,7 @@ namespace RDR2Coop.Mod
             bool waited = false;
             if (_boarding.TryGetValue(id, out long began))
             {
-                if (now - began < 3000) return true;
+                if (now - began < 4500) return true;   // let the get-on finish before the seat snap
                 _boarding.Remove(id);
                 waited = true;
             }
@@ -305,8 +315,13 @@ namespace RDR2Coop.Mod
         // Session over: the stand-ins and their horses are gone (LetGo got us off ours first).
         public void Clear()
         {
-            if (With != 0) PED.SET_PED_CAN_BE_KNOCKED_OFF_VEHICLE(PLAYER.PLAYER_PED_ID(), 0);
-            With = 0; _horse = 0; _near = 0; _offAt = 0; _unseatedSince = 0; _leftAt = 0;
+            if (With != 0)
+            {
+                int me = PLAYER.PLAYER_PED_ID();
+                PED.SET_PED_CAN_BE_KNOCKED_OFF_VEHICLE(me, 0);
+                NoExtraHorse(me, false);
+            }
+            With = 0; _horse = 0; _near = 0; _unseatedSince = 0; _leftAt = 0;
             _carried.Clear(); _boarding.Clear(); _leaving.Clear(); _passenger.Clear();
         }
 
@@ -315,6 +330,11 @@ namespace RDR2Coop.Mod
         static bool Quiet() => MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet
             || MissionProbe.InMissionScene || MissionProbe.ReleaseTick;
 
+        // net_fetch :mount_block_passenger greys the rear seat's weapons. These are
+        // the flags that block it: PRF_BlockWeaponFire 27, PRF_DisableLasso 131,
+        // PRF_DetachLasso 295, PCF_BlockWeaponSwitching 249. Cleared every frame,
+        // which is how a script outruns the horse task. Aim or the horse attack
+        // with empty hands takes the coil even when the wheel still paints it grey.
         static void AllowRearLasso(int me)
         {
             PED.SET_PED_RESET_FLAG(me, 27, false);
@@ -322,6 +342,12 @@ namespace RDR2Coop.Mod
             PED.SET_PED_RESET_FLAG(me, 295, false);
             PED.SET_PED_CONFIG_FLAG(me, 157, false);
             PED.SET_PED_CONFIG_FLAG(me, 249, false);
+            PED.SET_PED_CONFIG_FLAG(me, 141, true);   // PCF_DisablePlayerAutoHolster: keep the coil out
+            const uint HorseAttack = 0x60C81CDE;
+            const uint OpenWheel = 0xAC4BD4F1;
+            PAD.ENABLE_CONTROL_ACTION(0, LassoThrow.HorseAimControl, true);
+            PAD.ENABLE_CONTROL_ACTION(0, HorseAttack, true);
+            PAD.ENABLE_CONTROL_ACTION(0, OpenWheel, true);
             int inv = INVENTORY._INVENTORY_GET_INVENTORY_ID_FROM_PED(me);
             INVENTORY._INVENTORY_ENABLE_WEAPONS(inv);
             INVENTORY._INVENTORY_ENABLE_ITEM(inv, LassoThrow.Lasso);
@@ -330,8 +356,9 @@ namespace RDR2Coop.Mod
             uint held = Peds.CurrentWeapon(me);
             uint want = WEAPON._GET_PED_CURRENT_HELD_WEAPON(me);
             bool wheel = LassoThrow.IsLasso(want);
-            bool aimEmpty = (held == 0 || held == unarmed || LassoThrow.IsLasso(held))
-                && (PAD.IS_CONTROL_PRESSED(0, LassoThrow.HorseAimControl) || PAD.IS_DISABLED_CONTROL_PRESSED(0, LassoThrow.HorseAimControl));
+            bool ask = PAD.IS_CONTROL_PRESSED(0, LassoThrow.HorseAimControl) || PAD.IS_DISABLED_CONTROL_PRESSED(0, LassoThrow.HorseAimControl)
+                || PAD.IS_CONTROL_PRESSED(0, HorseAttack) || PAD.IS_DISABLED_CONTROL_PRESSED(0, HorseAttack);
+            bool aimEmpty = (held == 0 || held == unarmed || LassoThrow.IsLasso(held)) && ask;
             if (!wheel && !aimEmpty) return;
             uint which = wheel ? want : LassoThrow.Lasso;
             // Point 5 is the lasso. Point 0 is what left the coil hanging off the saddle.
@@ -341,10 +368,18 @@ namespace RDR2Coop.Mod
                 WEAPON.SET_CURRENT_PED_WEAPON(me, which, true, 5, false, false);
         }
 
+        // PCF_DisableMountSpawning. Getting off a partner's horse was spawning a second one.
+        static void NoExtraHorse(int me, bool block)
+        {
+            if (me != 0) PED.SET_PED_CONFIG_FLAG(me, 307, block);
+        }
+
         void Off(int me, long now)
         {
-            if (Quiet() || _leftAt != 0) return;
+            NoExtraHorse(me, true);
+            if (_leftAt != 0) return;
             _leftAt = now;
+            if (Quiet()) return;
             if (PED.IS_PED_ON_MOUNT(me))
             {
                 HorseDup.Arm(PED.GET_MOUNT(me), now);

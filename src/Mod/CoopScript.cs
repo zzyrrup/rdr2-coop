@@ -50,7 +50,10 @@ namespace RDR2Coop.Mod
             public int AppliedMountHorse;
             public long BindSince;
             public bool BindSaid, QuietSaid, DeadSaid;
-            public int Fire;
+            public Vec3 Anchor;
+            public long AnchorMs;
+            public bool HasAnchor, WildSaid;
+            public int Fire, FireBlip;
         }
 
         const int StaleWorldMs = 3000;    // bubbles: a linked game's world older than this is dropped
@@ -85,6 +88,8 @@ namespace RDR2Coop.Mod
         byte _owner;                 // whose game runs our area (our own id when ours)
         byte _rosterHost;
         bool _menuLater, _menuWaitSaid, _notSendingSaid, _shopOpen, _atDoor, _wasDrinking, _wasEating, _wasSmoke, _wasGuitar;
+        readonly Dictionary<ushort, (byte from, Hit hit)> _shopHits = new Dictionary<ushort, (byte, Hit)>();
+        bool _shopHitsSaid;
         Vector3 _doorPos;
         float _doorHeading;
         uint _drink, _eat, _smoke, _guitar, _itemId, _itemState;
@@ -146,6 +151,12 @@ namespace RDR2Coop.Mod
         long _lastSendMs, _lastTickMs;
         PlayerState _sentState;
         bool _haveState;
+        bool _wildSent;
+        bool _ownWasOn, _ownMountFlag, _ownArmed;
+        int _ownMount;
+        long _ownArmPending;
+        Vec3 _rejectAt;
+        long _rejectSince;
         long _drunkMs, _wantedMs;
         byte _drunkByte, _wantedShown;
         int _wantedMirrored = -1;
@@ -293,10 +304,19 @@ namespace RDR2Coop.Mod
             Games.Load(ini);
             TraceOn = ini.Get("Testing", "TraceJoins", "No").StartsWith("y", StringComparison.OrdinalIgnoreCase);
 
-            int sendHz = Clamp(ini.Get("Net", "SendHz", 40), 5, 60);
-            int worldHz = Clamp(ini.Get("Net", "WorldHz", 30), 2, 30);
-            _smoothingMs = Clamp(ini.Get("Net", "SmoothingMs", 50), 0, 500);
-            Peds.RetaskEveryMs = Clamp(ini.Get("Net", "RetaskMs", 150), 50, 1000);
+            // The ini still names the old ceilings (send 40, world 30, drawn 50 ms
+            // behind). On one Wi-Fi those are the delay. The script sends at the
+            // top of the range and draws the packet that just arrived.
+            int sendHz = Clamp(ini.Get("Net", "SendHz", 60), 5, 60);
+            int worldHz = Clamp(ini.Get("Net", "WorldHz", 60), 2, 60);
+            if (sendHz < 60) sendHz = 60;
+            if (worldHz < 60) worldHz = 60;
+            int smoothing = Clamp(ini.Get("Net", "SmoothingMs", 0), 0, 500);
+            if (smoothing > 16) smoothing = 0;
+            _smoothingMs = smoothing;
+            int retask = Clamp(ini.Get("Net", "RetaskMs", 80), 50, 1000);
+            if (retask > 100) retask = 80;
+            Peds.RetaskEveryMs = retask;
             MirrorWorld.DriveMode = ini.Get("Net", "DriveMode", MirrorWorld.DriveMode);
             MirrorWorld.VehicleMode = ini.Get("Net", "VehicleMode", MirrorWorld.VehicleMode).ToLowerInvariant();
             _sendEveryMs = 1000 / sendHz;
@@ -499,6 +519,7 @@ namespace RDR2Coop.Mod
                 if (n.Kind == NoticeKind.MissionStep) { _assist.OnMarkers(from, n.Text, _link); return; }   // her map pins, or her yellow line
                 if (n.Kind == NoticeKind.Objective) { if (from == _link.HostId) _assist.OnObjective(n.Text); return; }
                 if (n.Kind == NoticeKind.Assist) { if (_link.IAmHost) _assist.OnAssist(from, n.Text, _link); return; }
+                if (n.Kind == NoticeKind.Atmosphere && SessionLife.Take(n.Text, _clock.ElapsedMilliseconds)) return;
                 if (n.Kind == NoticeKind.Atmosphere) { _posse.OnNotice(from, n.Text, _link); return; }
                 if (n.Kind == NoticeKind.Score) { _scoreboard.OnNotice(from, n.Text, _link, _owner, _clock.ElapsedMilliseconds); return; }
                 if (n.Kind == NoticeKind.EntityKeys) { _doubles.OnNotice(from, n.Text); return; }
@@ -698,6 +719,7 @@ namespace RDR2Coop.Mod
                     if (id == _link.MyId || before.Contains(id)) continue;
                     arrived = true;
                     _hostWorld?.OnRosterBack(id);   // back on the diff stream; no world swap and no save
+                    _posse.HoldLines(45000);   // the speech ped scan was closing her as the guest arrived
                 }
                 if (MissionProbe.StoryMission)
                 {
@@ -757,7 +779,13 @@ namespace RDR2Coop.Mod
             // closed her again. Until the mission globals say the scene is over, and for two
             // seconds after that, this tick only keeps the link, the scene, her pins and her
             // objective sentence. Then the yellow line is read again.
-            if (MissionProbe.HostQuiet || MissionProbe.RestartHold)
+            // A scene stays quiet. A checkpoint used to resend the position from
+            // before it, so the other screen pulled the ride back there and stopped
+            // it. The first 8 s keep the live position and the people already in
+            // the fight. After that the live scan runs. Prompts stay off.
+            bool sceneQuiet = MissionProbe.HostQuiet || MissionProbe.InMissionScene;
+            bool checkpointQuiet = MissionProbe.RestartHold && MissionProbe.ScanHold && !sceneQuiet;
+            if (sceneQuiet || checkpointQuiet)
             {
                 Trace("tick: scene quiet");
                 if (_link != null)
@@ -765,9 +793,8 @@ namespace RDR2Coop.Mod
                     _link.Poll(now);
                     // A checkpoint retry is not a scene. The frame the script comes
                     // back closed both games, so this tick does not ask about
-                    // people, blips, or the scene. It does keep her last position
-                    // going out: twenty seconds of silence made the guest the
-                    // area owner, and Find Lenny stopped where it was.
+                    // people, blips, or the scene. The position is read off the
+                    // rider herself, not the snapshot from when the hold began.
                     if (_link.IAmHost && _link.State == LinkState.Connected)
                     {
                         _cutscenes.HoldNotice(_link, now);
@@ -779,26 +806,31 @@ namespace RDR2Coop.Mod
                         if (MissionProbe.RunningName != null)
                         {
                             bool scene = MissionProbe.InMissionScene || MissionProbe.HostQuiet;
-                            _speech.Tick(_link, !scene, scene);
+                            _speech.Tick(_link, !scene && _posse.Heard, scene);
                         }
-                        if (_haveState && now - _lastSendMs >= _sendEveryMs)
+                        if (_haveState)
                         {
-                            _lastSendMs = now;
-                            var held = _sentState;
-                            held.TimeMs = (int)now;
-                            _link.SendState(held);
+                            RefreshRide(now);
+                            if (now - _lastSendMs >= _sendEveryMs)
+                            {
+                                _lastSendMs = now;
+                                _link.SendState(_sentState);
+                            }
                         }
+                        if (checkpointQuiet) _owned?.Keep(_link, now);
                         _waypoints.Tick(_link, now);
                         _assist.QuietTick(_link, now);
                     }
-                    else if (_link.State == LinkState.Connected && _haveState && now - _lastSendMs >= _sendEveryMs)
+                    else if (_link.State == LinkState.Connected && _haveState)
                     {
-                        // Her own mission stop holds this tick. Without her last
+                        // Her own mission stop holds this tick. Without her live
                         // position she vanishes on the host and the mount never shows.
-                        _lastSendMs = now;
-                        var held = _sentState;
-                        held.TimeMs = (int)now;
-                        _link.SendState(held);
+                        RefreshRide(now);
+                        if (now - _lastSendMs >= _sendEveryMs)
+                        {
+                            _lastSendMs = now;
+                            _link.SendState(_sentState);
+                        }
                     }
                     _posse.Hold(_link, 0);
                 }
@@ -999,10 +1031,11 @@ namespace RDR2Coop.Mod
                     _atDoor = true;
                     Log("shop: waiting at the door");
                 }
-                else if (!door) _atDoor = false;
+                else if (!door) { _atDoor = false; DrainShopHits(); }
             }
             if (now - _lastSendMs >= _sendEveryMs)
             {
+                long sinceSend = _lastSendMs == 0 ? 16 : now - _lastSendMs;
                 _lastSendMs = now;
                 Trace("tick: capture");
                 var s = Capture(me, now);
@@ -1057,6 +1090,44 @@ namespace RDR2Coop.Mod
                     s.VehicleId = 0;
                     s.Seat = 0;
                 }
+                if (_haveState)
+                {
+                    float dt = Math.Max(0.016f, sinceSend / 1000f);
+                    var from = (_sentState.Flags & StateFlags.Mounted) != 0 ? _sentState.MountPosition : _sentState.Position;
+                    var to = (s.Flags & StateFlags.Mounted) != 0 ? s.MountPosition : s.Position;
+                    if (RideGuard.Thrown(from, to, s.Velocity, dt))
+                    {
+                        // A map launch keeps moving. Standing at the new spot for a
+                        // second, without a climb, is a real teleport (the guest
+                        // taking the host's world). Sending the old spot forever
+                        // left them off her screen.
+                        bool climb = to.Z - from.Z > 18f;
+                        if (_rejectSince == 0 || Vec3.Distance(_rejectAt, to) > 3f)
+                        {
+                            _rejectAt = to;
+                            _rejectSince = now;
+                        }
+                        bool settled = !climb && now - _rejectSince >= 1000;
+                        if (!settled)
+                        {
+                            s.Position = _sentState.Position;
+                            s.MountPosition = _sentState.MountPosition;
+                            s.Heading = _sentState.Heading;
+                            s.MountHeading = _sentState.MountHeading;
+                            s.Velocity = default(Vec3);
+                            s.Flags = (s.Flags & ~StateFlags.Mounted) | (_sentState.Flags & StateFlags.Mounted);
+                            s.MountModel = _sentState.MountModel;
+                            if (!_wildSent)
+                            {
+                                _wildSent = true;
+                                Log("map: kept the last position; the ride had been thrown");
+                            }
+                        }
+                        else _rejectSince = 0;
+                    }
+                    else { _wildSent = false; _rejectSince = 0; }
+                }
+                s.Velocity = RideGuard.Calm(s.Velocity);
                 _sentState = s;
                 _haveState = true;
                 _link.SendState(s);
@@ -1122,6 +1193,30 @@ namespace RDR2Coop.Mod
                 Blips.Remove(ref r.FarBlip);   // close enough: the puppet carries their marker
                 r.FarMission = false;
                 var st = r.Interp.Sample(now);
+                st.Velocity = RideGuard.Calm(st.Velocity);
+                var stood = st.Mounted ? st.MountPosition : st.Position;
+                if (r.HasAnchor)
+                {
+                    float dt = Math.Max(0.016f, (now - r.AnchorMs) / 1000f);
+                    if (RideGuard.Thrown(r.Anchor, stood, st.Velocity, dt))
+                    {
+                        if (st.Mounted) st.MountPosition = r.Anchor;
+                        else st.Position = r.Anchor;
+                        st.Velocity = default(Vec3);
+                        if (!r.WildSaid)
+                        {
+                            r.WildSaid = true;
+                            Log($"{_link.NameOf(kv.Key)}: ignored a jump (the map, or a packet that skipped)");
+                        }
+                    }
+                    else
+                    {
+                        if (Vec3.Distance(r.Anchor, stood) > 0.5f) r.AnchorMs = now;
+                        r.Anchor = stood;
+                        r.WildSaid = false;
+                    }
+                }
+                else { r.Anchor = stood; r.AnchorMs = now; r.HasAnchor = true; }
                 if (r.Puppet == null || r.Puppet.PedModel != st.PedModel)
                 {
                     Trace($"puppet {kv.Key}: spawn");
@@ -1203,7 +1298,7 @@ namespace RDR2Coop.Mod
                         else { ride = car; aboard.Seat = 0; }   // the carriage's own first bench, not the engine
                     }
                 }
-                Activities.ShowFire(r.Puppet, st, ref r.Fire);
+                Activities.ShowFire(r.Puppet, st, ref r.Fire, ref r.FireBlip);
                 if (missingCarriage && !hold)
                 {
                     var beside = Peds.Position(vehicle);
@@ -1241,7 +1336,7 @@ namespace RDR2Coop.Mod
                         r.AppliedMountLook = 0;
                     }
                 }
-                bool tackAgain = r.HasMountLook && (r.MountLook.Signature() != r.AppliedMountLook || horse != r.AppliedMountHorse || now - r.MountLookMs > 8000);
+                bool tackAgain = r.HasMountLook && (r.MountLook.Signature() != r.AppliedMountLook || horse != r.AppliedMountHorse);
                 if (!scene && horse != 0 && r.HasMountLook && r.MountLook.Model == r.Puppet.HorseModel
                     && tackAgain && now - r.MountLookMs > 5000)
                 {
@@ -1283,6 +1378,7 @@ namespace RDR2Coop.Mod
             // The browser has the keys. In a mini-game or activity (a card table, fishing, the bath...) no ride starts
             // (and F stays the game's): it counts as being down.
             if (!_browser.IsOpen) _ride.Tick(me.Handle, _down.IsDown || Activities.Busy, puppets, id => _remotes[id].Last, _link, now);
+            GuardOwnHorse(me.Handle, now);
             HorseDup.Tick(now);
             Trace("tick: share with enRage");
             ShareWithEnrage(puppets.Where(kv => kv.Value.Exists).Select(kv => (kv.Value.Handle, _link.NameOf(kv.Key))), (bubble ? _bubbleMirrors.Values.SelectMany(m => m.CopyHandles()) : _mirror.CopyHandles()).Concat(Carrying.Copies), now);
@@ -1392,6 +1488,7 @@ namespace RDR2Coop.Mod
             if (Visuals.Names && !TableGames.Busy && !Cutscenes.Playing)
                 NameTags.Draw(puppets, _link.NameOf, me.Position, id => _remotes.TryGetValue(id, out var nr) && nr.HasLast ? nr.Last.Honor : (byte)0);
             if (_link.IAmHost) _env.HostTick(_link, now);
+            if (!Cutscenes.Playing) SessionLife.Tick(_link, me.Handle, me.Position, now);
 
             Trace("tick: down");
             // Down / revive.
@@ -1561,6 +1658,44 @@ namespace RDR2Coop.Mod
             if (nowMs - _hitLogMs > 1000) { _hitLogMs = nowMs; Log($"hit from {_link.NameOf(from)}: entity {hit.EntityId}, damage {hit.Damage} (we run area {_owner}, they follow {(_remotes.TryGetValue(from, out var rr) && rr.HasLast ? rr.Last.Following : -1)})"); }
             if (hit.EntityId != 0)
             {
+                // The gunsmith (and the other door shops) still own the people in
+                // that room. Applying the guest's town hits there is what closed
+                // her, on the hit after "entity 2300". They land once the counter closes.
+                if (DoorShop()) { RememberShopHit(from, hit); return; }
+                ApplyAreaHit(from, hit);
+                return;
+            }
+            ApplyAreaHit(from, hit);
+        }
+
+        void RememberShopHit(byte from, Hit hit)
+        {
+            if (_shopHits.TryGetValue(hit.EntityId, out var had) && had.hit.Damage == Hit.Kill) return;
+            if (!_shopHits.ContainsKey(hit.EntityId) && _shopHits.Count >= 48) return;
+            _shopHits[hit.EntityId] = (from, hit);
+            if (_shopHitsSaid) return;
+            _shopHitsSaid = true;
+            Log("shop: the counter is open, so the town's hits wait until it closes");
+        }
+
+        void DrainShopHits()
+        {
+            if (_shopHits.Count == 0) return;
+            int n = 0;
+            foreach (var id in _shopHits.Keys.ToList())
+            {
+                var item = _shopHits[id];
+                _shopHits.Remove(id);
+                ApplyAreaHit(item.from, item.hit);
+                if (++n >= 3) break;
+            }
+            if (_shopHits.Count == 0) _shopHitsSaid = false;
+        }
+
+        void ApplyAreaHit(byte from, Hit hit)
+        {
+            if (hit.EntityId != 0)
+            {
                 bool woundHeld = MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet
                     || MissionProbe.InMissionScene || MissionProbe.ReleaseTick;
                 if (!woundHeld)
@@ -1606,6 +1741,34 @@ namespace RDR2Coop.Mod
             _mirror.Hold(ped, until);
             if (_bubbleMode)
                 foreach (var m in _bubbleMirrors.Values) m.Hold(ped, until);
+        }
+
+        // The horse she is on, right now. Not a scan of script peds: the last
+        // saved state was where the ride got pulled back to.
+        void RefreshRide(long now)
+        {
+            if (!_haveState) return;
+            var me = Game.Player.Character;
+            if (me == null || !me.Exists()) return;
+            var held = _sentState;
+            held.TimeMs = (int)now;
+            held.Position = Cutscenes.KeepPlace ? ToNet(Cutscenes.KeptPlace) : ToNet(me.Position);
+            held.Heading = me.Heading;
+            var mount = me.IsOnMount ? me.CurrentMount : null;
+            bool on = mount != null && mount.Exists() && !Cutscenes.KeepPlace;
+            if (on)
+            {
+                held.Flags |= StateFlags.Mounted;
+                held.MountPosition = ToNet(mount.Position);
+                held.MountHeading = mount.Heading;
+                held.Velocity = ToNet(mount.Velocity);
+                if (held.MountModel == 0) held.MountModel = ENTITY.GET_ENTITY_MODEL(mount.Handle);
+            }
+            else if (!Cutscenes.KeepPlace)
+                held.Velocity = ToNet(me.Velocity);
+            if (!MissionProbe.InMissionScene && !MissionProbe.HostQuiet)
+                held.Flags &= ~StateFlags.InCutscene;
+            _sentState = held;
         }
 
         PlayerState Capture(Ped me, long now)
@@ -1690,12 +1853,28 @@ namespace RDR2Coop.Mod
                 catch (Exception) { }
                 try
                 {
-                    if (s.Weapon == LassoThrow.Lasso || s.Weapon == LassoThrow.Reinforced)
+                    int caught = 0;
+                    try { caught = PED._GET_LASSO_TARGET(me.Handle); }
+                    catch (Exception) { caught = 0; }
+                    bool lasso = s.Weapon == LassoThrow.Lasso || s.Weapon == LassoThrow.Reinforced;
+                    if ((caught == 0 || !Peds.Exists(caught)) && lasso)
+                        caught = RopeTarget(me.Handle);
+                    bool held = caught != 0 && Peds.Exists(caught) && !ENTITY.IS_ENTITY_DEAD(caught);
+                    if (held && !lasso)
                     {
-                        int caught = PED._GET_LASSO_TARGET(me.Handle);
-                        bool held = caught != 0 && Peds.Exists(caught) && !ENTITY.IS_ENTITY_DEAD(caught);
-                        bool tying = held && PED.IS_PED_BEING_HOGTIED(caught);
-                        if (HogtieBind.Send(s.Weapon, tying))
+                        s.Weapon = LassoThrow.Lasso;
+                        lasso = true;
+                    }
+                    if (lasso)
+                    {
+                        bool tying = false, knotted = false;
+                        if (held)
+                        {
+                            try { tying = PED.IS_PED_BEING_HOGTIED(caught); } catch (Exception) { }
+                            try { knotted = PED.IS_PED_HOGTIED(caught); } catch (Exception) { }
+                        }
+                        bool close = held && Peds.Position(me.Handle).DistanceTo(Peds.Position(caught)) < 4f;
+                        if (HogtieBind.Send(s.Weapon, tying || (knotted && close)))
                         {
                             s.Pose |= PoseFlags.Hogtying;
                             s.AimAt = ToNet(Peds.Position(caught));
@@ -1918,8 +2097,96 @@ namespace RDR2Coop.Mod
             Log("other mods: speed cap off");
         }
 
+        // PCF_DisableMountSpawning while this player is in the saddle, and a watch
+        // for the horse the game still spawns when they get off. The flag goes on
+        // once per mount, not every tick. A one-frame flicker does not arm the watch.
+        void GuardOwnHorse(int ped, long now)
+        {
+            if (ped == 0) return;
+            bool on = false;
+            int mount = 0;
+            try
+            {
+                on = PED.IS_PED_ON_MOUNT(ped);
+                if (on) mount = PED.GET_MOUNT(ped);
+            }
+            catch (Exception) { return; }
+            if (on && mount != 0 && mount != _ownMount)
+            {
+                _ownMount = mount;
+                _ownArmPending = 0;
+                _ownArmed = false;
+                try { PED.SET_PED_CONFIG_FLAG(ped, 307, true); _ownMountFlag = true; }
+                catch (Exception) { }
+            }
+            if (!on && (_ownWasOn || _ownArmPending != 0) && !_ownArmed)
+            {
+                if (_ownArmPending == 0) _ownArmPending = now;
+                if (now - _ownArmPending >= 300)
+                {
+                    int left = _ownMount;
+                    if (!Peds.Exists(left))
+                    {
+                        try { left = PED._GET_LAST_MOUNT(ped); }
+                        catch (Exception) { left = 0; }
+                    }
+                    if (Peds.Exists(left)) HorseDup.Arm(left, now);
+                    _ownArmed = true;
+                    Log("horse: getting off, holding back a second horse");
+                }
+            }
+            if (on)
+            {
+                _ownArmPending = 0;
+                _ownArmed = false;
+            }
+            if (!on && _ownMountFlag && _ownArmed && _ownArmPending != 0 && now - _ownArmPending > 8000)
+            {
+                try { PED.SET_PED_CONFIG_FLAG(ped, 307, false); }
+                catch (Exception) { }
+                _ownMountFlag = false;
+                _ownMount = 0;
+                _ownArmed = false;
+                _ownArmPending = 0;
+            }
+            _ownWasOn = on;
+        }
+
+        // The ped this player already has on a rope, when the lasso-target read is empty.
+        static int RopeTarget(int me)
+        {
+            if (me == 0) return 0;
+            int found = 0;
+            int seen = 0;
+            try
+            {
+                foreach (int h in EntityScan.Peds(new[] { Peds.Position(me) }, 18f))
+                {
+                    if (h == me || !Peds.Exists(h)) continue;
+                    if (++seen > 12) break;
+                    int who = 0;
+                    try { who = PED._GET_LASSOER_OF_PED(h); }
+                    catch (Exception) { who = 0; }
+                    if (who != me)
+                    {
+                        try { who = PED._GET_LASSOED_LASSOER(h); }
+                        catch (Exception) { who = 0; }
+                    }
+                    if (who != me) continue;
+                    found = h;
+                    break;
+                }
+            }
+            catch (Exception) { return 0; }
+            return found;
+        }
+
         // The weapon actually in the hand. A gun in the holster is not one.
-        // Not called on a hold tick.
+        // The lasso sits on attach point 5 (WEAPON_ATTACH_POINT_LASSO). Point 0
+        // never sees it, so the other screen never got the coil or the swing.
+        // RDO's rope catch is the NetworkLassoAttach event; the swing is this
+        // weapon plus the aim, and spd_swampweirdo1 / spd_sunworshipper1 name
+        // the reaction PLAYER_LASSO_SWINGING. Not called on a hold tick.
         static unsafe uint WeaponInHand(int ped)
         {
             uint unarmed = MISC.GET_HASH_KEY("WEAPON_UNARMED");
@@ -1927,6 +2194,10 @@ namespace RDR2Coop.Mod
             {
                 uint held = WEAPON._GET_PED_CURRENT_HELD_WEAPON(ped);
                 if (held != 0 && held != unarmed) return held;
+                uint coil = 0;
+                if (WEAPON.GET_CURRENT_PED_WEAPON(ped, &coil, true, 5, false)
+                    && coil != 0 && coil != unarmed && WEAPON._IS_WEAPON_LASSO(coil))
+                    return coil;
                 if (!WEAPON.IS_PED_ARMED(ped, 7)) return 0;
             }
             catch (Exception) { }
@@ -2095,6 +2366,7 @@ namespace RDR2Coop.Mod
             _contests.Clear(_link);   // the contest we host is called off; its blips and markers go
             _spectate.Stop();   // the game's own camera back
             _pings.Clear(); _gifts.Clear();   // gifts nobody answered come back
+            SessionLife.Clear();
             _emotes.Clear();
             _modTables.Clear(_link);   // we get up; the table we host closes
             _chat.Clear();
@@ -2160,7 +2432,7 @@ namespace RDR2Coop.Mod
 
         // Barber, tailor, gunsmith, or the stable. The other screen keeps its camera
         // and sees a stand-in where we walked in. Not asked during a hold.
-        static bool DoorShop()
+        internal static bool DoorShop()
         {
             if (MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet
                 || MissionProbe.InMissionScene || MissionProbe.ReleaseTick) return false;

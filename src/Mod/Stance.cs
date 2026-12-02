@@ -20,7 +20,7 @@ namespace RDR2Coop.Mod
         public static unsafe PoseFlags Read(int ped, long now)
         {
             if (!Visuals.Stance) return PoseFlags.None;
-            if (now - _readMs < 100) return _pose;
+            if (now - _readMs < 16) return _pose;
             _readMs = now;
             var f = PoseFlags.None;
             if (PED.GET_PED_CROUCH_MOVEMENT(ped)) f |= PoseFlags.Crouching;

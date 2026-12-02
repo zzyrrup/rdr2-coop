@@ -41,7 +41,7 @@ namespace RDR2Coop.Mod
         public static string CarrySteer = "rider";
         public static bool CarryGroup;
         bool _carrying;
-        bool _wasMounted, _horseMiss, _mounting, _dismounting;
+        bool _wasMounted, _horseMiss, _mounting, _dismounting, _noExtra;
         long _mountMs, _dismountMs, _offMs, _wrongMountSince;
         byte _coreHealth, _coreStamina;
         uint _badMount;
@@ -99,12 +99,18 @@ namespace RDR2Coop.Mod
             if (held != weapon && held != 0 && held != unarmed
                 && !WEAPON.IS_WEAPON_A_GUN(held) && !WEAPON.IS_WEAPON_BOW(held) && !WEAPON.IS_WEAPON_MELEE_WEAPON(held))
                 WEAPON.REMOVE_WEAPON_FROM_PED(_ped, held, true, 0);
+            // The lasso is not a gun draw. Forcing it in again cancels the spin.
+            if (LassoThrow.IsLasso(weapon))
+            {
+                if (Peds.DrawLasso(_ped, weapon)) { _equipMisses = 0; return true; }
+                _equipMisses++;
+                return false;
+            }
             // Checked, not assumed: the stand-in often stayed empty-handed (a partner's Cattleman, M1899 and lasso, 30 Oct:
             // "can't see his friend's weapons"); given with ammo, and after a few misses taken away and given afresh.
             // The first try plays the draw. A miss forces it into the hand so it still shows.
-            bool force = _equipMisses > 0 || LassoThrow.IsLasso(weapon);
-            // The lasso's rope sits on its own point. Point 0 leaves the coil in the wrong place.
-            int point = LassoThrow.IsLasso(weapon) ? 5 : 0;
+            bool force = _equipMisses > 0;
+            int point = 0;
             if (!WEAPON.HAS_PED_GOT_WEAPON(_ped, weapon, 0, false) || force)
                 WEAPON.GIVE_WEAPON_TO_PED(_ped, weapon, 100, force, false, point, false, 0.5f, 1f, 0, false, 0f, false);
             WEAPON.SET_PED_INFINITE_AMMO(_ped, true, weapon);
@@ -451,13 +457,22 @@ namespace RDR2Coop.Mod
             if (MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet
                 || MissionProbe.InMissionScene || MissionProbe.ReleaseTick)
                 return _lassoing && now - _lassoMs < 1200 && NearPacket(s);
-            if (Peds.CurrentWeapon(_ped) != s.Weapon) return false;
-            if (_lassoing && now - _lassoMs < 1200) return NearPacket(s);
+            if (!Peds.DrawLasso(_ped, s.Weapon)) return false;
             int victim = LassoVictim(s, _lassoVictim);
-            if (victim == 0) return false;
-            if (PED.IS_PED_LASSOED(victim) || PED.IS_PED_HOGTIED(victim)) return false;
+            if (victim != 0 && PED._GET_LASSOER_OF_PED(victim) == _ped)
+            {
+                _lassoing = true;
+                _lassoVictim = victim;
+                return true;
+            }
+            if (_lassoing && now - _lassoMs < 800) return true;
+            if (victim == 0 || PED.IS_PED_HOGTIED(victim)) return false;
+            StepBeside(_ped, victim);
+            PED.SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(_ped, false);
+            PED.SET_PED_KEEP_TASK(_ped, true);
             PED.SET_PED_CAN_RAGDOLL(victim, true);
             PED._SET_PED_CAN_BE_LASSOED(victim, true);
+            PED.SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(victim, false);
             TASK.TASK_LASSO_PED(_ped, victim);
             _lassoing = true;
             _lassoVictim = victim;
@@ -511,9 +526,9 @@ namespace RDR2Coop.Mod
             if (_hogtying && _hogtieVictim != 0 && Peds.Exists(_hogtieVictim)
                 && (PED.IS_PED_BEING_HOGTIED(_hogtieVictim) || PED.IS_PED_HOGTIED(_hogtieVictim)))
                 return true;
-            if (Peds.CurrentWeapon(_ped) != s.Weapon) return false;
+            if (!Peds.DrawLasso(_ped, s.Weapon != 0 ? s.Weapon : LassoThrow.Lasso)) return false;
             int victim = 0;
-            float best = 3.5f;
+            float best = 12f;
             int me = PLAYER.PLAYER_PED_ID();
             var at = CoopScript.ToGame(s.AimAt);
             foreach (int h in EntityScan.Peds(new[] { at }, best))
@@ -525,6 +540,19 @@ namespace RDR2Coop.Mod
                 victim = h;
             }
             if (victim == 0) return false;
+            if (PED.IS_PED_HOGTIED(victim) || PED.IS_PED_BEING_HOGTIED(victim))
+            {
+                _hogtying = true;
+                _hogtieVictim = victim;
+                _hogtieMs = now;
+                return true;
+            }
+            StepBeside(_ped, victim);
+            PED.SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(_ped, false);
+            PED.SET_PED_KEEP_TASK(_ped, true);
+            PED._SET_PED_CAN_BE_LASSOED(victim, true);
+            PED.SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(victim, false);
+            TASK.TASK_HOGTIEABLE(victim);
             TASK.TASK_HOGTIE_TARGET_PED(_ped, victim);
             _hogtying = true;
             _hogtieVictim = victim;
@@ -591,9 +619,11 @@ namespace RDR2Coop.Mod
                 Pull(s, victim);
                 return true;
             }
+            PED.SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(_ped, false);
+            PED.SET_PED_KEEP_TASK(_ped, true);
             PED.SET_PED_CAN_RAGDOLL(victim, true);
             PED._SET_PED_CAN_BE_LASSOED(victim, true);
-            PED.SET_PED_LASSO_HOGTIE_FLAG(victim, 0, true);
+            PED.SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(victim, false);
             TASK.TASK_LASSO_PED(_ped, victim);
             _dragging = true;
             _dragMs = now;
@@ -674,6 +704,7 @@ namespace RDR2Coop.Mod
                 return;
             }
             _emptyMountSince = 0;
+            NoExtraMount();
             if (_badMount == s.MountModel)
             {
                 if (!hold && _wasMounted) Dismount(false, now);
@@ -721,6 +752,7 @@ namespace RDR2Coop.Mod
                 {
                     if (!_dismounting)
                     {
+                        NoExtraMount();
                         HorseDup.Arm(_horse, now);
                         TASK.TASK_DISMOUNT_ANIMAL(_ped, 0, 0, 0, 0, 0);
                         _dismounting = true;
@@ -814,8 +846,20 @@ namespace RDR2Coop.Mod
                 _mounting = false;
                 return;
             }
+            int mine = 0;
+            int player = PLAYER.PLAYER_PED_ID();
+            if (player != 0 && PED.IS_PED_ON_MOUNT(player)) mine = PED.GET_MOUNT(player);
+            // A passenger on the horse she is riding. Taking them off here stops her
+            // horse and the game puts a second one beside it.
+            if (mine != 0 && PED.IS_PED_ON_MOUNT(_ped) && PED.GET_MOUNT(_ped) == mine)
+            {
+                _dismounting = false;
+                _wasMounted = false;
+                return;
+            }
             int horse = _horse;
             bool on = horse != 0 && PED.IS_PED_ON_MOUNT(_ped) && PED.GET_MOUNT(_ped) == horse;
+            if (on) NoExtraMount();   // PCF_DisableMountSpawning: the get-off must not spawn another horse
             if (play && on)
             {
                 if (!_dismounting)
@@ -840,6 +884,27 @@ namespace RDR2Coop.Mod
             if (!play) TASK.CLEAR_PED_TASKS_IMMEDIATELY(_ped, false, true);
             if (!waits) DeleteHorse();
             _lastTaskMs = 0;
+        }
+
+        // PCF_DisableMountSpawning, once for this stand-in. Set while they are still
+        // in the saddle: the frame they get off is already too late, the game has
+        // spawned the second horse. Not every tick.
+        void NoExtraMount()
+        {
+            if (_noExtra || _ped == 0) return;
+            try { PED.SET_PED_CONFIG_FLAG(_ped, 307, true); }
+            catch (System.Exception) { return; }
+            _noExtra = true;
+        }
+
+        // The rope only connects when the stand-in is next to them. A far stand-in
+        // plays the task at nothing and the other screen never shows the catch.
+        static void StepBeside(int ped, int target)
+        {
+            if (ped == 0 || ped == PLAYER.PLAYER_PED_ID() || !Peds.Exists(ped) || !Peds.Exists(target)) return;
+            var at = Peds.Position(target);
+            if (Peds.Position(ped).DistanceTo(at) <= 2.4f) return;
+            ENTITY.SET_ENTITY_COORDS(ped, new Vector3(at.X + 1.2f, at.Y, at.Z), false, false, false, false);
         }
 
         // Her horse's health and stamina cores. Not during a hold: that tick does not take a new native.

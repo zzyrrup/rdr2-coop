@@ -47,6 +47,8 @@ namespace RDR2Coop.Mod
             public bool? Guarded;        // can't be hurt here (the owner's horse, a mission ally); null: not set yet
             public EntityAction Action;
             public uint Scenario;
+            public bool Frozen;          // net_entity_brain brain_isDisabled
+            public bool Fleeing;         // net_fetch: the scared run, not the old scenario
         }
 
         sealed class MirrorVehicle
@@ -124,7 +126,7 @@ namespace RDR2Coop.Mod
 
         /// <summary>The host is in a story mission and this guest is in the party. Her enemies stay when no copy is standing in yet.</summary>
         public static bool HostStory;
-        bool _fightSaid, _combatSaid, _hurtSaid;
+        bool _fightSaid, _combatSaid, _hurtSaid, _fleeSaid;
 
         /// <summary>Everything this mirror made (copies, their vehicles, stand-in drivers, trains): our own world never
         /// sends these on (bubbles).</summary>
@@ -289,6 +291,34 @@ namespace RDR2Coop.Mod
             return PED.GET_PED_SOURCE_OF_DEATH(ped) == me || ENTITY.HAS_ENTITY_BEEN_DAMAGED_BY_ENTITY(ped, me, true, true);
         }
 
+        // The owner aimed and this person ran. The copy was left in the scenario
+        // the host had them in. net_fetch's flee type is 17301536. The distance is
+        // the pursuit range, and 3 is the on-foot run blend already used for steering.
+        bool RunOff(Mirror m, EntityState e, IDictionary<byte, Puppet> puppets, bool quiet)
+        {
+            bool flee = !e.Dead && (e.Flags & EntityFlags.Fleeing) != 0
+                && (e.Flags & (EntityFlags.Animal | EntityFlags.PlayerHorse)) == 0
+                && e.Action != EntityAction.Hogtied && e.Action != EntityAction.Lassoed
+                && e.Action != EntityAction.Grappled && e.Action != EntityAction.KnockedOut;
+            if (!flee)
+            {
+                m.Fleeing = false;
+                return false;
+            }
+            if (quiet) return true;
+            if (m.Fleeing && PED.IS_PED_FLEEING(m.Ped)) return true;
+            int from = PLAYER.PLAYER_PED_ID();
+            if (e.Aim != 0 && e.Aim != _myId && puppets != null && puppets.TryGetValue(e.Aim, out var who) && who.Exists)
+                from = who.Handle;
+            if (from == 0) return true;
+            TASK.CLEAR_PED_TASKS_IMMEDIATELY(m.Ped, false, true);
+            TASK.TASK_SMART_FLEE_PED(m.Ped, from, WantedShare.PursuitMetres, -1, 17301536, 3f, 0);
+            TASK.SET_PED_DESIRED_MOVE_BLEND_RATIO(m.Ped, 3f);
+            m.Fleeing = true;
+            if (!_fleeSaid) { _fleeSaid = true; CoopScript.Log("flee: a scared ped runs on this screen too"); }
+            return true;
+        }
+
         void Update(EntityState e, IDictionary<byte, Puppet> puppets, long now)
         {
             // The owner's own horse while their stand-in still has one of that breed
@@ -343,13 +373,19 @@ namespace RDR2Coop.Mod
             }
             bool quiet = MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet
                 || MissionProbe.InMissionScene || MissionProbe.ReleaseTick;
+            byte heardHp = m.SeenHealth ? m.Health : (byte)255;
+            var heardAct = m.Action;
             if (!quiet && m.SeenHealth && !e.Dead && e.HealthPct + 8 < m.Health)
             {
                 AUDIO.PLAY_PAIN(m.Ped, e.HealthPct < 30 ? 8 : 1, 1f, false, false);
+                Blood.Spray(m.Ped, false, e.Weapon, false);
                 if (!_hurtSaid) { _hurtSaid = true; CoopScript.Log("voice: a hit on her people plays here too"); }
             }
             m.Health = e.HealthPct;
             m.SeenHealth = true;
+            RdoBrain.Note(e);
+            if (!quiet && !e.Dead && (e.Flags & EntityFlags.Protected) != 0)
+                RdoBrain.Ally(m.Ped, e, heardHp, heardAct, now);
 
             // The same named outfit as in the owner's game (not a random one).
             if (e.Outfit != 0 && e.Outfit != m.Outfit)
@@ -469,7 +505,7 @@ namespace RDR2Coop.Mod
                 {
                     m.BloodPool = true;
                     Blood.Pool(m.Ped);
-                    Blood.Spray(m.Ped, false);
+                    Blood.Spray(m.Ped, false, e.Weapon, false);
                 }
                 return;
             }
@@ -575,9 +611,10 @@ namespace RDR2Coop.Mod
                 if (!WEAPON._HAS_WEAPON_ASSET_LOADED(e.Weapon)) WEAPON._REQUEST_WEAPON_ASSET(e.Weapon, 31, false);
                 else
                 {
-                    WEAPON.GIVE_WEAPON_TO_PED(m.Ped, e.Weapon, 100, true, false, 0, false, 0.5f, 1f, 0, true, 0f, false);
+                    int point = WEAPON._IS_WEAPON_LASSO(e.Weapon) ? 5 : 0;
+                    WEAPON.GIVE_WEAPON_TO_PED(m.Ped, e.Weapon, 100, true, false, point, false, 0.5f, 1f, 0, true, 0f, false);
                     WEAPON.SET_PED_INFINITE_AMMO(m.Ped, true, e.Weapon);
-                    WEAPON.SET_CURRENT_PED_WEAPON(m.Ped, e.Weapon, true, 0, false, false);
+                    WEAPON.SET_CURRENT_PED_WEAPON(m.Ped, e.Weapon, true, point, false, false);
                     WEAPON.SET_PED_CURRENT_WEAPON_VISIBLE(m.Ped, true, false, false, false);
                     if (Peds.CurrentWeapon(m.Ped) == e.Weapon) m.Weapon = e.Weapon;
                 }
@@ -596,6 +633,7 @@ namespace RDR2Coop.Mod
             if (fighting && Peds.Position(m.Ped).DistanceTo(CoopScript.ToGame(snap.Position)) > Peds.TeleportDistance)
                 ENTITY._SET_ENTITY_COORDS_AND_HEADING(m.Ped, CoopScript.ToGame(snap.Position), snap.Heading, false, false, false);
             if (now < m.BusyUntilMs) return;   // let the shots finish
+            if (RunOff(m, e, puppets, quiet)) return;
             if (ActOut(m, e, puppets, now)) return;
 
             // A fistfight in the owner's game: swing here too, without hurting this player.
@@ -609,7 +647,7 @@ namespace RDR2Coop.Mod
                 if (who == 0) { /* aim is at someone this game does not have: keep walking */ }
                 else
                 {
-                    if (now - m.LastTaskMs > 800)
+                    if (now - m.LastTaskMs > 250)
                     {
                         m.LastTaskMs = now;
                         m.Standing = false;
@@ -1092,6 +1130,17 @@ namespace RDR2Coop.Mod
         bool ActOut(Mirror m, EntityState e, IDictionary<byte, Puppet> puppets, long now)
         {
             var action = e.Action;
+            bool hold = MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet
+                || MissionProbe.InMissionScene || MissionProbe.ReleaseTick;
+            if (m.Frozen && action != EntityAction.Frozen)
+            {
+                if (hold) action = EntityAction.Frozen;
+                else
+                {
+                    try { ENTITY.FREEZE_ENTITY_POSITION(m.Ped, false); } catch { }
+                    m.Frozen = false;
+                }
+            }
             // Some scenarios walk about (carrying, patrolling): just follow those.
             if (action == EntityAction.Scenario && e.Velocity.Length > 0.6f) action = EntityAction.None;
             uint scenario = action == EntityAction.Scenario ? e.Scenario : 0;
@@ -1116,6 +1165,18 @@ namespace RDR2Coop.Mod
                     if (drifted) TASK.CLEAR_PED_TASKS(m.Ped, false, false);
                     PlayScenario(m.Ped, scenario, at, e.Heading);
                     m.LastTaskMs = now;
+                    break;
+                case EntityAction.Frozen:   // net_entity_brain brain_isDisabled
+                    if (!hold)
+                    {
+                        try
+                        {
+                            if (!m.Frozen) { ENTITY.FREEZE_ENTITY_POSITION(m.Ped, true); m.Frozen = true; }
+                            if (Peds.Position(m.Ped).DistanceTo(at) > 2f)
+                                ENTITY._SET_ENTITY_COORDS_AND_HEADING(m.Ped, at, e.Heading, false, false, false);
+                        }
+                        catch { }
+                    }
                     break;
                 case EntityAction.HandsUp:
                     if (changed) TASK.TASK_HANDS_UP(m.Ped, -1, 0, -1, false);
@@ -1162,7 +1223,22 @@ namespace RDR2Coop.Mod
                         if (now - m.LastTaskMs > 2000)
                         {
                             m.LastTaskMs = now;
-                            TASK.TASK_KNOCKED_OUT_AND_HOGTIED(m.Ped, 0f, 1);
+                            PED._SET_PED_CAN_BE_LASSOED(m.Ped, true);
+                            PED.SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(m.Ped, false);
+                            TASK.TASK_HOGTIEABLE(m.Ped);
+                            int binder = 0;
+                            if (puppets != null && puppets.TryGetValue(_ownerId, out var tying) && tying.Exists && tying.Lassoing)
+                                binder = tying.Handle;
+                            if (binder != 0 && binder != PLAYER.PLAYER_PED_ID())
+                            {
+                                var body = Peds.Position(m.Ped);
+                                if (Peds.Position(binder).DistanceTo(body) > 2.4f)
+                                    ENTITY.SET_ENTITY_COORDS(binder, new Vector3(body.X + 1.2f, body.Y, body.Z), false, false, false, false);
+                                Peds.DrawLasso(binder, LassoThrow.Lasso);
+                                TASK.TASK_HOGTIE_TARGET_PED(binder, m.Ped);
+                            }
+                            if (!PED.IS_PED_HOGTIED(m.Ped) && !PED.IS_PED_BEING_HOGTIED(m.Ped))
+                                TASK.TASK_KNOCKED_OUT_AND_HOGTIED(m.Ped, 0f, 1);
                         }
                         break;
                     }
@@ -1188,10 +1264,13 @@ namespace RDR2Coop.Mod
                     roper = RoperFor(puppets, roper, at);
                     if (roper != 0)
                     {
-                        if (!WEAPON.HAS_PED_GOT_WEAPON(roper, LassoThrow.Lasso, 0, false))
-                            WEAPON.GIVE_WEAPON_TO_PED(roper, LassoThrow.Lasso, 1, true, false, 5, false, 0.5f, 1f, 0, false, 0f, false);
-                        WEAPON.SET_CURRENT_PED_WEAPON(roper, LassoThrow.Lasso, true, 5, false, false);
-                        WEAPON.SET_PED_CURRENT_WEAPON_VISIBLE(roper, true, false, false, false);
+                        if (roper != PLAYER.PLAYER_PED_ID())
+                        {
+                            var body = Peds.Position(m.Ped);
+                            if (Peds.Position(roper).DistanceTo(body) > 2.4f)
+                                ENTITY.SET_ENTITY_COORDS(roper, new Vector3(body.X + 1.2f, body.Y, body.Z), false, false, false, false);
+                        }
+                        Peds.DrawLasso(roper, LassoThrow.Lasso);
                         PED.SET_PED_CAN_RAGDOLL(m.Ped, true);
                         PED._SET_PED_CAN_BE_LASSOED(m.Ped, true);
                         PED.SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(m.Ped, false);
@@ -1267,12 +1346,17 @@ namespace RDR2Coop.Mod
         // packet, they are put back, then the task is given again next time.
         bool KeepFight(Mirror m, EntityState e, IDictionary<byte, Puppet> puppets, long now)
         {
-            if (e.Dead || e.Aim == 0 || (e.Flags & EntityFlags.Hostile) == 0) return false;
-            if (MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet
+            if (e.Dead || (e.Flags & EntityFlags.Hostile) == 0) return false;
+            if (e.Aim == 0 && !MissionProbe.StoryMission) return false;
+            if (MissionProbe.ScanHold || MissionProbe.HostQuiet
                 || MissionProbe.InMissionScene || MissionProbe.SceneSettling || MissionProbe.ReleaseTick)
                 return false;
-            int who = e.Aim == _myId ? PLAYER.PLAYER_PED_ID()
+            int me = PLAYER.PLAYER_PED_ID();
+            int who = e.Aim == _myId ? me
                 : puppets != null && puppets.TryGetValue(e.Aim, out var fighter) && fighter.Exists ? fighter.Handle : 0;
+            // The mission aims them at the host. On this screen the guest is the one fighting.
+            if (MissionProbe.StoryMission && me != 0 && Peds.Position(m.Ped).DistanceTo(Peds.Position(me)) < 40f)
+                who = me;
             if (who == 0 || !Peds.Exists(who)) return false;
             bool gun = e.Weapon != 0 && WEAPON.IS_WEAPON_A_GUN(e.Weapon);
             if (!PED.IS_PED_IN_COMBAT(m.Ped, who))

@@ -49,7 +49,7 @@ namespace RDR2Coop.Mod
         static readonly Dictionary<byte, BlastGate> Gates = new Dictionary<byte, BlastGate>();   // partners' notices, 5 a second at most
         static readonly Dictionary<byte, string> Partner = new Dictionary<byte, string>();
         static readonly Dictionary<int, Fish> FishShown = new Dictionary<int, Fish>();
-        static uint _cast, _wait, _catch, _fireProp, _fireSit;
+        static uint _cast, _wait, _catch, _fireProp;
         struct Fish { public int Phase; public long Ms; }
 
         public static bool PartnerFishing(byte id) => Partner.TryGetValue(id, out var d) && d == "is fishing";
@@ -138,18 +138,15 @@ namespace RDR2Coop.Mod
             FishShown[ped] = fish;   // the fish itself is what they carry: nothing is made up
         }
 
-        public static void ShowFire(Puppet puppet, PlayerState s, ref int prop)
+        public static unsafe void ShowFire(Puppet puppet, PlayerState s, ref int prop, ref int blip)
         {
             if (MissionProbe.StoryMission || MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet || MissionProbe.InMissionScene)
                 return;
-            if (_fireSit == 0)
-            {
-                _fireSit = MISC.GET_HASH_KEY("WORLD_CAMP_FIRE_SIT_GROUND_MALE_A");
-                _fireProp = MISC.GET_HASH_KEY("p_campfire05x");
-            }
-            bool atFire = s.Scenario == _fireSit;
+            if (_fireProp == 0) _fireProp = MISC.GET_HASH_KEY("p_campfire02xb");   // player_camp
+            bool atFire = CampPlay.IsFire(s.Scenario);
             if (!atFire)
             {
+                if (blip != 0) { int b = blip; MAP.REMOVE_BLIP(&b); blip = 0; }
                 if (prop != 0) { Peds.Delete(prop); prop = 0; }
                 return;
             }
@@ -157,6 +154,8 @@ namespace RDR2Coop.Mod
             if (!new Model(_fireProp).IsInCdImage) return;
             var at = CoopScript.ToGame(s.Position);
             prop = OBJECT.CREATE_OBJECT(_fireProp, at, false, false, false, false, true);
+            if (prop != 0 && blip == 0)
+                blip = MAP.BLIP_ADD_FOR_ENTITY(MISC.GET_HASH_KEY("BLIP_STYLE_OBJECTIVE"), prop);   // net_camp NET_CAMP_BLIP_CAMPFIRE
         }
     }
 }
