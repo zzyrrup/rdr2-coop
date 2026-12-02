@@ -82,7 +82,7 @@ namespace RDR2Coop.Net
     {
         public const float Radius = 180f;
         public const float DeadRadius = 120f;   // a body stays while the fight is still on this street
-        public const float StayRadius = 240f;   // someone already sent is not deleted for standing at the edge
+        public const float StayRadius = 424f;   // OneSync's culling radius: someone already in the session stays until they leave it
         public const float KeyRadius = 300f;
 
         // Key NPCs (the mission's cast, cutscene parts) first, then hostiles,
@@ -104,7 +104,7 @@ namespace RDR2Coop.Net
             float Limit(Candidate c)
             {
                 if (c.Key) return KeyRadius;
-                if (Stay(c)) return c.Dead ? DeadRadius * 2f : StayRadius;
+                if (Stay(c)) return StayRadius;
                 return c.Dead ? DeadRadius : Radius;
             }
 

@@ -167,6 +167,16 @@ namespace RDR2Coop.Mod
                 standing = false;
                 return 0;
             }
+            // Close and already walking: match the packet's velocity. A new path
+            // every tick is what makes a copy arrive late. RedM's position node
+            // does this, and the walk they already have keeps playing.
+            if (!horse && gap < 2.5f && gap > 0.2f && speed > 0.8f && lastTaskMs != 0 && now - lastTaskMs < MeshHoldMs)
+            {
+                var v = CoopScript.ToGame(velocity);
+                var pull = target - Position(ped);
+                ENTITY.SET_ENTITY_VELOCITY(ped, new Vector3(v.X + pull.X * 2f, v.Y + pull.Y * 2f, v.Z));
+                return lastTaskMs;
+            }
             if (speed < 0.3f && gap < (horse ? 1f : 0.6f))
             {
                 // One standing order, then leave it be so its idle animations

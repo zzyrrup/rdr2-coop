@@ -510,6 +510,7 @@ namespace RDR2Coop.Mod
                 if (n.Kind == NoticeKind.MissionStep) { _assist.OnMarkers(from, n.Text, _link); return; }   // her map pins, or her yellow line
                 if (n.Kind == NoticeKind.Objective) { if (from == _link.HostId) _assist.OnObjective(n.Text); return; }
                 if (n.Kind == NoticeKind.Assist) { if (_link.IAmHost) _assist.OnAssist(from, n.Text, _link); return; }
+                if (n.Kind == NoticeKind.Atmosphere && SessionLife.Take(n.Text, _clock.ElapsedMilliseconds)) return;
                 if (n.Kind == NoticeKind.Atmosphere) { _posse.OnNotice(from, n.Text, _link); return; }
                 if (n.Kind == NoticeKind.Score) { _scoreboard.OnNotice(from, n.Text, _link, _owner, _clock.ElapsedMilliseconds); return; }
                 if (n.Kind == NoticeKind.EntityKeys) { _doubles.OnNotice(from, n.Text); return; }
@@ -1413,6 +1414,7 @@ namespace RDR2Coop.Mod
             if (Visuals.Names && !TableGames.Busy && !Cutscenes.Playing)
                 NameTags.Draw(puppets, _link.NameOf, me.Position, id => _remotes.TryGetValue(id, out var nr) && nr.HasLast ? nr.Last.Honor : (byte)0);
             if (_link.IAmHost) _env.HostTick(_link, now);
+            if (!Cutscenes.Playing) SessionLife.Tick(_link, me.Handle, me.Position, now);
 
             Trace("tick: down");
             // Down / revive.
@@ -2190,6 +2192,7 @@ namespace RDR2Coop.Mod
             _contests.Clear(_link);   // the contest we host is called off; its blips and markers go
             _spectate.Stop();   // the game's own camera back
             _pings.Clear(); _gifts.Clear();   // gifts nobody answered come back
+            SessionLife.Clear();
             _emotes.Clear();
             _modTables.Clear(_link);   // we get up; the table we host closes
             _chat.Clear();
@@ -2255,7 +2258,7 @@ namespace RDR2Coop.Mod
 
         // Barber, tailor, gunsmith, or the stable. The other screen keeps its camera
         // and sees a stand-in where we walked in. Not asked during a hold.
-        static bool DoorShop()
+        internal static bool DoorShop()
         {
             if (MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet
                 || MissionProbe.InMissionScene || MissionProbe.ReleaseTick) return false;

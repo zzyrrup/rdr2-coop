@@ -30,6 +30,8 @@ namespace RDR2Coop.Mod
         // Shots are counted every frame: IS_PED_SHOOTING is true only around
         // the frame a bullet leaves, which 20 Hz snapshots would mostly miss.
         List<int> _tracked = new List<int>();
+        readonly HashSet<int> _pinned = new HashSet<int>();
+        bool _pinSaid;
         readonly Dictionary<int, byte> _shots = new Dictionary<int, byte>();
         readonly Dictionary<int, long> _lastShotMs = new Dictionary<int, long>();
         readonly HashSet<int> _wasShooting = new HashSet<int>();
@@ -67,6 +69,14 @@ namespace RDR2Coop.Mod
                 Resend(link, followers, now);
                 return;
             }
+            // A door shop still owns the people in that room. RedM would move the
+            // town to the player who is outside. Until then the last snapshot holds,
+            // and this frame does not ask the shop's peds anything.
+            if (CoopScript.DoorShop())
+            {
+                Resend(link, followers, now);
+                return;
+            }
             CoopScript.Trace("owned: shots");
             CountShots(now);
             CoopScript.Trace("owned: stealth");
@@ -89,7 +99,7 @@ namespace RDR2Coop.Mod
 
             var scanAt = followerPositions.Select(CoopScript.ToGame).Concat(new[] { me.Position }).ToList();
             var candidates = new List<Candidate>();
-            foreach (int h in EntityScan.Peds(scanAt, EntitySelector.Radius))
+            foreach (int h in EntityScan.Peds(scanAt, EntitySelector.StayRadius))
             {
                 if (skip.Contains(h) || !Peds.Exists(h) || PED.IS_PED_A_PLAYER(h)) continue;
                 if (Skip.Contains(h)) continue;   // a linked game's copy (bubbles): theirs, not ours
@@ -149,6 +159,7 @@ namespace RDR2Coop.Mod
             }
             var byHandle = new Dictionary<int, Candidate>();
             foreach (var c in candidates) byHandle[c.Handle] = c;
+            HoldInWorld(picked, byHandle);
 
             var trains = DescribeTrains(allVehicles, points);   // first: whoever sits in an engine rides in its copy
             int striking = 0;
@@ -293,6 +304,37 @@ namespace RDR2Coop.Mod
                     _lastShotMs[h] = now;
                 }
                 if (shooting) _wasShooting.Add(h); else _wasShooting.Remove(h);
+            }
+        }
+
+        // Law, a body, or a mission face the owner already sent. The population
+        // stream is what deletes them on one screen. A mission entity stays while
+        // anyone in the session is still in RedM's bubble. Ambient townsfolk are left alone.
+        void HoldInWorld(List<int> picked, Dictionary<int, Candidate> byHandle)
+        {
+            var keep = new HashSet<int>();
+            foreach (int h in picked)
+            {
+                if (!byHandle.TryGetValue(h, out var c) || (!c.Hostile && !c.Dead && !c.Key)) continue;
+                if (!_pinned.Contains(h) && _pinned.Count >= 48) continue;
+                if (Peds.Exists(h) && !ENTITY.IS_ENTITY_A_MISSION_ENTITY(h))
+                {
+                    ENTITY.SET_ENTITY_AS_MISSION_ENTITY(h, true, true);
+                    _pinned.Add(h);
+                    if (!_pinSaid)
+                    {
+                        _pinSaid = true;
+                        CoopScript.Log("redm: the people in the fight stay in the world");
+                    }
+                }
+                if (_pinned.Contains(h)) keep.Add(h);
+            }
+            foreach (int h in _pinned.Where(id => !keep.Contains(id)).ToList())
+            {
+                _pinned.Remove(h);
+                if (!Peds.Exists(h)) continue;
+                int handle = h;
+                unsafe { ENTITY.SET_ENTITY_AS_NO_LONGER_NEEDED(&handle); }
             }
         }
 
