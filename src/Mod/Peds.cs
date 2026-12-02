@@ -63,68 +63,70 @@ namespace RDR2Coop.Mod
             if (Exists(ped)) Entity.FromHandle(ped)?.Delete();
         }
 
-        // Walks, runs or rides `ped` towards a networked position. The task is only
-        // the gait. Every tick the body is pulled onto the packet, the same way a
-        // wagon glides, so a horse or a runner stays within about a metre.
+        // Walks, runs or rides `ped` towards a networked position. Horses use
+        // wider gait bands. Returns the new last-task time.
         // standing: whether the ped already has its standing order (callers
         // reset lastTaskMs to 0 after giving it any other task).
         public static long Steer(int ped, Vec3 position, Vec3 velocity, float heading, bool horse, long lastTaskMs, ref bool standing, long now)
         {
             var target = CoopScript.ToGame(position);
-            var vel = CoopScript.ToGame(velocity);
             float gap = Position(ped).DistanceTo(target);
             float speed = velocity.Length;
             if (lastTaskMs == 0) standing = false;
-            // A climb, jump or vault just took this tick: pinning would cancel it.
-            bool posed = lastTaskMs != 0 && lastTaskMs == now;
-            bool passenger = horse && LocalRiding(ped);
 
-            if (!posed && !passenger && gap > (horse ? 8f : 6f))
+            // A short gap is a run, on screen or not. A coordinate move is only when
+            // they are far enough that the run cannot catch the packet.
+            float snapAt = TeleportDistance * (horse ? 2f : 1f);
+            // On foot, a gap you can see is still a miss: they were standing while the packet moved.
+            // A horse is not moved this way while someone can be sitting it; that throw is the old bug.
+            if (!horse && gap > 12f)
             {
                 ENTITY._SET_ENTITY_COORDS_AND_HEADING(ped, target, heading, false, false, false);
-                ENTITY.SET_ENTITY_VELOCITY(ped, vel);
                 standing = false;
                 return 0;
             }
-            if (!posed) Pin(ped, target, vel, heading, horse, speed, passenger);
+            if (gap > 48f && !ENTITY.IS_ENTITY_ON_SCREEN(ped))
+            {
+                ENTITY._SET_ENTITY_COORDS_AND_HEADING(ped, target, heading, false, false, false);
+                standing = false;
+                return 0;
+            }
+            if (gap < 3f && now - lastTaskMs < RetaskEveryMs) return lastTaskMs;
 
-            if (gap < (horse ? 2f : 1.2f) && now - lastTaskMs < RetaskEveryMs) return lastTaskMs;
-
-            if (speed < 0.3f && gap < (horse ? 0.8f : 0.45f))
+            if (speed < 0.3f && gap < (horse ? 1f : 0.6f))
             {
                 // One standing order, then leave it be so its idle animations
                 // play; turn (walking round, not spinning) only when the
                 // owner's has turned.
-                float turn = ShortAngle(heading, ENTITY.GET_ENTITY_HEADING(ped));
-                if (System.Math.Abs(turn) > 30f) TASK.TASK_ACHIEVE_HEADING(ped, heading, 800);
+                float turn = ((heading - ENTITY.GET_ENTITY_HEADING(ped)) % 360f + 540f) % 360f - 180f;
+                if (System.Math.Abs(turn) > 30f) TASK.TASK_ACHIEVE_HEADING(ped, heading, 1500);
                 else if (!standing) TASK.TASK_STAND_STILL(ped, -1);
                 else return lastTaskMs;
                 standing = true;
                 return now;
             }
 
-            // A short lead keeps the gait pointed along the path. The pin above
-            // is what actually stays on the packet.
-            var ahead = CoopScript.ToGame(position + velocity * (horse ? 0.25f : 0.2f));
-            float blend = horse ? (speed > 14f ? 4f : speed > 9f ? 3f : speed > 3.5f ? 2f : 1f)
+            // Aim a little ahead so the ped doesn't stop and start between
+            // snapshots. Blend 1 = walk, 2 = run/canter, 3 = sprint/gallop.
+            var ahead = CoopScript.ToGame(position + velocity * (horse ? 0.6f : 0.5f));
+            // The velocity is the sender's, unclamped. A horse past a stock gallop
+            // takes the next gait (4) so it keeps stepping instead of sliding.
+            float blend = gap > snapAt ? 3f
+                        : horse ? (speed > 14f ? 4f : speed > 9f ? 3f : speed > 3.5f ? 2f : 1f)
                                 : (speed > 5.5f ? 3f : speed > 2.2f ? 2f : 1f);
-            TASK.TASK_GO_STRAIGHT_TO_COORD(ped, ahead, blend, -1, heading, horse ? 0.35f : 0.15f, 0);
+            TASK.TASK_GO_STRAIGHT_TO_COORD(ped, ahead, blend, -1, heading, horse ? 0.5f : 0.2f, 0);
             standing = false;
             return now;
         }
 
-        // A mounted ped ridden after a networked position by ordering the rider. The horse's
-        // body is still pinned (velocity, not a coordinate throw) so whoever sits behind stays with it.
+        // A mounted ped ridden after a networked position by ordering the rider, never the horse, and never moved by
+        // coordinates (that would throw off whoever sits behind): ride double. Returns the new last-task time.
         public static long SteerRider(int rider, Vec3 position, Vec3 velocity, float heading, long lastTaskMs, ref bool standing, long now)
         {
             if (lastTaskMs == 0) standing = false;
-            var target = CoopScript.ToGame(position);
-            var vel = CoopScript.ToGame(velocity);
+            float gap = Position(rider).DistanceTo(CoopScript.ToGame(position));
+            if (gap < 3f && now - lastTaskMs < RetaskEveryMs) return lastTaskMs;
             float speed = velocity.Length;
-            int horse = PED.IS_PED_ON_MOUNT(rider) ? PED.GET_MOUNT(rider) : 0;
-            if (horse != 0) Pin(horse, target, vel, heading, true, speed, true);
-            float gap = Position(rider).DistanceTo(target);
-            if (gap < 1.5f && now - lastTaskMs < RetaskEveryMs) return lastTaskMs;
             if (speed < 0.3f && gap < 1.5f)
             {
                 if (standing) return lastTaskMs;   // one standing order, then left be
@@ -132,60 +134,12 @@ namespace RDR2Coop.Mod
                 standing = true;
                 return now;
             }
-            var ahead = CoopScript.ToGame(position + velocity * 0.25f);
+            var ahead = CoopScript.ToGame(position + velocity * 0.6f);
             float blend = speed > 14f ? 4f : speed > 9f ? 3f : speed > 3.5f ? 2f : 1f;
-            TASK.TASK_GO_STRAIGHT_TO_COORD(rider, ahead, blend, -1, heading, 0.35f, 0);
+            TASK.TASK_GO_STRAIGHT_TO_COORD(rider, ahead, blend, -1, heading, 0.5f, 0);
             standing = false;
             return now;
         }
-
-        // Packet velocity plus a pull onto the position. A gap closes in about a quarter
-        // of a second. A horse the local player is sitting is never coordinate-snapped.
-        static void Pin(int ped, Vector3 target, Vector3 velocity, float heading, bool horse, float speed, bool passenger)
-        {
-            if (ped == 0 || !Exists(ped)) return;
-            if (!horse && (PED.IS_PED_RAGDOLL(ped) || PED.IS_PED_CLIMBING(ped) || PED.IS_PED_VAULTING(ped) || PED.IS_PED_JUMPING(ped)))
-                return;
-            var current = Position(ped);
-            var pull = (target - current) * (horse ? 6f : 8f);
-            var want = new Vector3(velocity.X + pull.X, velocity.Y + pull.Y, velocity.Z + pull.Z * 0.35f);
-            float cap = Flat(velocity) + (horse ? 10f : 6f);
-            float horiz = Flat(want);
-            if (horiz > cap && horiz > 0.01f)
-            {
-                float scale = cap / horiz;
-                want = new Vector3(want.X * scale, want.Y * scale, want.Z);
-            }
-            if (speed > 0.35f || Flat(target - current) > 0.4f)
-                ENTITY.SET_ENTITY_VELOCITY(ped, want);
-            if (!passenger)
-            {
-                float face = ENTITY.GET_ENTITY_HEADING(ped);
-                float err = ShortAngle(heading, face);
-                if (System.Math.Abs(err) > (horse ? 12f : 20f))
-                    ENTITY.SET_ENTITY_HEADING(ped, Interpolator.LerpAngle(face, heading, horse ? 0.35f : 0.45f));
-                float dz = target.Z - current.Z;
-                if (System.Math.Abs(dz) > 1.1f && Flat(target - current) < 2.5f)
-                    ENTITY._SET_ENTITY_COORDS_AND_HEADING_NO_OFFSET(ped, new Vector3(current.X, current.Y, target.Z), face, false, false);
-            }
-            if (speed > 0.4f)
-            {
-                float legs = horse ? System.Math.Min(3f, speed / 4f) : System.Math.Min(3f, speed / 2f);
-                PED.SET_PED_MIN_MOVE_BLEND_RATIO(ped, legs);
-                TASK.SET_PED_DESIRED_MOVE_BLEND_RATIO(ped, legs);
-            }
-        }
-
-        static bool LocalRiding(int horse)
-        {
-            int me = PLAYER.PLAYER_PED_ID();
-            return horse != 0 && me != 0 && PED.IS_PED_ON_MOUNT(me) && PED.GET_MOUNT(me) == horse;
-        }
-
-        static float Flat(Vector3 v) => (float)System.Math.Sqrt(v.X * v.X + v.Y * v.Y);
-
-        static float ShortAngle(float target, float current) =>
-            ((target - current) % 360f + 540f) % 360f - 180f;
 
         // The vehicle a ped sits in, or 0.
         public static int VehicleOf(int ped) =>
