@@ -41,7 +41,9 @@ namespace RDR2Coop.Mod
         readonly AutoResetEvent _wake = new AutoResetEvent(false);
         readonly object _wave = new object();
         string _note, _fail;
-        bool _saidSend, _missing, _oldMap;
+        bool _saidSend, _saidHear, _missing, _oldMap;
+        bool _live, _missionSaid;
+        int _sentMs = -10000;
         int _helperAt;
         int _capFailAt = int.MinValue;
         int _lastSeq, _dropped, _saidDrop;
@@ -55,10 +57,52 @@ namespace RDR2Coop.Mod
             catch (Exception) { }
         }
 
-        // The speaker relay is off. Her lines stay in her own game.
-        public void Mission(ServerLink link) => RelayOff();
+        public void Mission(ServerLink link)
+        {
+            if (!Sync.Speech || link == null || !link.IAmHost || link.State != LinkState.Connected) return;
+            if (!_missionSaid)
+            {
+                _missionSaid = true;
+                CoopScript.Log("speech tap: her speakers are on");
+            }
+            EnsureCapture();
+            if (_note != null) { CoopScript.Log(_note); _note = null; }
+            if (_fail != null) { CoopScript.Log("speech tap: " + _fail); _fail = null; _capFailAt = Environment.TickCount; }
+        }
 
-        public void Tick(ServerLink link, bool talking, bool quiet, bool release = true) => RelayOff();
+        public void Tick(ServerLink link, bool talking, bool quiet, bool release = true)
+        {
+            if (!Sync.Speech || link == null || link.State != LinkState.Connected)
+            {
+                Stop();
+                return;
+            }
+            if (_note != null) { CoopScript.Log(_note); _note = null; }
+            if (_fail != null) { CoopScript.Log("speech tap: " + _fail); _fail = null; _capFailAt = Environment.TickCount; }
+            if (!link.IAmHost) return;
+            // A cutscene already has its own track. Sending the speakers then is
+            // the second copy of that scene. Live lines, and only those, go out.
+            if (quiet || Cutscenes.Playing || MissionProbe.InMissionScene || MissionProbe.HostQuiet)
+            {
+                if (_live) { _live = false; Arm(false); }
+                return;
+            }
+            EnsureCapture();
+            if (!talking)
+            {
+                if (_live) { _live = false; Arm(false); }
+                return;
+            }
+            if (!_live)
+            {
+                _live = true;
+                if (unchecked(Environment.TickCount - _sentMs) > 2000) CatchUp();
+                CoopScript.Log("speech tap: a line is playing, sending that");
+            }
+            Arm(true);
+            _sentMs = Environment.TickCount;
+            SendReady(link);
+        }
 
         void CatchUp()
         {
@@ -86,26 +130,21 @@ namespace RDR2Coop.Mod
             }
         }
 
-        public void Hear(uint seq, byte[] pcm) { }
-
-        // Stops a listener the previous build left running. Nothing starts another.
-        bool _relayOff;
-        void RelayOff()
+        public void Hear(uint seq, byte[] pcm)
         {
-            if (_relayOff) return;
-            _relayOff = true;
-            try { Stop(); }
-            catch (Exception) { }
-            try
+            // Cutscene dialogue already plays in this game. The relay is for live
+            // lines, so a scene drops her frames instead of playing them twice.
+            if (Cutscenes.Playing || MissionProbe.InMissionScene || MissionProbe.HostQuiet)
             {
-                foreach (var other in Process.GetProcessesByName("SpeechHear"))
-                {
-                    try { if (!other.HasExited) other.Kill(); }
-                    catch (Exception) { }
-                }
+                PreferLocal(800);
+                return;
             }
-            catch (Exception) { }
-            CoopScript.Log("speech tap: audio relay is off");
+            if (LocalCue) return;
+            if (!Sync.Speech || pcm == null || pcm.Length < 2 || (pcm.Length & 1) != 0) return;
+            if (!_saidHear) { _saidHear = true; CoopScript.Log("speech tap: playing her audio"); }
+            EnsurePlay();
+            lock (_orderLock) _order.Push(seq, pcm);
+            _wake.Set();
         }
 
         public void Stop()

@@ -1330,7 +1330,7 @@ namespace RDR2Coop.Mod
         {
             if (e.Dead || (e.Flags & EntityFlags.Hostile) == 0) return false;
             if (e.Aim == 0 && !MissionProbe.StoryMission) return false;
-            if (MissionProbe.RestartHold || MissionProbe.HostQuiet
+            if (MissionProbe.ScanHold || MissionProbe.HostQuiet
                 || MissionProbe.InMissionScene || MissionProbe.SceneSettling || MissionProbe.ReleaseTick)
                 return false;
             int me = PLAYER.PLAYER_PED_ID();

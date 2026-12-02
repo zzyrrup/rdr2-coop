@@ -757,7 +757,13 @@ namespace RDR2Coop.Mod
             // closed her again. Until the mission globals say the scene is over, and for two
             // seconds after that, this tick only keeps the link, the scene, her pins and her
             // objective sentence. Then the yellow line is read again.
-            if (MissionProbe.HostQuiet || MissionProbe.RestartHold)
+            // A scene stays quiet. A checkpoint used to resend the position from
+            // before it, so the other screen pulled the ride back there and stopped
+            // it. The first 8 s keep the live position and the people already in
+            // the fight. After that the live scan runs. Prompts stay off.
+            bool sceneQuiet = MissionProbe.HostQuiet || MissionProbe.InMissionScene;
+            bool checkpointQuiet = MissionProbe.RestartHold && MissionProbe.ScanHold && !sceneQuiet;
+            if (sceneQuiet || checkpointQuiet)
             {
                 Trace("tick: scene quiet");
                 if (_link != null)
@@ -765,9 +771,8 @@ namespace RDR2Coop.Mod
                     _link.Poll(now);
                     // A checkpoint retry is not a scene. The frame the script comes
                     // back closed both games, so this tick does not ask about
-                    // people, blips, or the scene. It does keep her last position
-                    // going out: twenty seconds of silence made the guest the
-                    // area owner, and Find Lenny stopped where it was.
+                    // people, blips, or the scene. The position is read off the
+                    // rider herself, not the snapshot from when the hold began.
                     if (_link.IAmHost && _link.State == LinkState.Connected)
                     {
                         _cutscenes.HoldNotice(_link, now);
@@ -779,26 +784,31 @@ namespace RDR2Coop.Mod
                         if (MissionProbe.RunningName != null)
                         {
                             bool scene = MissionProbe.InMissionScene || MissionProbe.HostQuiet;
-                            _speech.Tick(_link, !scene, scene);
+                            _speech.Tick(_link, !scene && _posse.Heard, scene);
                         }
-                        if (_haveState && now - _lastSendMs >= _sendEveryMs)
+                        if (_haveState)
                         {
-                            _lastSendMs = now;
-                            var held = _sentState;
-                            held.TimeMs = (int)now;
-                            _link.SendState(held);
+                            RefreshRide(now);
+                            if (now - _lastSendMs >= _sendEveryMs)
+                            {
+                                _lastSendMs = now;
+                                _link.SendState(_sentState);
+                            }
                         }
+                        if (checkpointQuiet) _owned?.Keep(_link, now);
                         _waypoints.Tick(_link, now);
                         _assist.QuietTick(_link, now);
                     }
-                    else if (_link.State == LinkState.Connected && _haveState && now - _lastSendMs >= _sendEveryMs)
+                    else if (_link.State == LinkState.Connected && _haveState)
                     {
-                        // Her own mission stop holds this tick. Without her last
+                        // Her own mission stop holds this tick. Without her live
                         // position she vanishes on the host and the mount never shows.
-                        _lastSendMs = now;
-                        var held = _sentState;
-                        held.TimeMs = (int)now;
-                        _link.SendState(held);
+                        RefreshRide(now);
+                        if (now - _lastSendMs >= _sendEveryMs)
+                        {
+                            _lastSendMs = now;
+                            _link.SendState(_sentState);
+                        }
                     }
                     _posse.Hold(_link, 0);
                 }
@@ -1241,7 +1251,7 @@ namespace RDR2Coop.Mod
                         r.AppliedMountLook = 0;
                     }
                 }
-                bool tackAgain = r.HasMountLook && (r.MountLook.Signature() != r.AppliedMountLook || horse != r.AppliedMountHorse || now - r.MountLookMs > 8000);
+                bool tackAgain = r.HasMountLook && (r.MountLook.Signature() != r.AppliedMountLook || horse != r.AppliedMountHorse);
                 if (!scene && horse != 0 && r.HasMountLook && r.MountLook.Model == r.Puppet.HorseModel
                     && tackAgain && now - r.MountLookMs > 5000)
                 {
@@ -1606,6 +1616,34 @@ namespace RDR2Coop.Mod
             _mirror.Hold(ped, until);
             if (_bubbleMode)
                 foreach (var m in _bubbleMirrors.Values) m.Hold(ped, until);
+        }
+
+        // The horse she is on, right now. Not a scan of script peds: the last
+        // saved state was where the ride got pulled back to.
+        void RefreshRide(long now)
+        {
+            if (!_haveState) return;
+            var me = Game.Player.Character;
+            if (me == null || !me.Exists()) return;
+            var held = _sentState;
+            held.TimeMs = (int)now;
+            held.Position = Cutscenes.KeepPlace ? ToNet(Cutscenes.KeptPlace) : ToNet(me.Position);
+            held.Heading = me.Heading;
+            var mount = me.IsOnMount ? me.CurrentMount : null;
+            bool on = mount != null && mount.Exists() && !Cutscenes.KeepPlace;
+            if (on)
+            {
+                held.Flags |= StateFlags.Mounted;
+                held.MountPosition = ToNet(mount.Position);
+                held.MountHeading = mount.Heading;
+                held.Velocity = ToNet(mount.Velocity);
+                if (held.MountModel == 0) held.MountModel = ENTITY.GET_ENTITY_MODEL(mount.Handle);
+            }
+            else if (!Cutscenes.KeepPlace)
+                held.Velocity = ToNet(me.Velocity);
+            if (!MissionProbe.InMissionScene && !MissionProbe.HostQuiet)
+                held.Flags &= ~StateFlags.InCutscene;
+            _sentState = held;
         }
 
         PlayerState Capture(Ped me, long now)

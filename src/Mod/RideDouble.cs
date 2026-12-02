@@ -69,7 +69,6 @@ namespace RDR2Coop.Mod
                 {
                     CoopScript.Log("ride double: getting off " + _withName + "'s horse: mount your own");
                     Off(me, now); With = 0; _horse = 0; _unseatedSince = 0;
-                    NoExtraHorse(me, false);
                 }
                 _near = 0;
                 _takeMountKey = false;
@@ -197,7 +196,7 @@ namespace RDR2Coop.Mod
             if (why != null && why.StartsWith("their game says") && puppets.TryGetValue(With, out var riding) && riding.Exists
                 && Peds.Exists(_horse) && PED.GET_MOUNT(riding.Handle) == _horse)
                 why = null;
-            if (why != null) { CoopScript.Log($"ride double: getting off {_withName}'s horse: {why}"); Off(me, now); With = 0; _horse = 0; NoExtraHorse(me, false); return; }
+            if (why != null) { CoopScript.Log($"ride double: getting off {_withName}'s horse: {why}"); Off(me, now); With = 0; _horse = 0; return; }
         }
 
         // A partner's game says they sit behind st.RidingWith: put their stand-in in the seat behind that rider
@@ -224,6 +223,7 @@ namespace RDR2Coop.Mod
                 {
                     if (!_leaving.TryGetValue(id, out long started))
                     {
+                        PED.SET_PED_CONFIG_FLAG(p.Handle, 307, true);
                         HorseDup.Arm(c.horse, now);
                         TASK.TASK_DISMOUNT_ANIMAL(p.Handle, 0, 0, 0, 0, 0);
                         _leaving[id] = now;
@@ -376,8 +376,10 @@ namespace RDR2Coop.Mod
 
         void Off(int me, long now)
         {
-            if (Quiet() || _leftAt != 0) return;
+            NoExtraHorse(me, true);
+            if (_leftAt != 0) return;
             _leftAt = now;
+            if (Quiet()) return;
             if (PED.IS_PED_ON_MOUNT(me))
             {
                 HorseDup.Arm(PED.GET_MOUNT(me), now);

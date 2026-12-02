@@ -58,10 +58,16 @@ namespace RDR2Coop.Mod
         public static void Tick(long now)
         {
             if (_open.Count == 0) return;
-            if (MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet
+            // The checkpoint frame stays quiet. A mission hold does not: the extra
+            // horse from a dismount was surviving the whole fight, because the hold
+            // never let this look run.
+            if (MissionProbe.ScanHold || MissionProbe.HostQuiet
                 || MissionProbe.InMissionScene || MissionProbe.ReleaseTick)
                 return;
             int me = PLAYER.PLAYER_PED_ID();
+            int riding = 0;
+            try { if (me != 0 && PED.IS_PED_ON_MOUNT(me)) riding = PED.GET_MOUNT(me); }
+            catch (System.Exception) { riding = 0; }
             for (int i = _open.Count - 1; i >= 0; i--)
             {
                 var w = _open[i];
@@ -75,6 +81,7 @@ namespace RDR2Coop.Mod
                     // Their own saddle horse warps in beside the one they just left.
                     // It goes back to where it was standing. A new horse of the same
                     // breed is the extra the game spawned, and that one goes.
+                    if (h == riding) continue;   // the horse she is on: moving it back is the ride stopping
                     if (h == w.Active)
                     {
                         var nowAt = Peds.Position(h);

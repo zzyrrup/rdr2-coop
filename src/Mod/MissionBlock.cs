@@ -66,10 +66,10 @@ namespace RDR2Coop.Mod
 
         void StopOwn(long now)
         {
-            if (MissionProbe.RestartHold || MissionProbe.EntityHold || MissionProbe.HostQuiet || MissionProbe.ScriptStarted) return;
-            // While her scene is up, the guest's copy has to die the same frame it
-            // starts. A half-second gap is long enough for that copy to begin the audio.
-            bool hostScene = Cutscenes.Scene != 0;
+            // HostQuiet is this guest's own scene starting. That is the second
+            // copy of the audio, so it does not get to keep running.
+            bool hostScene = Cutscenes.Scene != 0 || Cutscenes.Playing;
+            if (!hostScene && (MissionProbe.RestartHold || MissionProbe.EntityHold || MissionProbe.ScriptStarted)) return;
             if (!hostScene && now - _lastStop < 500) return;
             _lastStop = now;
             // The load into story still owns these threads. Ending one while the

@@ -144,6 +144,7 @@ namespace RDR2Coop.Mod
         // reset lastTaskMs to 0 after giving it any other task).
         public static long Steer(int ped, Vec3 position, Vec3 velocity, float heading, bool horse, long lastTaskMs, ref bool standing, long now)
         {
+            if (LocalRide(ped)) return lastTaskMs;
             var target = CoopScript.ToGame(position);
             float gap = Position(ped).DistanceTo(target);
             float speed = velocity.Length;
@@ -226,6 +227,17 @@ namespace RDR2Coop.Mod
 
         // The gait of the task already playing. A new task would restart the step.
         // Not during a scene hold: that tick stays off ped natives it did not already need.
+        // The player and the horse they are sitting. A copy's steer must not take either:
+        // that order is what pulled the ride backward and then stood it still.
+        static bool LocalRide(int ped)
+        {
+            if (ped == 0) return false;
+            int me = PLAYER.PLAYER_PED_ID();
+            if (me == 0) return false;
+            if (ped == me) return true;
+            return PED.IS_PED_ON_MOUNT(me) && PED.GET_MOUNT(me) == ped;
+        }
+
         static void Pace(int ped, float blend)
         {
             if (SceneQuiet() || !Exists(ped)) return;
@@ -237,6 +249,7 @@ namespace RDR2Coop.Mod
         // coordinates (that would throw off whoever sits behind): ride double. Returns the new last-task time.
         public static long SteerRider(int rider, Vec3 position, Vec3 velocity, float heading, long lastTaskMs, ref bool standing, long now)
         {
+            if (LocalRide(rider)) return lastTaskMs;
             if (lastTaskMs == 0) standing = false;
             float gap = Position(rider).DistanceTo(CoopScript.ToGame(position));
             float speed = velocity.Length;

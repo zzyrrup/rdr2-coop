@@ -16,6 +16,8 @@ namespace RDR2Coop.Mod
         readonly int _intervalMs;
         uint _seq;
         long _lastSendMs;
+        WorldSnapshot _lastSent;
+        bool _haveSent, _saidResend;
         int _myHorse, _lastMount;
         HashSet<int> _vehicles = new HashSet<int>();
         long _lastCountLogMs;
@@ -50,13 +52,19 @@ namespace RDR2Coop.Mod
             _idNow = now;
             // A story cutscene owns these people. Scanning them, and deleting one the scene just made, closed the host
             // a second into SAL1_INT (the Valentine saloon, someone talking to Arthur). The guest is playing that scene.
-            // EntityHold stays on the prompt and label reads. It does not stay on this send: Protect Micah
-            // moved the checkpoint every half minute, each one held entities for two minutes, and the guest
-            // got no enemies for the whole fight. The 20 s restart hold is still the tear-down.
-            if (MissionProbe.InMissionScene || MissionProbe.RestartHold || MissionProbe.HostQuiet
+            // EntityHold stays on the prompt and label reads. A checkpoint used to stop
+            // this send for the whole fight: the next checkpoint reset the hold, so every
+            // mission left the guest with no one to fight. The first 8 s resends the last
+            // set, with no new questions about script peds. Then the live set goes out.
+            if (MissionProbe.InMissionScene || MissionProbe.HostQuiet
                 || MissionProbe.SceneSettling || MissionProbe.ReleaseTick)
             {
                 if (MissionProbe.InMissionScene) _tracked.Clear();
+                return;
+            }
+            if (MissionProbe.ScanHold)
+            {
+                Resend(link, followers, now);
                 return;
             }
             CoopScript.Trace("owned: shots");
@@ -162,12 +170,33 @@ namespace RDR2Coop.Mod
                     $"players at {string.Join(" ", points)}; followers {followers.Count}");
             }
             CoopScript.Trace("owned: send");
-            link.SendWorld(new WorldSnapshot { Seq = ++_seq, Entities = list, Vehicles = vehicles, Trains = trains });
+            var shot = new WorldSnapshot { Seq = ++_seq, Entities = list, Vehicles = vehicles, Trains = trains };
+            _lastSent = shot;
+            _haveSent = list.Count > 0;
+            _saidResend = false;
+            link.SendWorld(shot);
             if (LoggedThisTick || HoldNewcomer(followers.Count)) return;
             Reactions.Finish();
             SendLooks(link, picked, list, followers.Count, now);
             ShareWounds(link, picked, list, followers, meH);
             SendNames(link, picked, list, now);
+        }
+
+        // The checkpoint frame asks nothing new. The people already in the fight stay
+        // on the guest's screen until the live scan is safe again.
+        public void Keep(ServerLink link, long now) => Resend(link, null, now);
+
+        void Resend(ServerLink link, IDictionary<byte, Puppet> followers, long now)
+        {
+            if (!_haveSent || link == null || now - _lastSendMs < _intervalMs) return;
+            if (followers != null && followers.Count == 0) return;
+            _lastSendMs = now;
+            var shot = _lastSent;
+            shot.Seq = ++_seq;
+            link.SendWorld(shot);
+            if (_saidResend) return;
+            _saidResend = true;
+            CoopScript.Log("mission fight: the people already in it stay on the guest while the checkpoint settles");
         }
 
         // Names enRage gives our NPCs (nemeses, people met), for the partners'

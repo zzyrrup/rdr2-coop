@@ -59,6 +59,18 @@ namespace RDR2Coop.Mod
         {
             int until = Environment.TickCount + 8000;
             if (_restartUntil == 0 || unchecked(until - _restartUntil) > 0) _restartUntil = until;
+            HoldScan();
+        }
+
+        // The checkpoint frame is the one that closed the host. Eight seconds is
+        // the same window as a script start. After it, the fight is sent again.
+        // Prompt reads stay on the longer hold.
+        public static bool ScanHold => _scanUntil != 0 && unchecked(Environment.TickCount - _scanUntil) < 0;
+        static int _scanUntil;
+        static void HoldScan()
+        {
+            int until = Environment.TickCount + 8000;
+            if (_scanUntil == 0 || unchecked(until - _scanUntil) > 0) _scanUntil = until;
         }
 
         // A checkpoint number moving while the script keeps running (the saloon
@@ -75,6 +87,7 @@ namespace RDR2Coop.Mod
             int until = Environment.TickCount + 20000;
             if (_restartUntil == 0 || unchecked(until - _restartUntil) > 0) _restartUntil = until;
             HoldEntities(120000);
+            HoldScan();
         }
 
         // Label and Deaths must not ask about script-slot handles while this is set.

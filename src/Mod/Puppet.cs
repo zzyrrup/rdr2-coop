@@ -835,8 +835,20 @@ namespace RDR2Coop.Mod
                 _mounting = false;
                 return;
             }
+            int mine = 0;
+            int player = PLAYER.PLAYER_PED_ID();
+            if (player != 0 && PED.IS_PED_ON_MOUNT(player)) mine = PED.GET_MOUNT(player);
+            // A passenger on the horse she is riding. Taking them off here stops her
+            // horse and the game puts a second one beside it.
+            if (mine != 0 && PED.IS_PED_ON_MOUNT(_ped) && PED.GET_MOUNT(_ped) == mine)
+            {
+                _dismounting = false;
+                _wasMounted = false;
+                return;
+            }
             int horse = _horse;
             bool on = horse != 0 && PED.IS_PED_ON_MOUNT(_ped) && PED.GET_MOUNT(_ped) == horse;
+            if (on) PED.SET_PED_CONFIG_FLAG(_ped, 307, true);   // PCF_DisableMountSpawning: the get-off must not spawn another horse
             if (play && on)
             {
                 if (!_dismounting)
