@@ -87,6 +87,7 @@ namespace RDR2Coop.Mod
                 if (PED._GET_VEHICLE_DRAFT_HORSE_IS_ATTACHED_TO(h) != 0) continue;
                 // A card table's players stay in our game (each game seats its own; copies would sit on theirs), unless they fight.
                 if (TableGames.CardPlayer(h) && !PED.IS_PED_IN_COMBAT(h, 0)) continue;
+                if (ShopStaff.Is(h)) continue;   // each game keeps its own clerk; a copy cannot open the shop
                 bool fighting = IsHostile(h, meH, followers.Values);
                 candidates.Add(new Candidate
                 {

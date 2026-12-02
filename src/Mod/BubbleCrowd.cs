@@ -53,6 +53,7 @@ namespace RDR2Coop.Mod
                 if (PED.IS_PED_A_PLAYER(h) || ENTITY.IS_ENTITY_A_MISSION_ENTITY(h) || ENTITY.IS_ENTITY_ON_SCREEN(h) || ENTITY.IS_ENTITY_DEAD(h)) continue;
                 if (PED.IS_PED_IN_COMBAT(h, 0) || PED.IS_PED_FLEEING(h) || PED.IS_PED_HOGTIED(h) || PED.IS_PED_LASSOED(h) || TableGames.CardPlayer(h)) continue;
                 if (PED._GET_VEHICLE_DRAFT_HORSE_IS_ATTACHED_TO(h) != 0 || MissionRoles.Known(h) || Cutscenes.HostParts.Contains(h)) continue;
+                if (ShopStaff.Is(h)) continue;   // a clerk off the screen is still the one who sells
                 var at = CoopScript.ToNet(Peds.Position(h));
                 if (players.Any(p => Vec3.Distance(p, at) < 50f)) continue;
                 if (!centres.Any(c => Vec3.Distance(c, at) <= (Volumes ? VolumeRadius : Bubbles.SpawnBlock))) continue;   // only where their crowd stands in
