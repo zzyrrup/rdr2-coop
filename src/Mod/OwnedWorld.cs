@@ -159,7 +159,7 @@ namespace RDR2Coop.Mod
             }
             CoopScript.Trace("owned: send");
             link.SendWorld(new WorldSnapshot { Seq = ++_seq, Entities = list, Vehicles = vehicles, Trains = trains });
-            if (LoggedThisTick) return;
+            if (LoggedThisTick || HoldNewcomer(followers.Count)) return;
             Reactions.Finish();
             SendLooks(link, picked, list, followers.Count, now);
             ShareWounds(link, picked, list, followers, meH);
@@ -186,6 +186,9 @@ namespace RDR2Coop.Mod
             {
                 if (states[i].Dead) continue;
                 int h = handles[i];
+                if (PED.IS_PED_A_PLAYER(h)) continue;
+                var puppets = AppDomain.CurrentDomain.GetData("rdr2coop.puppets") as int[];
+                if (puppets != null && Array.IndexOf(puppets, h) >= 0) continue;
                 string spoken = nameOf != null ? nameOf(h) : null;
                 string tag = tagOf != null ? tagOf(h) : EnrageDetail.Tag(h);
                 if (string.IsNullOrEmpty(spoken)) spoken = EnrageDetail.Name(h);
@@ -199,6 +202,23 @@ namespace RDR2Coop.Mod
             if (_nameEpoch == int.MaxValue) _nameEpoch = 0;
             foreach (string page in NemesisTag.Pages(lines, ++_nameEpoch, NoticeMsg.MaxBytes))
                 link.SendNotice(Protocol.Broadcast, NoticeKind.Names, page);
+        }
+
+        // A player joining changes the follower count. The clothes read and the
+        // name read on that frame closed the host (the owned-area line was the
+        // last thing she wrote). Positions still go out. Clothes and names wait.
+        int _heldFollowers = -1;
+        int _holdLooksUntil;
+
+        bool HoldNewcomer(int followers)
+        {
+            if (followers != _heldFollowers)
+            {
+                _heldFollowers = followers;
+                _holdLooksUntil = Environment.TickCount + 15000;
+                return true;
+            }
+            return _holdLooksUntil != 0 && unchecked(Environment.TickCount - _holdLooksUntil) < 0;
         }
 
         // Full looks (clothes, hats, faces, a horse's saddle and tack): too big for

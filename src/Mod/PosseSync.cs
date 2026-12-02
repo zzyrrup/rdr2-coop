@@ -616,6 +616,10 @@ namespace RDR2Coop.Mod
         // looks up. Asking who is talking in that window closed her game.
         public bool LiveLines()
         {
+            // No natives for the first 20 s. The load is still finishing, and a
+            // question here is on the same frames as a guest's stand-in appearing.
+            if (_roadAt == 0) _roadAt = Environment.TickCount + 20000;
+            if (unchecked(Environment.TickCount - _roadAt) < 0) return false;
             try
             {
                 var me = Game.Player.Character;
@@ -624,8 +628,7 @@ namespace RDR2Coop.Mod
                 if (STREAMING.IS_LOAD_SCENE_ACTIVE()) return false;
             }
             catch (Exception) { return false; }
-            if (_roadAt == 0) _roadAt = Environment.TickCount + 20000;
-            return unchecked(Environment.TickCount - _roadAt) >= 0;
+            return true;
         }
 
         // A person near Arthur with a sentence actually playing. A conversation
