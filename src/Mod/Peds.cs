@@ -16,8 +16,8 @@ namespace RDR2Coop.Mod
 
         // RDO corrects a remote ped on a coarse tick and lets the walk play.
         // Restarting the task every frame is what made copies slide and cut through cover.
-        const int MeshHoldMs = 800;
-        const int HorseHoldMs = 450;
+        const int MeshHoldMs = 200;    // the route refreshes five times a second; a new task every packet is what slid them
+        const int HorseHoldMs = 200;
         struct Step { public float Gap; public bool Mesh; }
         static readonly Dictionary<int, Step> _step = new Dictionary<int, Step>();
         static bool _meshSaid;
@@ -194,7 +194,7 @@ namespace RDR2Coop.Mod
 
             // A short lead, one or two snapshots, the way a RAGE clone predicts.
             // Half a second ahead made them run past the real spot and turn around.
-            var ahead = CoopScript.ToGame(position + velocity * (horse ? 0.35f : 0.15f));
+            var ahead = CoopScript.ToGame(position + velocity * (horse ? 0.2f : 0.08f));
             // On foot, walk the navmesh the way RDO does, so a lawman goes around the
             // jail instead of through the wall. A mesh that made no progress (an interior
             // with no mesh) falls back to the straight walk. Horses stay on the straight

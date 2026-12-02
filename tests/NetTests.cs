@@ -3010,13 +3010,16 @@ static class NetTests
         Check(string.Join(",", capped) == "6,2,5", "rider+horse pair skipped when one slot is left; the nearer horse alone fits: " + string.Join(",", capped));
         var nearGuest = EntitySelector.Pick(new[] { C(7, 300) }, new[] { new Vec3(0, 0, 0), new Vec3(290, 0, 0) }, 24);
         Check(nearGuest.Count == 1, "near another player counts too");
+        var stay = EntitySelector.Pick(new[] { C(8, 200) }, origin, 24, new[] { 8 });
+        Check(stay.Count == 1, "someone already sent stays past the new-spawn radius");
+        Check(EntitySelector.Pick(new[] { C(8, 200) }, origin, 24).Count == 0, "a new one at that distance is not added");
     }
 
     static void SelectorPriorities()
     {
         var p = EntitySelector.Pick(new[] { C(1, 20), C(2, 30, hostile: true), C(3, 60, dead: true), C(4, 40, dead: true) },
                                     new[] { new Vec3(0, 0, 0) }, 24);
-        Check(string.Join(",", p) == "2,1,4", "got " + string.Join(",", p));
+        Check(string.Join(",", p) == "2,1,4,3", "got " + string.Join(",", p));
     }
 
     static WorldSnapshot Snap(uint seq, params EntityState[] es) =>
@@ -3046,11 +3049,12 @@ static class NetTests
         b.Push(Snap(4, Ent(1, 1)), 1150);
         b.Push(Snap(5, Ent(1, 1)), 1200);
         b.Push(Snap(6, Ent(1, 1)), 1250);
-        var gone = b.Sample(1260);
+        for (uint seq = 7; seq <= 10; seq++) b.Push(Snap(seq, Ent(1, 1)), 1000 + (int)seq * 50);
+        var gone = b.Sample(1600);
         Check(gone.Count == 1 && gone[0].Id == 1, "gone after it has been missing from several packets");
         var dead = Ent(1, 1, EntityFlags.Dead);
-        b.Push(Snap(7, dead), 1300);
-        var d = b.Sample(1600);
+        b.Push(Snap(11, dead), 1600);
+        var d = b.Sample(1900);
         Near(d[0].Position.X, 1, "dead bodies are not extrapolated");
     }
 
@@ -4032,7 +4036,8 @@ static class NetTests
         b.Push(VSnap(4, Veh(30, 1)), 1150);
         b.Push(VSnap(5, Veh(30, 1)), 1200);
         b.Push(VSnap(6, Veh(30, 1)), 1250);
-        var gone = b.SampleVehicles(1260);
+        for (uint seq = 7; seq <= 10; seq++) b.Push(VSnap(seq, Veh(30, 1)), 1000 + (int)seq * 50);
+        var gone = b.SampleVehicles(1600);
         Check(gone.Count == 1 && gone[0].Id == 30, "gone after it has been missing from several packets");
     }
 
@@ -4050,6 +4055,7 @@ static class NetTests
         b.Push(S(4, T(40)), 1150);
         b.Push(S(5, T(40)), 1200);
         b.Push(S(6, T(40)), 1250);
+        for (uint seq = 7; seq <= 10; seq++) b.Push(S(seq, T(40)), 1000 + (int)seq * 50);
         var gone = b.LatestTrains();
         Check(gone.Count == 1 && gone[0].Id == 40, "gone after it has been missing from several packets");
     }

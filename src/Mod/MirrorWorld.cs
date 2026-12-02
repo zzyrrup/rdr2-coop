@@ -647,7 +647,7 @@ namespace RDR2Coop.Mod
                 if (who == 0) { /* aim is at someone this game does not have: keep walking */ }
                 else
                 {
-                    if (now - m.LastTaskMs > 800)
+                    if (now - m.LastTaskMs > 250)
                     {
                         m.LastTaskMs = now;
                         m.Standing = false;

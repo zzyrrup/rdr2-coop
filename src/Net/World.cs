@@ -244,7 +244,7 @@ namespace RDR2Coop.Net
         public List<EntityState> Entities;
         public List<VehicleState> Vehicles;
         public List<TrainState> Trains;
-        public const int MaxEntities = 96;   // story people first, then nearby crowds (a population mod's riders and camps)
+        public const int MaxEntities = 192;   // a town, its horses, and the bodies, without the far ones being dropped
         public const int MaxParts = 16;   // more than a full snapshot ever needs
         public const int MaxVehicles = 16;
         public const int MaxTrains = 4;

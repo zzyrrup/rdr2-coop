@@ -116,7 +116,7 @@ namespace RDR2Coop.Mod
 
             var points = new List<Vec3>(followerPositions) { CoopScript.ToNet(me.Position) };
             // Bubbles: every linked game sends its own world, so each sends less the more there are (all of it to one, half to three).
-            var picked = EntitySelector.Pick(candidates, points, MirrorWorld.Bubbles ? WorldSnapshot.MaxEntities * 2 / (followers.Count + 1) : WorldSnapshot.MaxEntities);
+            var picked = EntitySelector.Pick(candidates, points, MirrorWorld.Bubbles ? WorldSnapshot.MaxEntities * 2 / (followers.Count + 1) : WorldSnapshot.MaxEntities, _tracked);
 
             CoopScript.Trace("owned: vehicles");
             // Vehicles: ours and the followers' first, then those carrying NPCs we send.
@@ -487,6 +487,7 @@ namespace RDR2Coop.Mod
             }
             if (ENTITY.IS_ENTITY_DEAD(ped)) return;
             if (ped == (Game.Player.ActiveHorse?.Handle ?? 0)) return;   // never our own horse
+            if (ShopStaff.Is(ped)) return;   // the clerk's own script: damaging them closed the gunsmith
             int damage = hit.Bone == Hit.HeadBone ? Math.Max((int)hit.Damage, 1000) : hit.Damage;
             int me = Game.Player.Character.Handle;
             int inflictor = shooter?.Handle ?? 0;

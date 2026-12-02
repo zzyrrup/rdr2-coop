@@ -85,6 +85,8 @@ namespace RDR2Coop.Mod
         byte _owner;                 // whose game runs our area (our own id when ours)
         byte _rosterHost;
         bool _menuLater, _menuWaitSaid, _notSendingSaid, _shopOpen, _atDoor, _wasDrinking, _wasEating, _wasSmoke, _wasGuitar;
+        readonly Dictionary<ushort, (byte from, Hit hit)> _shopHits = new Dictionary<ushort, (byte, Hit)>();
+        bool _shopHitsSaid;
         Vector3 _doorPos;
         float _doorHeading;
         uint _drink, _eat, _smoke, _guitar, _itemId, _itemState;
@@ -293,10 +295,19 @@ namespace RDR2Coop.Mod
             Games.Load(ini);
             TraceOn = ini.Get("Testing", "TraceJoins", "No").StartsWith("y", StringComparison.OrdinalIgnoreCase);
 
-            int sendHz = Clamp(ini.Get("Net", "SendHz", 40), 5, 60);
-            int worldHz = Clamp(ini.Get("Net", "WorldHz", 30), 2, 30);
-            _smoothingMs = Clamp(ini.Get("Net", "SmoothingMs", 50), 0, 500);
-            Peds.RetaskEveryMs = Clamp(ini.Get("Net", "RetaskMs", 150), 50, 1000);
+            // The ini still names the old ceilings (send 40, world 30, drawn 50 ms
+            // behind). On one Wi-Fi those are the delay. The script sends at the
+            // top of the range and draws the packet that just arrived.
+            int sendHz = Clamp(ini.Get("Net", "SendHz", 60), 5, 60);
+            int worldHz = Clamp(ini.Get("Net", "WorldHz", 60), 2, 60);
+            if (sendHz < 60) sendHz = 60;
+            if (worldHz < 60) worldHz = 60;
+            int smoothing = Clamp(ini.Get("Net", "SmoothingMs", 0), 0, 500);
+            if (smoothing > 16) smoothing = 0;
+            _smoothingMs = smoothing;
+            int retask = Clamp(ini.Get("Net", "RetaskMs", 80), 50, 1000);
+            if (retask > 100) retask = 80;
+            Peds.RetaskEveryMs = retask;
             MirrorWorld.DriveMode = ini.Get("Net", "DriveMode", MirrorWorld.DriveMode);
             MirrorWorld.VehicleMode = ini.Get("Net", "VehicleMode", MirrorWorld.VehicleMode).ToLowerInvariant();
             _sendEveryMs = 1000 / sendHz;
@@ -1009,7 +1020,7 @@ namespace RDR2Coop.Mod
                     _atDoor = true;
                     Log("shop: waiting at the door");
                 }
-                else if (!door) _atDoor = false;
+                else if (!door) { _atDoor = false; DrainShopHits(); }
             }
             if (now - _lastSendMs >= _sendEveryMs)
             {
@@ -1569,6 +1580,44 @@ namespace RDR2Coop.Mod
             if (!Hit.Sane(hit.Damage)) return;
             long nowMs = _clock.ElapsedMilliseconds;
             if (nowMs - _hitLogMs > 1000) { _hitLogMs = nowMs; Log($"hit from {_link.NameOf(from)}: entity {hit.EntityId}, damage {hit.Damage} (we run area {_owner}, they follow {(_remotes.TryGetValue(from, out var rr) && rr.HasLast ? rr.Last.Following : -1)})"); }
+            if (hit.EntityId != 0)
+            {
+                // The gunsmith (and the other door shops) still own the people in
+                // that room. Applying the guest's town hits there is what closed
+                // her, on the hit after "entity 2300". They land once the counter closes.
+                if (DoorShop()) { RememberShopHit(from, hit); return; }
+                ApplyAreaHit(from, hit);
+                return;
+            }
+            ApplyAreaHit(from, hit);
+        }
+
+        void RememberShopHit(byte from, Hit hit)
+        {
+            if (_shopHits.TryGetValue(hit.EntityId, out var had) && had.hit.Damage == Hit.Kill) return;
+            if (!_shopHits.ContainsKey(hit.EntityId) && _shopHits.Count >= 48) return;
+            _shopHits[hit.EntityId] = (from, hit);
+            if (_shopHitsSaid) return;
+            _shopHitsSaid = true;
+            Log("shop: the counter is open, so the town's hits wait until it closes");
+        }
+
+        void DrainShopHits()
+        {
+            if (_shopHits.Count == 0) return;
+            int n = 0;
+            foreach (var id in _shopHits.Keys.ToList())
+            {
+                var item = _shopHits[id];
+                _shopHits.Remove(id);
+                ApplyAreaHit(item.from, item.hit);
+                if (++n >= 3) break;
+            }
+            if (_shopHits.Count == 0) _shopHitsSaid = false;
+        }
+
+        void ApplyAreaHit(byte from, Hit hit)
+        {
             if (hit.EntityId != 0)
             {
                 bool woundHeld = MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet
