@@ -118,6 +118,7 @@ static class NetTests
         Run("ini: keys written into any section", IniSet);
         Run("built-in server answers padded browser queries only", BrowserQuery);
         Run("law: crime and lawmen hashes are the game's own names", LawHashes);
+        Run("dialogue: a conversation carries the line, the speaker and the choice", ConversationWire);
         Run("law: who gets charged with what", LawCharges);
         Run("law: notice text round trip, bad text refused", LawNoticeText);
         Run("law: at most 8 crimes a minute taken in", LawGateCaps);
@@ -4401,6 +4402,26 @@ static class NetTests
         foreach (char c in s.ToLowerInvariant()) { h += c; h += h << 10; h ^= h >> 6; }
         h += h << 3; h ^= h >> 11; h += h << 15;
         return h;
+    }
+
+    static void ConversationWire()
+    {
+        var offer = new ConversationMsg { Mission = "SALOON1", Root = "SAL1_RIDE", Line = 3, Paused = false, Player = "ARTHUR", Choice = DialogueChoice.Offer };
+        var back = ConversationMsg.Read(offer.Write());
+        Check(back != null && back.Mission == "SALOON1" && back.Root == "SAL1_RIDE" && back.Line == 3 && !back.Paused
+              && back.Player == "ARTHUR" && back.Choice == DialogueChoice.Offer && !back.End, "an offered choice: " + offer.Write());
+        var pick = new ConversationMsg { Mission = "SALOON1", Root = "SAL1_RIDE", Line = 4, Paused = true, Player = "JOHN", Choice = DialogueChoice.Antagonize };
+        back = ConversationMsg.Read(pick.Write());
+        Check(back != null && back.Paused && back.Player == "JOHN" && back.Line == 4 && back.Choice == DialogueChoice.Antagonize, "antagonize: " + pick.Write());
+        var defuse = ConversationMsg.Read(new ConversationMsg { Mission = "SALOON1", Root = "SAL1_RIDE", Line = 4, Player = "ARTHUR", Choice = DialogueChoice.Defuse }.Write());
+        Check(defuse != null && defuse.Choice == DialogueChoice.Defuse, "defuse");
+        var plain = ConversationMsg.Read("talk SALOON1 SAL1_RIDE 1 p ARTHUR");
+        Check(plain != null && plain.Choice == DialogueChoice.None && plain.Line == 1, "a line with no choice token still reads");
+        var end = ConversationMsg.Read("end SAL1_RIDE");
+        Check(end != null && end.End && end.Root == "SAL1_RIDE", "both screens end together");
+        Check(ConversationMsg.Read("talk SALOON1 SAL1_RIDE 1 p ARTHUR z") == null, "a bad choice token is dropped");
+        Check(LawRules.Joaat("CRIME_MURDER") == LawRules.Murder, "posse law uses the game's joaat");
+        Check(PosseLawEvent.KnownCrime(LawRules.Murder) && !PosseLawEvent.KnownCrime(1), "a known posse crime");
     }
 
     static void LawHashes()

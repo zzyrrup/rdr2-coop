@@ -26,6 +26,9 @@ namespace RDR2Coop.Net
         // Lawmen, as Rockstar's own scripts tell them: their default relationship group.
         public const uint RelCop = 0x2A318608, RelGuamaLaw = 0x065A12C3;
 
+        // The same joaat the game's GET_HASH_KEY uses (Jenkins, over the lower-case name).
+        public static uint Joaat(string text) => CampPlay.Hash(text);
+
         // The crimes we pass on, in players' words; null for anything else.
         public static string Name(uint crime) =>
             crime == Murder ? "killing someone" : crime == MurderLaw ? "killing a lawman" : crime == AssaultLaw ? "attacking a lawman" : null;

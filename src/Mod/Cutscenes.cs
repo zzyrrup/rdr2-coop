@@ -20,6 +20,7 @@ namespace RDR2Coop.Mod
         /// <summary>Copies and stand-ins a cutscene is playing here: MirrorWorld and Puppet leave them alone.</summary>
         public static readonly HashSet<int> Scripted = new HashSet<int>();
         public static bool Playing => _scene != 0 && _started;
+        public static bool Active => Playing;
         /// <summary>Our copy of her cutscene has finished. The party must not leave us on the black screen while her last state still says she is in it.</summary>
         static string _doneLabel;
         public static bool Released { get; private set; }

@@ -103,6 +103,8 @@ namespace RDR2Coop.Mod
         public static bool StoryMission => _storyMission;
         // The first full tick after a hold: still no scan, no prompt walk, no part query.
         public static bool ReleaseTick { get; private set; }
+        // New work (posse jobs, loot, support, a scripted conversation) stays off these ticks.
+        public static bool QuietNatives => EntityHold || RestartHold || HostQuiet || InMissionScene || ReleaseTick || SceneSettling;
         static bool _wasHold;
         static bool _storyMission;
         int _lastCheckpoint = -2;

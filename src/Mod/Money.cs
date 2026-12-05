@@ -18,6 +18,8 @@ namespace RDR2Coop.Mod
 
         /// <summary>Cents Give added that the mission party hasn't counted yet: money the mod moved is never mission money.</summary>
         public static int Given;
+        /// <summary>Cents this mod has added. Shared loot does not pay a partner for the mod's own payout.</summary>
+        public static long TotalGranted;
 
         /// <summary>Takes cents from the player's cash: false when they don't have it (nothing taken).</summary>
         public static bool Take(int cents)
@@ -31,7 +33,7 @@ namespace RDR2Coop.Mod
         {
             if (cents <= 0 || cents > MaxCents) return false;
             bool ok = MONEY._MONEY_INCREMENT_CASH_BALANCE(cents, Reason);
-            if (ok) Given += cents;
+            if (ok) { Given += cents; TotalGranted += cents; }
             return ok;
         }
 

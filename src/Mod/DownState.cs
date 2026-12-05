@@ -22,6 +22,9 @@ namespace RDR2Coop.Mod
         const int BringBackForMs = 5000;  // a death we can't undo in this long is let through (never stuck dead)
 
         public bool IsDown { get; private set; }
+        /// <summary>Goes up each time we go down, so a revive from the previous fall is not applied to this one.</summary>
+        public uint Episode { get; private set; }
+        long _reviveHoldUntil = -1;
         long _calmSince = -1, _lastRagdoll, _lastSay, _deadSince = -1, _clearScreenUntil = -1, _downSince = -1, _bleedHold = -1, _tookControl = -10000;
         const int ClearScreenMs = 30000;   // after bringing us back from the game's death: its respawn screen is lifted for this long
         bool _wasDead, _returnAfterDeath, _held, _guarding, _clearLogged, _bledOut, _letGo, _gaveUp, _guestDeathNoted;
@@ -37,6 +40,7 @@ namespace RDR2Coop.Mod
         {
             if (IsDown) return;
             IsDown = true;
+            Episode++;
             _calmSince = -1;
             var me = Me;
             ENTITY.SET_ENTITY_HEALTH(me.Handle, System.Math.Max(1, (int)(MaxHealth * 0.1f)), 0);
@@ -67,6 +71,9 @@ namespace RDR2Coop.Mod
             CoopScript.Say("Co-op: " + why);
             CoopScript.Log("up: " + why);
         }
+
+        // A partner is crouched beside us. Bleed-out and the calm get-up wait until that revive finishes.
+        public void HoldForRevive(long now) { _reviveHoldUntil = now + 1500; }
 
         // following: we are in someone else's area. ownerPos: where its owner is (null when it's us).
         // combat: an enemy near us fought just now. hold: the owner is in a cutscene or loading, so quiet doesn't
@@ -120,7 +127,8 @@ namespace RDR2Coop.Mod
             bool scene = hold || Cutscenes.Playing || MissionProbe.InMissionScene;
             if (scene) { if (_bleedHold < 0) _bleedHold = now; }
             else if (_bleedHold >= 0) { _downSince += now - _bleedHold; _bleedHold = -1; }
-            bool bleedOut = !scene && now - _downSince > BleedOutMs;
+            bool reviveHold = _reviveHoldUntil >= 0 && now < _reviveHoldUntil;
+            bool bleedOut = !scene && !reviveHold && now - _downSince > BleedOutMs;
             if (allOthersDown || bleedOut)
             {
                 // Everyone's down, or nobody came: the game's own death (a story mission fails; the game respawns us).

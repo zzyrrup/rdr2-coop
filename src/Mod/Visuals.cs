@@ -47,6 +47,11 @@ namespace RDR2Coop.Mod
         public static bool Lasso = true;         // lassoed NPCs show on the rope, and a guest's lasso catches the real NPC
         public static bool Talk = true;          // greet / antagonize / defuse reach the owner's real NPC
         public static bool Campfires = true;    // a campfire a player sets up shows for partners
+        public static bool SplitAggro = true;   // enemies near the posse share their fire
+        public static bool PosseDifficulty = false;   // off unless PosseDifficulty=Balanced or Hard
+        public static DifficultyLevel DifficultyLevel = DifficultyLevel.Off;
+        public static bool SharedLoot = true;   // cash looted nearby is shared
+        public static int PosseLootPercent = 50;
 
         public static void Load(Ini ini)
         {
@@ -61,6 +66,17 @@ namespace RDR2Coop.Mod
             CompanionPlay = ini.Get("Gameplay", "CompanionPlay", "No").Trim().StartsWith("y", StringComparison.OrdinalIgnoreCase);   // off unless asked for (8.8)
             EntityMigration = ini.Get("Gameplay", "EntityMigration", "No").Trim().StartsWith("y", StringComparison.OrdinalIgnoreCase);   // beta: off unless asked for
             Brawling = On(ini, "Brawling"); Lasso = On(ini, "Lasso"); Talk = On(ini, "Talk"); Campfires = On(ini, "Campfires");
+            SplitAggro = On(ini, "SplitAggro");
+            SharedLoot = On(ini, "SharedLoot");
+            int pct;
+            PosseLootPercent = int.TryParse(ini.Get("Gameplay", "PosseLootPercent", "50"), out pct) ? pct : 50;
+            string diff = ini.Get("Gameplay", "PosseDifficulty", "Off").Trim();
+            if (diff.StartsWith("h", StringComparison.OrdinalIgnoreCase)) { PosseDifficulty = true; DifficultyLevel = DifficultyLevel.Hard; }
+            else if (diff.StartsWith("b", StringComparison.OrdinalIgnoreCase) || diff.StartsWith("y", StringComparison.OrdinalIgnoreCase)) { PosseDifficulty = true; DifficultyLevel = DifficultyLevel.Balanced; }
+            else { PosseDifficulty = false; DifficultyLevel = DifficultyLevel.Off; }
+            MissionDialogue.On = On(ini, "MissionDialogue");
+            string asMission = ini.Get("Testing", "DialogueAsMission", "").Trim();
+            MissionDialogue.TestMission = asMission.Length == 0 ? null : asMission;
             HitMarker.On = !ini.Get("Visuals", "HitFeedback", "Yes").Trim().StartsWith("n", StringComparison.OrdinalIgnoreCase);
             ServerLink.ForceRelay = ini.Get("Testing", "JoinVia", "").Trim().Equals("relay", StringComparison.OrdinalIgnoreCase);
             Puppet.CarrySteer = ini.Get("Testing", "RideDoubleSteer", "rider").Trim().ToLowerInvariant();   // a stand-in's horse with our player behind: rider | horse | none

@@ -46,6 +46,11 @@ namespace RDR2Coop.Mod
         /// <summary>Bubbles: what our mirrors of other games made (copies, their wagons, stand-in drivers, trains),
         /// set each tick. Never ours to send (it would echo back to its owner), never deleted as a stray copy.</summary>
         public static readonly HashSet<int> Skip = new HashSet<int>();
+        // Mission companions a guest is driving, and any ped posse combat must leave on its script task.
+        public static readonly HashSet<int> CompanionSkip = new HashSet<int>();
+
+        // The next tick sends at once, so a posse job's new actors are not held for the scan interval.
+        public void ForceNext() { _lastSendMs = 0; }
 
         // followers: the players showing our area, with their puppets here; everyone: every player's puppet here.
         long _idNow;
@@ -88,7 +93,7 @@ namespace RDR2Coop.Mod
             foreach (int h in EntityScan.Peds(scanAt, EntitySelector.Radius))
             {
                 if (skip.Contains(h) || !Peds.Exists(h) || PED.IS_PED_A_PLAYER(h)) continue;
-                if (Skip.Contains(h)) continue;   // a linked game's copy (bubbles): theirs, not ours
+                if (Skip.Contains(h) || CompanionSkip.Contains(h) || PosseBountyCarry.IsRetained(h)) continue;   // a linked copy, a guest's companion, or a bounty this player is carrying
                 if (MirrorWorld.IsCopyGroup(h)) { Peds.Delete(h); continue; }   // a leftover copy (live ones are in Skip, above) is not one of our NPCs: never sent, removed
                 // Harnessed draft horses come with the copy of their wagon.
                 if (PED._GET_VEHICLE_DRAFT_HORSE_IS_ATTACHED_TO(h) != 0) continue;

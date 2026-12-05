@@ -51,6 +51,27 @@ namespace RDR2Coop.Mod
             return ped;
         }
 
+        // Asks for the model and returns 0 until it is loaded. Does not yield, and does not create anyone on a quiet hold.
+        public static int TrySpawn(uint model, Vector3 at, float heading)
+        {
+            if (!Gate.Open || MissionProbe.QuietNatives) return 0;
+            if (model == 0 || !STREAMING.IS_MODEL_A_PED(model) || !new Model(model).IsInCdImage) return 0;
+            if (!STREAMING.HAS_MODEL_LOADED(model))
+            {
+                STREAMING.REQUEST_MODEL(model, false);
+                return 0;
+            }
+            int ped = PED.CREATE_PED(model, at, heading, false, false, false, false);
+            if (ped == 0) return 0;
+            PED._SET_RANDOM_OUTFIT_VARIATION(ped, true);
+            ENTITY.SET_ENTITY_AS_MISSION_ENTITY(ped, true, true);
+            ENTITY.SET_ENTITY_LOAD_COLLISION_FLAG(ped, true);
+            PED.SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(ped, true);
+            PED.SET_PED_KEEP_TASK(ped, true);
+            Ours.Add(ped);
+            return ped;
+        }
+
         public static bool Exists(int ped) => ped != 0 && ENTITY.DOES_ENTITY_EXIST(ped);
 
         public static unsafe uint CurrentWeapon(int ped)

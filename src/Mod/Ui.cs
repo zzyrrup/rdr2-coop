@@ -10,6 +10,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 using RDR2.Native;
+using RDR2Coop.Net;
 
 namespace RDR2Coop.Mod
 {
@@ -137,6 +138,9 @@ namespace RDR2Coop.Mod
             }
             return _aspect;
         }
+
+        // The posse panel's rectangle, in the same 1280x720 pixels the rest of the HUD uses.
+        public static HudRect Bounds(float x, float y, float w, float h) => new HudRect(x, y, w, h);
 
         // A filled box on the 1280x720 layout grid: x, y its top left, in pixels.
         public static void Box(float x, float y, float w, float h, Color c) =>

@@ -31,6 +31,16 @@ namespace RDR2Coop.Mod
         public static List<int> Allies() => _roles.Where(kv => MissionMap.Side(kv.Value) == MissionRole.Ally).Select(kv => kv.Key).ToList();
         /// <summary>The cutscene part this ally plays ("Dutch"...), when the map names it.</summary>
         public static string NameOf(int handle) => _names.TryGetValue(handle, out var n) && n.Length > 0 ? n[0] : null;
+        /// <summary>A mapped mission enemy. Script-owned wave fighters can still be tuned.</summary>
+        public static bool InEnemyWave(int handle) => Side(handle) == MissionRole.Enemy;
+        /// <summary>Posse combat may retarget this ped. Mapped allies stay on the mission. Mapped enemies and ambient fighters may be shared.</summary>
+        public static bool AllowsCombatOverride(int handle, bool scriptOwned)
+        {
+            var side = Side(handle);
+            if (side == MissionRole.Ally) return false;
+            if (side == MissionRole.Enemy) return true;
+            return !scriptOwned;
+        }
 
         public void Tick(long now)
         {

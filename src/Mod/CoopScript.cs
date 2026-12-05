@@ -115,6 +115,13 @@ namespace RDR2Coop.Mod
         readonly MissionBlock _missionBlock = new MissionBlock();
         readonly MissionAssist _assist = new MissionAssist();
         readonly PosseSync _posse = new PosseSync();
+        readonly PosseJobs _jobs = new PosseJobs();
+        readonly PosseCombat _combat = new PosseCombat();
+        readonly PosseHud _hud = new PosseHud();
+        readonly PosseLoot _loot = new PosseLoot();
+        readonly PosseTravel _travel = new PosseTravel();
+        readonly TeamSupport _support = new TeamSupport();
+        readonly MissionDialogue _dialogue = new MissionDialogue();
         readonly Campfires _campfires = new Campfires();
         readonly HorseStow _horseStow = new HorseStow();
         bool _inviteShown;
@@ -254,6 +261,22 @@ namespace RDR2Coop.Mod
             Contests.Register("duel", () => new Duel(), done => Duels.Setup(done, _link, standIn), (c, now) => Duels.View(c, now, standIn));
             ServerBrowser.Extras.Add(new MenuExtra(() => _pings.MenuLabel(_link), () => _pings.Request(), help: () => "Marks the spot you're looking at, so your partners can see where you mean."));
             ServerBrowser.Extras.Add(new MenuExtra(() => _gifts.MenuLabel(_link), () => _gifts.MenuAct(_link), help: () => "Give some of your money to a partner, up to $10,000 at a time."));
+            ServerBrowser.Extras.Add(new MenuExtra(
+                () => _link != null && _link.State == LinkState.Connected && !MissionProbe.StoryMission && !HostWorld.Swapping ? "Posse job: clear a hideout" : null,
+                () => { if (!_jobs.Request(PosseJobKind.Hideout, _clock.ElapsedMilliseconds)) Say("Co-op: a hideout job can't start now"); },
+                help: () => "A free-roam fight at a nearby camp. The host starts it. A guest asks the host. A story mission keeps it off."));
+            ServerBrowser.Extras.Add(new MenuExtra(
+                () => _link != null && _link.State == LinkState.Connected && !MissionProbe.StoryMission && !HostWorld.Swapping ? "Posse job: bounty" : null,
+                () => { if (!_jobs.Request(PosseJobKind.Bounty, _clock.ElapsedMilliseconds)) Say("Co-op: a bounty can't start now"); },
+                help: () => "Ride out, take the outlaw, and bring them in. The host starts it. A guest asks the host."));
+            ServerBrowser.Extras.Add(new MenuExtra(
+                () => _link != null && _link.IAmHost && _link.Roster.Count > 1 && !MissionProbe.StoryMission ? "Posse: rest until morning" : null,
+                () => _travel.Begin(_link, true, MissionProbe.QuietNatives || MissionProbe.StoryMission, _clock.ElapsedMilliseconds),
+                help: () => "Everyone says yes, then the host's clock moves to morning."));
+            ServerBrowser.Extras.Add(new MenuExtra(
+                () => _link != null && _link.IAmHost && _link.Roster.Count > 1 && !MissionProbe.StoryMission ? "Posse: travel to the waypoint" : null,
+                () => _travel.Begin(_link, false, MissionProbe.QuietNatives || MissionProbe.StoryMission, _clock.ElapsedMilliseconds),
+                help: () => "Set a waypoint. Everyone says yes, then the posse goes there together."));
             ServerBrowser.Extras.Add(new MenuExtra(() => _gamePoker.MenuLabel(_link), () => _gamePoker.MenuAct(_link), help: () => "Take a card player's seat at the host's poker table: the game deals you in and you play their chips."));
             if (ini.Get("Games", "HighCard", "No").StartsWith("y", StringComparison.OrdinalIgnoreCase)) Tables.Register("highcard", () => new HighCard());   // the tables' sample game
             Tables.Register("dice", () => new LiarsDice());
@@ -523,6 +546,15 @@ namespace RDR2Coop.Mod
                 if (n.Kind == NoticeKind.Pause) { SlowMo.OnPause(from, n.Text, _link, _clock.ElapsedMilliseconds); return; }
                 if (n.Kind == NoticeKind.SlowMo) { SlowMo.OnNotice(from, n.Text, _clock.ElapsedMilliseconds); return; }
                 if (n.Kind == NoticeKind.Campfire) { _campfires.OnNotice(from, n.Text, _clock.ElapsedMilliseconds); return; }
+                if (n.Kind == NoticeKind.Conversation) { if (from == _link.HostId) _dialogue.OnNotice(from, n.Text, _link, _clock.ElapsedMilliseconds); return; }
+                if (n.Kind == NoticeKind.PosseJob) { _jobs.OnNotice(from, n.Text, _clock.ElapsedMilliseconds); return; }
+                if (n.Kind == NoticeKind.PosseLoot) { _loot.OnNotice(from, n.Text); return; }
+                if (n.Kind == NoticeKind.TeamSupport) { _support.OnNotice(from, n.Text); return; }
+                if (n.Kind == NoticeKind.ReadyCheck)
+                {
+                    _travel.OnNotice(from, n.Text, _link, MissionProbe.QuietNatives || MissionProbe.StoryMission, _clock.ElapsedMilliseconds);
+                    return;
+                }
                 if (n.Kind == NoticeKind.HorseStow)
                 {
                     int meh = PLAYER.PLAYER_PED_ID();
@@ -728,6 +760,8 @@ namespace RDR2Coop.Mod
             {
                 left = true;
                 _hostWorld?.OnRosterLeft(id);
+                _loot.Drop(id);
+                _support.Drop(id);
                 _owned.DropGuest(id, _clock.ElapsedMilliseconds);   // its migration loans end (its mirror's Clear hands the peds back)
                 _remotes[id].Puppet?.Delete();
                 Blips.Remove(ref _remotes[id].FarBlip);
@@ -1409,6 +1443,35 @@ namespace RDR2Coop.Mod
             InviteBanner.Tick(_browser.IsOpen || PickList.IsOpen);
             HitMarker.Draw();
             _posse.Tick(_link, me.Handle, puppets, _speech, now, partnerUp);
+            if (!MissionProbe.QuietNatives)
+            {
+                Func<byte, PlayerState?> stateOf = id => _remotes.TryGetValue(id, out var pr) && pr.HasLast ? pr.Last : (PlayerState?)null;
+                Func<byte, Puppet> puppetOf = id => _remotes.TryGetValue(id, out var pr) ? pr.Puppet : null;
+                Func<int, ushort> copyOf = h =>
+                {
+                    if (_link.IAmHost) return _owned.IdOf(h);
+                    var world = bubble && _linked.Contains(_link.HostId) ? BubbleMirror(_link.HostId) : _mirror;
+                    return world == null ? (ushort)0 : world.NetId(h);
+                };
+                _jobs.Tick(_link, _owned, stateOf, puppetOf, _down.IsDown, now, copyOf);
+                if (owner == myId) _combat.Tick(puppets, myId, _link.IAmHost, _down.IsDown, stateOf, id => _link.NameOf(id), now);
+                _travel.Tick(_link, MissionProbe.StoryMission, now);
+                if (_haveState)
+                {
+                    var self = _sentState;
+                    if (_down.IsDown) self.Flags |= StateFlags.Downed;
+                    _loot.Tick(_link, self, stateOf, now);
+                    _support.Tick(_link, self, stateOf, _down, now);
+                    _hud.Tick(_link, myPos, stateOf, id => id == _link.HostId ? "Host" : "Guest",
+                        DownedNear(me.Position), _reviveKey.ToString(), _link.IAmHost ? "Host" : "Guest", _jobs.Objective, now);
+                }
+                bool hostingTalk = _link.IAmHost && _party.IsHosting && MissionProbe.StoryMission;
+                _dialogue.HostTick(_link, MissionProbe.RunningName, hostingTalk, now);
+                var guestWorld = bubble && _linked.Contains(_link.HostId) ? BubbleMirror(_link.HostId) : _mirror;
+                _dialogue.GuestTick(!_link.IAmHost && _party.IsMember && _party.Near, guestWorld,
+                    id => _remotes.TryGetValue(id, out var dr) && dr.Puppet != null && dr.Puppet.Exists ? dr.Puppet.Handle : 0,
+                    _link.HostId, now);
+            }
             // Her speakers, for the whole mission. Not gated on "someone is talking":
             // that question is what closed her when Lenny spoke. Half a second after
             // the card, so it is not on the tick that used to die.
@@ -1968,16 +2031,24 @@ namespace RDR2Coop.Mod
             if (_cutsceneTest.OnKey(e.KeyCode, _clock.ElapsedMilliseconds)) return;
             if (_softsave.OnKey(e.KeyCode, _clock.ElapsedMilliseconds)) return;
             if (_emotes.OnKey(e.KeyCode)) return;
+            if (_travel.OnKey(e.KeyCode, _link, MissionProbe.QuietNatives || MissionProbe.StoryMission, _clock.ElapsedMilliseconds)) return;
             if (e.KeyCode == _travelKey) { _travelPending = true; return; }
             if (e.KeyCode == _nemesisKey && _enrage.RequestList(_link)) { Say($"Co-op: asking {_link.NameOf(_link.HostId)}'s enRage about your nemeses"); return; }
             if (!_link.IAmHost && _assist.OnAssistKey(e.KeyCode, _link)) return;
             if (e.KeyCode == _reviveKey)
             {
+                if (MissionProbe.QuietNatives) return;
                 byte target = DownedNear(Game.Player.Character.Position);
-                if (target == 0) { Say("Co-op: nobody down within reach"); return; }
-                _link.SendParty(new PartyMsg { Kind = PartyKind.Revive, Members = new List<byte> { target } });
-                Say($"Co-op: you revived {_link.NameOf(target)}");
-                Stats.Add("revives");
+                if (target != 0)
+                {
+                    _support.Interact(target);
+                    if (_support.Phase == "helping") return;
+                    _link.SendParty(new PartyMsg { Kind = PartyKind.Revive, Members = new List<byte> { target } });
+                    Say($"Co-op: you revived {_link.NameOf(target)}");
+                    Stats.Add("revives");
+                    return;
+                }
+                _support.Interact(0);
                 return;
             }
             if (_ride.OnKey(e.KeyCode)) return;
@@ -2107,6 +2178,12 @@ namespace RDR2Coop.Mod
             EntityScan.Release();
             _campfires.Clear();
             _horseStow.Clear();
+            _jobs.Clear();
+            _loot.Clear();
+            _travel.Clear();
+            _support.Clear();
+            _combat.Clear();
+            _dialogue.Stop("session ended");
             _modTables.Clear(_link);   // we get up; the table we host closes
             _chat.Clear();
             if (_down != null && _down.IsDown) _down.GetUp(null, "co-op stopped");
@@ -2183,8 +2260,10 @@ namespace RDR2Coop.Mod
             return false;
         }
 
+        internal static void Note(string text) { Log(text); Say(text); }
+
         // Testing aid: there in one go, horse and all, on the ground.
-        static unsafe void TravelTo(Vector3 at, string name)
+        internal static unsafe void TravelTo(Vector3 at, string name)
         {
             var me = Game.Player.Character;
             int mover = RideDouble.Mover(me);

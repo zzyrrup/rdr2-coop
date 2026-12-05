@@ -330,6 +330,7 @@ namespace RDR2Coop.Mod
 
         void Update(EntityState e, IDictionary<byte, Puppet> puppets, long now)
         {
+            if (PosseBountyCarry.OwnsCopy(_ownerId, e.Id, e.Model)) return;
             // The owner's own horse while they're on foot: their stand-in's horse already
             // waits where they got off (0.8.0), so a copy would be a second horse.
             if ((e.Flags & EntityFlags.PlayerHorse) != 0 && puppets.TryGetValue(_ownerId, out var op) && op.HasWaitingHorse)
@@ -1081,6 +1082,14 @@ namespace RDR2Coop.Mod
         // other players' puppets in the copies.
         public int HandleOf(ushort id) => _mirrors.TryGetValue(id, out var m) && Peds.Exists(m.Ped) && !ENTITY.IS_ENTITY_DEAD(m.Ped) ? m.Ped : 0;
 
+        public ushort NetId(int handle)
+        {
+            if (handle == 0) return 0;
+            foreach (var kv in _mirrors)
+                if (kv.Value.Ped == handle) return kv.Key;
+            return 0;
+        }
+
         // The same body, still there when the hit killed it, so the blood and the head wound land on it.
         public int BodyOf(ushort id) => _mirrors.TryGetValue(id, out var m) && Peds.Exists(m.Ped) ? m.Ped : 0;
 
@@ -1628,7 +1637,7 @@ namespace RDR2Coop.Mod
                     _released.Add(id);
                     if (Peds.Exists(m.Ped)) HandBack(id, m.Ped, m.OldMaxHealth);
                 }
-                else Peds.Delete(m.Ped);
+                else if (!PosseBountyCarry.Retain(_ownerId, id, m.Ped)) Peds.Delete(m.Ped);
             }
             _mirrors.Remove(id);
         }

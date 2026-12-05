@@ -153,7 +153,17 @@ namespace RDR2Coop.Net
         // A player's wilderness campfire. Erekle numbers this 27, which is Assist here.
         Campfire = 32,
         // A pelt, carcass or person put on a partner's horse. Erekle numbers this 28, which is Atmosphere here.
-        HorseStow = 33 }
+        HorseStow = 33,
+        // A story conversation: the same line, speaker, pause and choice on both screens. Erekle's number collides here.
+        Conversation = 34,
+        // A free-roam posse job (hideout or bounty).
+        PosseJob = 35,
+        // Cash a player loots, shared with a partner nearby.
+        PosseLoot = 36,
+        // A timed revive, or a tonic and ammunition handed over.
+        TeamSupport = 37,
+        // Everyone says yes before a rest or a fast travel.
+        ReadyCheck = 38 }
 
     public struct NoticeMsg
     {
