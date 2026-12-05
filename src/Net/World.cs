@@ -29,10 +29,11 @@ namespace RDR2Coop.Net
         Cower = 3,
         Ragdoll = 4,      // knocked over, falling
         Hogtied = 5,
-        Lassoed = 9,      // the rope is on them; older builds treat an unknown action as down
         Grappled = 6,     // tackled or held: the copy stays in the hold
         KnockedOut = 7,   // fistfight knockout: stays down on every screen
         Struck = 8,       // the owner just punched this ped: the copy flinches
+        Lassoed = 9,      // the rope is on them; older builds treat an unknown action as down
+        Fighting = 10,    // unarmed or melee brawling with the player Aim names
     }
 
     public struct EntityState
@@ -53,6 +54,7 @@ namespace RDR2Coop.Net
         public uint Outfit;         // meta-ped outfit it wears, 0 = unknown
         public EntityAction Action;
         public uint Scenario;       // scenario type hash when Action is Scenario
+        public byte Lassoer;        // Action Lassoed: player id holding the rope, 255 = an NPC, 0 = none (0.9.0-beta.8.7)
 
         public bool Dead => (Flags & EntityFlags.Dead) != 0;
 
@@ -76,8 +78,8 @@ namespace RDR2Coop.Net
             return found;
         }
 
-        // 39 bytes on the wire: positions relative to the packet's origin.
-        public const int WireSize = 2 + 1 + 4 + 6 + 2 + 3 + 1 + 2 + 4 + 1 + 1 + 2 + 1 + 4 + 1 + 4;
+        // 40 bytes on the wire: positions relative to the packet's origin. The last byte is who holds the rope.
+        public const int WireSize = 2 + 1 + 4 + 6 + 2 + 3 + 1 + 2 + 4 + 1 + 1 + 2 + 1 + 4 + 1 + 4 + 1;
 
         internal void Write(BinaryWriter w, Vec3 origin)
         {
@@ -97,6 +99,7 @@ namespace RDR2Coop.Net
             w.Write(Outfit);
             w.Write((byte)Action);
             w.Write(Scenario);
+            w.Write(Lassoer);
         }
 
         internal static EntityState Read(BinaryReader r, Vec3 origin) => new EntityState
@@ -117,6 +120,7 @@ namespace RDR2Coop.Net
             Outfit = r.ReadUInt32(),
             Action = (EntityAction)r.ReadByte(),
             Scenario = r.ReadUInt32(),
+            Lassoer = r.ReadByte(),
         };
     }
 
@@ -243,7 +247,7 @@ namespace RDR2Coop.Net
         public List<EntityState> Entities;
         public List<VehicleState> Vehicles;
         public List<TrainState> Trains;
-        public const int MaxEntities = 96;   // story people first, then nearby crowds (a population mod's riders and camps)
+        public const int MaxEntities = 192;   // a big gunfight reaches the guests whole; story people still go first
         public const int MaxParts = 16;   // more than a full snapshot ever needs
         public const int MaxVehicles = 16;
         public const int MaxTrains = 4;
@@ -308,7 +312,8 @@ namespace RDR2Coop.Net
     }
 
     // A player's whole look, sent when it changes (and now and then for late
-    // joiners) so the others' puppets wear the same clothes.
+    // joiners) so the others' puppets wear the same clothes. A horse's tack goes
+    // as an EntityLook with id 0 instead (CoopScript MountLookId).
     public struct Appearance
     {
         public uint Model;

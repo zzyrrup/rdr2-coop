@@ -32,6 +32,12 @@ namespace RDR2Coop.Mod
         readonly Dictionary<int, long> _lastShotMs = new Dictionary<int, long>();
         readonly HashSet<int> _wasShooting = new HashSet<int>();
 
+        // Migration (bubbles, [Gameplay] EntityMigration): ambient people on loan to a follower,
+        // and which of our ids went to whom with which id of theirs (hits on those forward).
+        readonly MigrationTable _migration = new MigrationTable();
+        readonly Dictionary<ushort, (byte guest, ushort gid)> _migratedTo = new Dictionary<ushort, (byte, ushort)>();
+        ServerLink _link;
+
         public OwnedWorld(int hz) { _intervalMs = 1000 / Math.Max(1, hz); }
 
         // The owned-area line just logged. That tick does not read a name or share a wound.
@@ -48,6 +54,7 @@ namespace RDR2Coop.Mod
         {
             LoggedThisTick = false;
             _idNow = now;
+            _link = link;
             // A story cutscene owns these people. Scanning them, and deleting one the scene just made, closed the host
             // a second into SAL1_INT (the Valentine saloon, someone talking to Arthur). The guest is playing that scene.
             if (MissionProbe.InMissionScene || MissionProbe.RestartHold || MissionProbe.EntityHold || MissionProbe.HostQuiet
@@ -105,6 +112,10 @@ namespace RDR2Coop.Mod
             var points = new List<Vec3>(followerPositions) { CoopScript.ToNet(me.Position) };
             // Bubbles: every linked game sends its own world, so each sends less the more there are (all of it to one, half to three).
             var picked = EntitySelector.Pick(candidates, points, MirrorWorld.Bubbles ? WorldSnapshot.MaxEntities * 2 / (followers.Count + 1) : WorldSnapshot.MaxEntities);
+            // Migration (bubbles, [Gameplay] EntityMigration): an ambient person a follower brawls with is
+            // granted to them; out on loan, it leaves our stream (the holder's world carries it).
+            if (MirrorWorld.Bubbles && Sync.EntityMigration && followers.Count > 0)
+                picked = MigrationTick(link, picked, candidates, followers, now);
 
             CoopScript.Trace("owned: vehicles");
             // Vehicles: ours and the followers' first, then those carrying NPCs we send.
@@ -138,13 +149,13 @@ namespace RDR2Coop.Mod
             var byHandle = new Dictionary<int, Candidate>();
             foreach (var c in candidates) byHandle[c.Handle] = c;
 
-            var trains = DescribeTrains(allVehicles, points);   // first: whoever sits in an engine rides in its copy
+            var trains = DescribeTrains(allVehicles, points, now);   // first: whoever sits in an engine rides in its copy
             int striking = 0;
             if (meH != 0 && (PED.IS_PED_IN_MELEE_COMBAT(meH) || PED.IS_PED_PERFORMING_MELEE_ACTION(meH, 1, 0)))
                 striking = PED.GET_MELEE_TARGET_FOR_PED(meH);
             var list = new List<EntityState>(picked.Count);
             foreach (int h in picked) list.Add(Describe(h, byHandle[h], meH, link.MyId, followers, now, striking));
-            var vehicles = pickedVehicles.Select(DescribeVehicle).ToList();
+            var vehicles = pickedVehicles.Select(v => DescribeVehicle(v, now)).ToList();
             LoggedThisTick = false;
             if (now - _lastCountLogMs > 5000)
             {
@@ -165,6 +176,74 @@ namespace RDR2Coop.Mod
             SendNames(link, picked, list, now);
         }
 
+        // One migration round: lapse stale grants, keep loans out of the stream, maybe grant one.
+        // The granted entity KEEPS streaming until the Taken arrives (Net/Migration.cs: the follower's
+        // copy of it is what its OnGrant promotes).
+        List<int> MigrationTick(ServerLink link, List<int> picked, List<Candidate> candidates, IDictionary<byte, Puppet> followers, long now)
+        {
+            foreach (var id in _migration.Expired(now)) CoopScript.Log($"migration: the grant of {id} was never answered: stays ours");
+            picked = picked.Where(h => !(_ids.TryGet(h, out var oid) && _migration.IsOut(oid))).ToList();
+            var byHandle = new Dictionary<int, Candidate>();
+            foreach (var c in candidates) byHandle[c.Handle] = c;
+            var migratable = new List<KeyValuePair<ushort, Vec3>>();
+            foreach (int h in picked)
+            {
+                if (!_ids.TryGet(h, out var id)) continue;   // never streamed: no id to grant yet (next round)
+                var c = byHandle[h];
+                if (!Migration.Migratable(PED.IS_PED_HUMAN(h), c.Dead, c.MountHandle != 0 || Peds.VehicleOf(h) != 0,
+                                          ENTITY.IS_ENTITY_A_MISSION_ENTITY(h) || MissionRoles.Known(h))) continue;
+                migratable.Add(new KeyValuePair<ushort, Vec3>(id, c.Position));
+            }
+            if (migratable.Count == 0) return picked;
+            var fpos = new Dictionary<byte, Vec3>();
+            foreach (var kv in followers) if (kv.Value.Exists) fpos[kv.Key] = CoopScript.ToNet(kv.Value.Position);
+            var grant = _migration.Evaluate(migratable, fpos, CoopScript.ToNet(Game.Player.Character.Position), now);
+            if (grant == null) return picked;
+            int ped = _ids.HandleFor(grant.Value.id);
+            ENTITY.SET_ENTITY_AS_MISSION_ENTITY(ped, true, true);   // the ambient manager mustn't reclaim it while it's out
+            link.SendAction(grant.Value.guest, ActionKind.Grant, grant.Value.id);
+            CoopScript.Log($"migration: granted {grant.Value.id} ({ENTITY.GET_ENTITY_MODEL(ped):X8}) to {link.NameOf(grant.Value.guest)}");
+            return picked;
+        }
+
+        // Our id for a ped we stream or are about to (a migration Taken answer), assigning one if new.
+        public ushort IdForPed(int handle, long now) => _ids.IdFor(handle, now);
+
+        // The holder answered our grant: its stream carries the entity under Extra from now on.
+        // Returns our real ped's handle for the caller to bind (0: we don't have it any more).
+        public int OnTaken(byte from, GuestAction a, long now)
+        {
+            int ped = _ids.HandleFor(a.EntityId);
+            if (ped == 0) return 0;
+            _migration.Taken(a.EntityId, from, now);
+            _migratedTo[a.EntityId] = (from, a.Extra);
+            CoopScript.Log($"migration: {a.EntityId} taken by {from} (their id {a.Extra})");
+            return ped;
+        }
+
+        // The holder lets go: ours again (the graveyard kept its id, so the stream resumes unchanged).
+        // Returns the holder's id for it, for the caller to unbind in the holder's mirror world.
+        public ushort OnReturn(byte from, GuestAction a, long now)
+        {
+            _migration.Returned(a.EntityId, now);
+            ushort gid = _migratedTo.TryGetValue(a.EntityId, out var m) ? m.gid : (ushort)0;
+            _migratedTo.Remove(a.EntityId);
+            CoopScript.Log($"migration: {a.EntityId} returned by {from}");
+            return gid;
+        }
+
+        // A follower left or went silent: its loans end (its mirror's Clear hands the peds back).
+        public void DropGuest(byte guest, long now)
+        {
+            foreach (var id in _migration.DropGuest(guest, now)) _migratedTo.Remove(id);
+        }
+
+        // Session over: no loans, no cooldowns (the mirrors' Clear handed any real peds back).
+        public void Clear()
+        {
+            _migration.Clear();
+            _migratedTo.Clear();
+        }
         // Names enRage gives our NPCs (nemeses, people met), for the partners'
         // name tags: every 3 s when they changed.
         string _namesSent = "";
@@ -272,16 +351,51 @@ namespace RDR2Coop.Mod
                 if (seat != sbyte.MinValue) { e.VehicleId = _ids.IdFor(veh, now); e.Seat = seat; }
             }
 
+            // Who it fights (players only): for animals too, so a wolf's attack shows (v15).
+            if (!c.Dead)
+            {
+                if (PED.IS_PED_IN_COMBAT(h, meH)) e.Aim = myId;
+                foreach (var kv in followers)
+                    if (Peds.Exists(kv.Value.Handle) && PED.IS_PED_IN_COMBAT(h, kv.Value.Handle)) { e.Aim = kv.Key; break; }
+            }
             if (!c.Dead && PED.IS_PED_HUMAN(h))
             {
                 e.Weapon = Peds.CurrentWeapon(h);
                 e.Shots = _shots.TryGetValue(h, out var shots) ? shots : (byte)0;
                 if (_lastShotMs.TryGetValue(h, out var last) && now - last < 1000) e.Flags |= EntityFlags.Shooting;
-                if (PED.IS_PED_IN_COMBAT(h, meH)) e.Aim = myId;
-                foreach (var kv in followers)
-                    if (Peds.Exists(kv.Value.Handle) && PED.IS_PED_IN_COMBAT(h, kv.Value.Handle)) { e.Aim = kv.Key; break; }
             }
+
+            if (c.Dead) { }
+            else if (Sync.Lasso && PED.IS_PED_LASSOED(h) && !PED.IS_PED_HOGTIED(h))
+            {
+                // On someone's rope: who holds it (a player id, 255 = an NPC), so the copies
+                // can be roped by the same player's stand-in there.
+                e.Action = EntityAction.Lassoed;
+                e.Lassoer = LassoerId(PED._GET_LASSOER_OF_PED(h), meH, myId, followers);
+            }
+            else
+            {
+                e.Action = ActionOf(h, out e.Scenario);
+                // Brawling with a player, bare-handed or with a melee weapon (a gun fights by aiming
+                // and shots): the copy brawls with the same player in every game (v15).
+                if (e.Action == EntityAction.None && Sync.Brawling && e.Aim != 0
+                    && (e.Flags & EntityFlags.Shooting) == 0 && PED.IS_PED_IN_MELEE_COMBAT(h)
+                    && (e.Weapon == 0 || e.Weapon == MISC.GET_HASH_KEY("WEAPON_UNARMED")
+                        || WEAPON.IS_WEAPON_MELEE_WEAPON(e.Weapon) || WEAPON._IS_WEAPON_KNIFE(e.Weapon)))
+                    e.Action = EntityAction.Fighting;
+            }
+
             return e;
+        }
+
+        // Which player holds this rope (their puppet's handle), 255 for an NPC, 0 for nobody we know.
+        static byte LassoerId(int holder, int meH, byte myId, IDictionary<byte, Puppet> followers)
+        {
+            if (holder == 0) return 0;
+            if (holder == meH) return myId;
+            foreach (var kv in followers)
+                if (kv.Value.Handle == holder || kv.Value.HorseHandle == holder) return kv.Key;
+            return 255;
         }
 
         const int HandsUpTask = 0;   // CTaskHandsUp in the game's task list
@@ -303,13 +417,13 @@ namespace RDR2Coop.Mod
             return scenario != 0 ? EntityAction.Scenario : EntityAction.None;
         }
 
-        VehicleState DescribeVehicle(int v)
+        VehicleState DescribeVehicle(int v, long now)
         {
             uint model = ENTITY.GET_ENTITY_MODEL(v);
             var rot = ENTITY.GET_ENTITY_ROTATION(v, 2);
             var s = new VehicleState
             {
-                Id = _ids.IdFor(v, _idNow),
+                Id = _ids.IdFor(v, now),
                 Model = model,
                 Position = CoopScript.ToNet(Peds.Position(v)),
                 Rotation = new Vec3(rot.X, rot.Y, rot.Z),
@@ -325,7 +439,7 @@ namespace RDR2Coop.Mod
         }
 
         // Trains near the players, as configuration + engine position + speed.
-        List<TrainState> DescribeTrains(List<int> vehicles, IList<Vec3> points)
+        List<TrainState> DescribeTrains(List<int> vehicles, IList<Vec3> points, long now)
         {
             var trainParts = vehicles.Where(v => Peds.Exists(v) && VEHICLE.IS_THIS_MODEL_A_TRAIN(ENTITY.GET_ENTITY_MODEL(v))).ToList();
             if (trainParts.Count == 0) return new List<TrainState>();
@@ -364,7 +478,7 @@ namespace RDR2Coop.Mod
                 var fwd = ENTITY.GET_ENTITY_FORWARD_VECTOR(engine);
                 result.Add(new TrainState
                 {
-                    Id = _ids.IdFor(engine, _idNow),
+                    Id = _ids.IdFor(engine, now),
                     Config = config,
                     Position = CoopScript.ToNet(Peds.Position(engine)),
                     Speed = vel.X * fwd.X + vel.Y * fwd.Y + vel.Z * fwd.Z,
@@ -383,6 +497,17 @@ namespace RDR2Coop.Mod
         public int PedOf(ushort id) => id == 0 ? 0 : _ids.HandleFor(id);
         /// <summary>The id an entity we send goes by, or 0 when we don't send it.</summary>
         public ushort IdOf(int handle) => _ids.TryGet(handle, out var id) ? id : (ushort)0;
+
+        // Guests' copies fight back: a mission's enemies, and in a story mission any of its people who dislike us,
+        // count as hostile before the fight reaches them; mission allies never do.
+        static bool MissionFoe(int h, int meH, bool fighting)
+        {
+            var side = MissionRoles.Side(h);
+            if (side == MissionRole.Ally) return false;
+            if (fighting || side == MissionRole.Enemy) return true;
+            return MissionProbe.StoryMission && side == MissionRole.None && PED.IS_PED_HUMAN(h)
+                && ENTITY.IS_ENTITY_A_MISSION_ENTITY(h) && PED.GET_RELATIONSHIP_BETWEEN_PEDS(h, meH) >= 4;   // 4 dislike, 5 hate
+        }
 
         internal static bool IsHostile(int h, int meH, IEnumerable<Puppet> puppets) =>
             PED.GET_RELATIONSHIP_BETWEEN_PEDS(h, meH) == 5   // 5 = hate
@@ -418,6 +543,12 @@ namespace RDR2Coop.Mod
 
         public void ApplyHit(Hit hit, Puppet shooter)
         {
+            // Out on loan (migration): the holder's game decides; the hit goes there under its own id.
+            if (_migratedTo.TryGetValue(hit.EntityId, out var loan))
+            {
+                _link?.SendHit(loan.guest, loan.gid, hit.Damage, hit.Bone, hit.Weapon);
+                return;
+            }
             int ped = _ids.HandleFor(hit.EntityId);
             if (ped == 0 || !Peds.Exists(ped))
             {
@@ -546,6 +677,18 @@ namespace RDR2Coop.Mod
                 CoopScript.Log($"lassoed {ENTITY.GET_ENTITY_MODEL(caught):X8} for a guest");
                 return;
             }
+            if (a.Kind == ActionKind.Unlasso)
+            {
+                if (held) return;
+                ApplyUnlasso(a, actor);
+                return;
+            }
+            if (a.Kind == ActionKind.Greet || a.Kind == ActionKind.Antagonize || a.Kind == ActionKind.Defuse)
+            {
+                if (held) return;
+                ApplyTalk(a, actor);
+                return;
+            }
             if (a.Kind != ActionKind.Hogtie && a.Kind != ActionKind.Knockout && a.Kind != ActionKind.Grapple) return;
             if (held && a.Kind == ActionKind.Hogtie) return;
             int ped = _ids.HandleFor(a.EntityId);
@@ -603,6 +746,59 @@ namespace RDR2Coop.Mod
             if (_grappleSaid.Count > 256) _grappleSaid.Clear();
             if (_grappleSaid.Add(ped))
                 CoopScript.Log($"mission combat: grapple on {ENTITY.GET_ENTITY_MODEL(ped):X8} for a guest");
+        }
+
+        void ApplyUnlasso(GuestAction a, Puppet actor)
+        {
+            if (!Sync.Lasso || actor == null || !actor.Exists) return;
+            int ped = _ids.HandleFor(a.EntityId);
+            if (!Peds.Exists(ped)) return;
+            if (PED._GET_LASSOER_OF_PED(ped) == actor.Handle)
+            {
+                TASK.CLEAR_PED_TASKS(actor.Handle, false, false);
+                CoopScript.Log($"a guest let go of {ENTITY.GET_ENTITY_MODEL(ped):X8}");
+            }
+        }
+
+        const int TauntFightAfter = 3, TauntWindowMs = 30000;
+        readonly System.Collections.Generic.Dictionary<int, (int count, long at)> _taunts = new System.Collections.Generic.Dictionary<int, (int, long)>();
+
+        void ApplyTalk(GuestAction a, Puppet actor)
+        {
+            if (!Sync.Talk || actor == null || !actor.Exists) return;
+            int ped = _ids.HandleFor(a.EntityId);
+            if (!Peds.Exists(ped) || ENTITY.IS_ENTITY_DEAD(ped) || !PED.IS_PED_HUMAN(ped)) return;
+            if (PED.IS_PED_HOGTIED(ped) || PED.IS_PED_RAGDOLL(ped)) return;
+            TASK.TASK_TURN_PED_TO_FACE_ENTITY(ped, actor.Handle, 3000, 0f, 0f, 0f);
+            if (a.Kind == ActionKind.Antagonize && !MissionProbe.StoryMission)
+            {
+                long now = Environment.TickCount;
+                int n = _taunts.TryGetValue(ped, out var t) && now - t.at < TauntWindowMs ? t.count + 1 : 1;
+                if (_taunts.Count > 64) _taunts.Clear();
+                _taunts[ped] = (n, now);
+                if (n >= TauntFightAfter && !PED.IS_PED_IN_COMBAT(ped, 0))
+                {
+                    TASK.TASK_COMBAT_PED(ped, actor.Handle, 0, 16);
+                    CoopScript.Log($"talk: {ENTITY.GET_ENTITY_MODEL(ped):X8} had enough of a guest's taunts: it fights them");
+                }
+            }
+            CoopScript.Log($"talk: a guest's {a.Kind.ToString().ToLowerInvariant()} reached {ENTITY.GET_ENTITY_MODEL(ped):X8}");
+        }
+
+        // A guest choked out or clubbed their copy (v14): knock out the real
+        // one. Same mission-ally guard as the hogtie above.
+        void ApplyKnockout(GuestAction a, Puppet actor)
+        {
+            int ped = _ids.HandleFor(a.EntityId);
+            if (!Peds.Exists(ped) || ENTITY.IS_ENTITY_DEAD(ped) || PED.IS_PED_INCAPACITATED(ped)) return;
+            if (MissionProbe.StoryMission && !PED.IS_PED_FLEEING(ped)
+                && !IsHostile(ped, Game.Player.Character.Handle, actor != null ? new[] { actor } : new Puppet[0]))
+            {
+                CoopScript.Log($"mission: ignored a guest knockout on non-hostile {ENTITY.GET_ENTITY_MODEL(ped):X8}");
+                return;
+            }
+            TASK.TASK_KNOCKED_OUT(ped, 0f, false);
+            CoopScript.Log($"knocked out {ENTITY.GET_ENTITY_MODEL(ped):X8} for a guest");
         }
 
         // Stealth: our mission's scripts only watch for us, so when one of our

@@ -1,6 +1,10 @@
-// Copies that brawl (0.9.0-beta.8.7, [Gameplay] Brawling). While this game shows someone
-// else's area, our melee defence drops to 0 so a copy's swing connects for show. The
-// owner's game is still the only one that decides the hurt.
+// Copies that brawl (0.9.0-beta.8.7, [Gameplay] Brawling). A copy of an NPC that fights a player
+// in the owner's game fights that player (or their stand-in) in every game. So the same punch
+// doesn't land twice — once from the copy here, once as a hit packet from the owner's game —
+// our own character's melee defence drops to 0 while we show someone else's area: the copy's
+// swings connect and look right, but only the owner's word hurts us. In our own area our NPCs'
+// fists are real, so the defence stays whole; in bubbles both kinds are around us at once, and a
+// brawl with a copy there is exactly what entity migration hands to our game.
 using RDR2.Native;
 
 namespace RDR2Coop.Mod

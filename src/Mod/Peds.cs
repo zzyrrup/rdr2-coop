@@ -31,9 +31,13 @@ namespace RDR2Coop.Mod
         // entities like the game's own script peds, so MirrorWorld's hiding of a guest's own script people must skip them.
         public static readonly HashSet<int> Ours = new HashSet<int>();
 
+        // Closed while a story swap or a loading screen is up, and for two seconds after (src/Net/WorldGate.cs).
+        // CREATE_PED in that window aborted the script on a rejoin (Erekle 0.9.0-beta.27).
+        public static readonly WorldGate Gate = new WorldGate();
+
         public static int Spawn(uint model, Vector3 at, float heading)
         {
-            if (!STREAMING.IS_MODEL_A_PED(model) || !Load(model)) return 0;
+            if (!Gate.Open || !STREAMING.IS_MODEL_A_PED(model) || !Load(model)) return 0;
             int ped = PED.CREATE_PED(model, at, heading, false, false, false, false);
             STREAMING.SET_MODEL_AS_NO_LONGER_NEEDED(model);
             if (ped == 0) return 0;
@@ -106,6 +110,21 @@ namespace RDR2Coop.Mod
                 return now;
             }
 
+            // Walking into something only it has here (a door closed in this game, a cart, a fence): it walks on the
+            // spot until it's far behind (#98). Ordered to move but not moving for StuckMs: put it where it should be.
+            if (Stuck(ped, gap, now))
+            {
+                ENTITY._SET_ENTITY_COORDS_AND_HEADING(ped, target, heading, false, false, false);
+                _stuckCount++;
+                if (now - _stuckLogMs > 5000)
+                {
+                    CoopScript.Log($"steer: {_stuckCount} ped(s) stuck walking short of where they should be (a door or something only in this game?): moved there; last {(horse ? "a horse" : "a ped")} {gap:0.0} m short");
+                    _stuckLogMs = now; _stuckCount = 0;
+                }
+                standing = false;
+                return 0;
+            }
+
             // Aim a little ahead so the ped doesn't stop and start between
             // snapshots. Blend 1 = walk, 2 = run/canter, 3 = sprint/gallop.
             var ahead = CoopScript.ToGame(position + velocity * (horse ? 0.6f : 0.5f));
@@ -121,6 +140,26 @@ namespace RDR2Coop.Mod
 
         // A mounted ped ridden after a networked position by ordering the rider, never the horse, and never moved by
         // coordinates (that would throw off whoever sits behind): ride double. Returns the new last-task time.
+        public const int StuckMs = 1500;
+        static long _stuckLogMs = -10000; static int _stuckCount;
+        public const float StuckGap = 1.5f, StuckMoved = 0.3f;
+        static readonly System.Collections.Generic.Dictionary<int, (RDR2.Math.Vector3 at, long since)> _stuck = new System.Collections.Generic.Dictionary<int, (RDR2.Math.Vector3, long)>();
+
+        // True once a ped kept StuckGap or more from where it's sent and moved less than StuckMoved for StuckMs.
+        static bool Stuck(int ped, float gap, long now)
+        {
+            var at = Position(ped);
+            if (gap < StuckGap || !_stuck.TryGetValue(ped, out var s) || at.DistanceTo(s.at) > StuckMoved)
+            {
+                if (_stuck.Count > 256) _stuck.Clear();
+                _stuck[ped] = (at, now);
+                return false;
+            }
+            if (now - s.since < StuckMs) return false;
+            _stuck.Remove(ped);
+            return true;
+        }
+
         public static long SteerRider(int rider, Vec3 position, Vec3 velocity, float heading, long lastTaskMs, ref bool standing, long now)
         {
             if (lastTaskMs == 0) standing = false;

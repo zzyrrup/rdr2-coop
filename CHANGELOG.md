@@ -3,7 +3,14 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
-## Unreleased
+## 0.9.1-beta.7 (this fork) - protocol 13
+
+- Merged Big Cheese's 0.9.1-beta.7 (cover, a bigger guest crowd, shared slow motion, anyone's pause, joining without port forwarding, the in-game settings tab, and the crash trace). Protocol stays 13. Upstream protocol 14 cannot join this build.
+- Lasso wind-up and throw, movement catch-up, and the crash quiet-holds stay. Cover facing is one extra byte after the wanted score, so an older protocol 13 state still reads.
+- Notice and action numbers that this fork already used keep their values. Upstream's slow motion is notice 30 and a pause is notice 31. A grapple stays action 3 and a lasso stays action 4. Migration uses Grant 11 and Taken 12.
+- From Erekle 0.9.0-beta.27, still on protocol 13: nothing is created while a story swaps or a loading screen is up, or for two seconds after. Scans reuse one volume and one item set. A town's copies arrive a few a frame. A fade or a load is not a shared pause. A host's join address shows at the top of the screen (C copies it). Guests see a hit mark. A player's campfire and a stow onto a partner's horse are shared (notices 32 and 33). Free-roam posse jobs, shared loot and the team-support menu stay out: they call script hooks this tree does not have. A tackle is already this fork's grapple.
+
+## Fork notes carried from 0.9.0-beta.8.8
 
 - The version reads 0.9.0-beta.8.8 and the protocol stays 13. A short cutscene read stays inside the buffer. An NPC that leaves and comes back within two minutes keeps its id. Companion play stays off unless CompanionPlay=Yes. Real bullets, adoption, and the brawl defence are in the tree (Gunfire, Melee, Adoption, Companion) and are not on the tick yet.
 - A lasso wind-up plays through on the other screen, and the catch plays once on that same person. The rope is not restarted every frame, and the person is not pinned to the stand-in. A stand-in that has fallen behind still walks to the packet, and on foot a long gap is a catch-up. The rear rider's lasso stays in the weapon list. A quiet hold does not start it.
@@ -440,6 +447,216 @@ the server's relay.py together with the mod.
   binds them as soon as their copies exist. People the scene itself is
   animating are not hidden. A hidden local person is no longer frozen, so a
   spoken line can finish instead of the voice cutting out under the subtitle.
+
+Upstream's own notes for 0.9.1-beta.7 through 0.9.0-beta.8.6 follow. Those releases shipped as protocol 14. This fork took the behavior and stayed on protocol 13.
+
+## 0.9.1-beta.7 (beta, 5 Dec 2026) - protocol 14
+Not tested in game yet.
+- Missing mod files: when a file of the mod's own .NET runtime is gone from the
+  RDR2Coop folder (an antivirus, or a copy that didn't finish), joining a host's
+  world failed with the same error every few seconds. The game now says which
+  file is missing and to run RDR2CoopSetup.exe again (or copy the whole RDR2Coop
+  folder from the zip); the log says "install: ... is missing".
+- Crashes: when the game crashes the mod inside one of its own calls ("External
+  component has thrown an exception" in scripts\RDR2Coop.Core.log), the log
+  now says which steps the mod went through just before ("crash trace:"), so
+  these crashes can be tracked down.
+- A malformed shared-world packet can no longer use up memory.
+
+## 0.9.1-beta.6 (beta, 4 Dec 2026) - protocol 14
+- Fewer crashes in story cutscenes (#101): the beta's mission recorder (it read
+  each mission's memory for the logs) is now off unless you ask for it
+  ([Testing] RecordMissions=Yes). With it on, about 1 in 12 story cutscenes
+  ended in a crash (154 of 1,832 in three days of logs); with it off about 1 in
+  75. Utopia 2, Mudtown and others.
+- Partners' guns (#97): their stand-in kept the game's default revolver and
+  flipped back to it, so you saw the wrong gun (or none) and no aiming. It now
+  holds only the gun they hold. The log says "stand-in weapons:" when it acts.
+  Not tested in game yet.
+
+## 0.9.1-beta.5 (beta, 4 Dec 2026) - protocol 14
+Two fixes by IceMunkz (community fork, github.com/IceMunkz/rdr2-coop), thank you!
+Not tested in game yet.
+- Doors (#45): a door that's open in the host's game now swings open on guests'
+  screens too, instead of only being unlocked and staying shut; a door locked in
+  a guest's game that no script holds in the host's (a mission or robbery let go
+  of it) is unlocked there too. The log says which doors it changed.
+- Cover (#44): partners' stand-ins now take cover where they do, facing the same
+  way, and leave it when they do. Players on older versions just don't see it.
+
+## 0.9.1-beta.4 (beta, 4 Dec 2026) - protocol 14
+- Saves in another folder: joining a host's story needs your own saves (they're
+  backed up while you're away). The mod only looked in Documents\Rockstar
+  Games\Red Dead Redemption 2\Profiles; now it also looks in the other usual
+  places (OneDrive, a moved Documents folder, Saved Games, AppData, the game
+  folder) and says in the log where it found them. Still not found: set
+  [Gameplay] SaveFolder= in scripts\RDR2Coop.ini to the folder with your saves.
+- Partners (and NPCs) no longer walk on the spot against a door or anything else
+  that's only in your game until they're far behind: after 1.5 s stuck they're
+  moved to where they really are (#98).
+- Crash fix (#99): the beta's mission recorder crashed the game at the start of
+  the MUD3B_MCS1 cutscene ("Mudtown" mission) every time; that mission is no
+  longer recorded. Stable 0.9.0 never had this.
+
+## 0.9.1-beta.3 (beta, 4 Dec 2026) - protocol 14
+Two fixes on top of beta.2. Not tested in game yet: please keep sending logs.
+- Two PCs on the same home network both hosting on the same port (27460) kept
+  taking the "join without port forwarding" line from each other every few
+  seconds, so friends often couldn't get in, or reached the other game. Now
+  the first one leaves it to the other and says so on screen: to host both,
+  give one a different Port in scripts\RDR2Coop.ini (e.g. 27461).
+- Windows installer: if the two room passwords don't match (or come out
+  empty, as some keyboards type nothing into the hidden prompt), it asks
+  once more with the password shown as you type, instead of repeating.
+
+## 0.9.1-beta.2 (beta, 3 Dec 2026) - protocol 14
+- Same as beta.1, with more detail in the log when an NPC dies on a guest's
+  screen but not the host's (seen mostly in random encounters: robberies,
+  ambushes, prison wagons): what killed it, which game script owns it, fire,
+  vehicle, distance. A body the host's game stands back up is now logged as
+  that, not as a death. Nothing else changes; please keep sending logs.
+
+## 0.9.1-beta.1 (beta, 3 Dec 2026) - protocol 14
+Bigger gunfights for guests, and anyone's pause pauses everyone. Not tested in
+game yet: please send logs (and #bug-reports) if anything is off.
+- Guests now get up to 192 of the host's NPCs (was 48), from up to 424 m away
+  (was 120 m): in a big shootout or a busy town the guest sees every enemy, not
+  only the nearest 48. Uses more upload for the host (about 4x in a big fight).
+  Ideas from a community fork.
+- Mission enemies fight guests too: a story mission's enemies (and its people
+  who dislike you) attack the guest on the guest's screen before the fight
+  reaches them, so guests can take part in mission gunfights. Mission allies
+  never turn on guests. NPCs in a fight are sent first.
+- A body that's dead in the host's game no longer jumps back up on the guest's
+  screen when the host's game reports it alive for a single moment; it needs
+  two readings in a row.
+- Pause: ANY player's pause menu now pauses every game ("<name> paused the
+  game"), not only the host's. Players on 0.9.0 still only follow the host's.
+  [Gameplay] HostPauseForAll=No (or F10 > Settings) turns it off for you.
+
+## 0.9.0 (stable, 3 Dec 2026) - protocol 14
+The betas 0.9.0-beta.8.6 to 8.14 as the new stable version. New for stable players:
+- Join without port forwarding: friends can join a host whose router has no UPnP or whose
+  provider shares one internet address (CGNAT); the mod opens a path through both routers, or
+  goes through a relay when it can't. No settings to change.
+- F10 > Settings: change the everyday settings in game (shared slow motion, host pause, name
+  tags, chat, waypoints, your name...), saved to scripts\RDR2Coop.ini.
+- The host's pause menu pauses everyone ("The host paused the game"). [Gameplay]
+  HostPauseForAll=No turns it off.
+- One download: RDR2-Coop-<version>.zip holds everything (Windows RDR2CoopSetup.exe, Linux
+  setup.py, the server, the enRage co-op patch).
+- Fixes: a typo in Port/HostPort/Server no longer stops the mod at start; F10 never shows an
+  empty or 0.0.0.0 join address; clearer "online list unavailable" messages (and a retry);
+  settings writes stay in their own section.
+
+## 0.9.0-beta.8.14 (beta, 3 Dec 2026) - protocol 14
+- A typo in scripts\RDR2Coop.ini no longer stops the mod from starting: a Port
+  or HostPort that isn't a real port (like 220044) or a Server of 0 / 0.0.0.0
+  used to end in "start failed" in the log with no co-op at all. The mod now
+  says which setting was wrong ("settings:" line in the log) and uses the usual
+  value instead (port 27460, Server 127.0.0.1).
+- Hosting: when the router opens the port but doesn't say your internet address
+  (often a second router in front of it), F10 no longer shows "friends join
+  :27460" or "0.0.0.0:27460". It says the address is unknown and what to do;
+  with joining without port forwarding (beta 8.10+) friends still get in.
+- Not tested in game.
+
+## 0.9.0-beta.8.13 (beta, 2 Dec 2026) - protocol 14
+- F10 > Settings: a new tab for the everyday settings. Enter flips an on/off setting
+  (shared slow motion, host pause, name tags, chat, waypoints...) and it works at
+  once; your name and your game's name are typed in, and they and the hosting
+  options (list online, router port, prefer to host) apply when you next join or
+  host. Everything is saved to scripts\RDR2Coop.ini as before.
+- One download: RDR2-Coop-<version>.zip now holds everything (Windows
+  RDR2CoopSetup.exe, Linux setup.py, the server, the enRage patch). The separate
+  Windows/Full/Server/Linux-Installer/enRage-Patch/ScriptHookDotNet zips are gone.
+- Settings file writes stay inside their own section: turning off Chat or Ping no
+  longer risks changing the Chat or Ping key under [Keys].
+
+## 0.9.0-beta.8.12 (beta, 2 Dec 2026) - protocol 14
+- F10 menu: "Support the mod" now just points to the Ko-fi page.
+
+## 0.9.0-beta.8.11 (beta, 2 Dec 2026) - protocol 14
+- The host's pause menu pauses everyone: while the host has the pause menu
+  open, every player's game pauses too and says "The host paused the game", so
+  nobody's world runs on without the others (a player's idea). Players run on
+  again when the host closes the menu (or after 3 s without word from the
+  host). [Gameplay] HostPauseForAll=No turns it off. Not tested in game.
+
+## 0.9.0-beta.8.10 (beta, 2 Dec 2026) - protocol 14
+- Joining without port forwarding: friends can join your game even when your
+  router has no UPnP or your provider shares your internet address (CGNAT).
+  The mod connects you through your routers by itself, or through a relay
+  when the routers can't be connected. Rooms behind CGNAT are now listed in
+  the Games tab too. The host and the friends joining all need this beta.
+  Your log says which way each join went ("join:" and "rendezvous:" lines).
+  Not tested in game; tested on a real network through the relay.
+- When the online list or a log upload fails, the message now says the real
+  reason instead of "see inner exception", and the list tries once more.
+
+## 0.9.0-beta.8.9 (beta, 2 Dec 2026) - protocol 14
+- Shared slow motion: when one player's game slows down (Dead Eye, the weapon
+  wheel...), every player's game slows with it, so nobody's world runs ahead.
+  It replaces beta.8.5's "no slow motion", which couldn't stop Dead Eye.
+  [Gameplay] SharedSlowMotion=No turns it off (the old NoSlowMotion line does
+  nothing now). Players on older versions don't share it. Not tested in game:
+  your logs tell us how it goes ("slow motion:" lines).
+
+## 0.9.0-beta.8.8 (beta, 1 Dec 2026) - protocol 14
+- Story missions sync better: Companion play (a guest playing one of the mission's
+  companions on the host's screen, new in beta.8.6) is now OFF unless you switch it
+  on ([Gameplay] CompanionPlay=Yes). If your RDR2Coop.ini already says
+  CompanionPlay=Yes from an earlier beta, set it to No.
+- Fixed an error in the host's cutscene read ("IndexOutOfRange" in the log) that
+  skipped the rest of that tick during some story cutscenes.
+
+## 0.9.0-beta.8.7 (beta, 29 Nov 2026) - protocol 14
+- Real bullets for the people you share: a partner's stand-in and a copied NPC
+  now fire actual (harmless-to-you) bullets — tracer, crack and impacts where
+  they land — instead of a muzzle flash and a borrowed carbine sound. What they
+  hit is still decided only by the shooter's own game.
+- NPCs fight in every game ([Gameplay] Brawling): an NPC brawling with a
+  player — fists, knives, and animal attacks too — now has its copies fight
+  that player (or their stand-in) everywhere, instead of the copy politely
+  standing there. While you watch someone else's area your own melee defence
+  is lowered, so a copy's swings don't hurt you twice (only the owner's game
+  decides the hurt). Animal combat aims are shared as well.
+- NPC health is shared: a hurt NPC's copies limp and weaken like the real one
+  (before, a copy always looked and fought at full health).
+- Lasso works across games ([Gameplay] Lasso): a lassoed NPC shows on the rope
+  in every game, and your lasso on a copy catches the real NPC in the owner's
+  game; letting go frees it there too.
+- Greet, antagonize and defuse reach the real NPC ([Gameplay] Talk): doing one
+  at a copy is passed to the owner's game, where the real NPC reacts (three
+  insults and it may start a fight), and the copy turns to face you. Please
+  test: how well the game tells us you greeted a copy is still being checked —
+  if a greeting never lands, that's the known gap.
+- NPC explosions reach everyone: dynamite an NPC throws in the owner's game
+  now shows (and sounds) in the followers' games — before, it only hurt them
+  out of thin air.
+- Copied NPCs on horseback keep their weapons: a mounted copy now holds and
+  fires its gun instead of riding unarmed.
+
+## 0.9.0-beta.8.6 (beta, 29 Nov 2026) - protocol 14
+- NPCs a guest knocks out stay down for everyone: a choke-out or clubbing of a
+  copy is relayed to the owner's game, which knocks out the real NPC (before,
+  the owner's NPC just stood there). Mission allies are still protected.
+- Returning NPCs keep their identity (entity ids are held for two minutes after
+  an NPC leaves the stream), so a rider going round the block no longer makes
+  guests tear down and rebuild its copy: less pop-in, and copied NPCs keep
+  their look instead of a fresh outfit roll.
+- Fewer pops in towns: when a guest's game already has the very person the
+  owner's stream sends (same model, same spot), it binds its own as the copy
+  instead of deleting it and spawning a new one.
+- Companion play (new, please test): in the host's story missions, each guest
+  in the mission party plays one of the mission's companions (Dutch, Bill...)
+  on the host's screen — the companion rides, walks, aims and fires with the
+  guest, and the mission still sees its own cast. [Gameplay] CompanionPlay=No
+  switches it off.
+- Entity migration (testing, off by default): with [Gameplay] Bubbles=Yes and
+  EntityMigration=Yes on every game, an ambient person you brawl with is
+  simulated by your own game while you're close, so fists, grabs and knockouts
+  land without a network round trip. Mission NPCs never migrate.
 
 ## 0.9.0-beta.8.5 (beta, 21 Nov 2026) - protocol 13
 - No slow motion (new, please test): the weapon wheel, the satchel, Dead Eye

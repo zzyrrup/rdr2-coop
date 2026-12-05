@@ -45,6 +45,14 @@ namespace RDR2Coop.Mod
             public bool? Guarded;        // can't be hurt here (the owner's horse, a mission ally); null: not set yet
             public EntityAction Action;
             public uint Scenario;
+            public bool Bound;           // migration: our own real ped, driven after the stream's copy — never deleted here
+            public int OldMaxHealth;     // ... its real health pool, back on it when the loan ends
+            public readonly Gunfire Fire = new Gunfire();   // its shots as real 0-damage bullets
+            public int Baseline = Peds.TrapHealth;          // the health its trap last knew: local hits show against it
+            public byte HealthPct = 100;                    // the owner's last word on its health
+            public int LassoHolder;                         // the ped we had lasso it (a puppet), for letting go
+            public bool LassoSent;                          // we roped it ourselves and the owner was told
+            public long TalkSentMs;                         // our last greeting or taunt to it went out then
         }
 
         sealed class MirrorVehicle
@@ -90,16 +98,23 @@ namespace RDR2Coop.Mod
         readonly WorldBuffer _buffer;
         readonly Dictionary<ushort, Mirror> _mirrors = new Dictionary<ushort, Mirror>();
         long _hitLogMs, _deadLogMs;   // diagnostics (0.9.0): one line a second at most
+        readonly Random _rng = new Random();
         const int KillWaitMs = 3000;  // a copy we killed stays down this long for the owner's game to catch up
         readonly HashSet<uint> _missingModels = new HashSet<uint>();   // not in this game's files: never tried again
         readonly RetryBook _retry = new RetryBook();                     // refused or slow for now: tried again after a wait
         readonly Dictionary<uint, long> _loadingSince = new Dictionary<uint, long>();
+        readonly SpawnBudget _spawns = new SpawnBudget();   // a few new copies a frame: a town all at once refused models
         long _lastClearMs;
         readonly HashSet<int> _hidden = new HashSet<int>();
         readonly HashSet<ushort> _taken = new HashSet<ushort>();   // copy horses we got on: ours now, never copied again
+        // Migration (bubbles, [Gameplay] EntityMigration): _bound = our own real peds a follower simulates
+        // (driven after the follower's stream id); _sim = their peds granted to us (our game simulates them);
+        // _released = stream entries of a handback, ignored until they stop coming (never a fresh copy of our own ped).
+        readonly Dictionary<ushort, (int handle, int maxHealth)> _bound = new Dictionary<ushort, (int, int)>();
+        readonly Dictionary<ushort, int> _sim = new Dictionary<ushort, int>();
+        readonly HashSet<ushort> _released = new HashSet<ushort>();
         readonly HashSet<int> _horseLogged = new HashSet<int>();   // breeds already logged by the guest clear   // our own script-made people (camp, side quests), hidden while we show the owner's world
         static uint _neutralGroup, _hostileGroup;   // the joaat of fixed names: the same for every instance; made on first use, owner or follower
-        readonly Random _rng = new Random();
         byte _myId;
         ushort _hostCoach;
         long _coachAsideMs = -2000;
@@ -131,16 +146,17 @@ namespace RDR2Coop.Mod
             _ownerId = owner;
             _hostCoach = hostCoach;
             if (!Bubbles && !AllowAmbient) SuppressAmbient();
+            // Sampled first: the clear keeps an ambient person one of these states is about to adopt.
+            var states = _buffer.Sample(now);
+            _lastStates = states;
             if (!Bubbles && !AllowAmbient && now - _lastClearMs > 1000)
             {
                 _lastClearMs = now;
-                ClearLocalPeds(puppets.Values);
+                ClearLocalPeds(puppets.Values, states);
             }
             _myId = link.MyId;
 
             // Vehicles before people, so passengers have somewhere to sit.
-            var states = _buffer.Sample(now);
-            _lastStates = states;
             var drivenByCopy = new HashSet<ushort>(states.Where(e => e.VehicleId != 0 && e.Seat == -1 && !e.Dead).Select(e => e.VehicleId));
             var vseen = new HashSet<ushort>();
             foreach (var v in _buffer.SampleVehicles(now))
@@ -169,13 +185,23 @@ namespace RDR2Coop.Mod
             if (myMount != 0) foreach (var kv in _mirrors.Where(kv => kv.Value.Ped == myMount).ToList()) Take(kv.Key, kv.Value);
 
             var seen = new HashSet<ushort>();
-            // Horses first, so their riders can be put on them in the same tick.
-            foreach (var e in states.OrderBy(s => s.MountId == 0 ? 0 : 1))
+            // Horses first, then the nearest, so a busy town fills in a few copies a frame.
+            _spawns.NewFrame();
+            var meAt = Game.Player.Character != null ? Game.Player.Character.Position : Vector3.Zero;
+            foreach (var e in states.OrderBy(s => s.MountId == 0 ? 0 : 1).ThenBy(s =>
+            {
+                var p = CoopScript.ToGame(s.Position);
+                float dx = p.X - meAt.X, dy = p.Y - meAt.Y, dz = p.Z - meAt.Z;
+                return dx * dx + dy * dy + dz * dz;
+            }))
             {
                 seen.Add(e.Id);
                 Update(e, puppets, now);
             }
             foreach (var id in _mirrors.Keys.Where(id => !seen.Contains(id)).ToList()) Remove(id);
+            _released.RemoveWhere(id => !seen.Contains(id));   // the handback's stream entries stopped coming
+            SimTick(now);
+            TalkScan(now);
 
             int me = PLAYER.PLAYER_PED_ID();
             int melee = me != 0 ? PED.GET_MELEE_TARGET_FOR_PED(me) : 0;
@@ -192,6 +218,7 @@ namespace RDR2Coop.Mod
                     unsafe { PED.GET_PED_LAST_DAMAGE_BONE(kv.Value.Ped, &b); }
                     uint how = PED.GET_PED_CAUSE_OF_DEATH(kv.Value.Ped);
                     link.SendHit(owner, kv.Key, Hit.Kill, b, how);
+                    HitMarker.Kill();
                     Blood.Spray(kv.Value.Ped, b == Hit.HeadBone, how, true);
                     CoopScript.Log($"copy {kv.Key} ({kv.Value.Model:X8}) killed in our game by us (cause {how:X8}): told {owner}'s game to kill it");
                     continue;
@@ -241,9 +268,16 @@ namespace RDR2Coop.Mod
                         kv.Value.BusyUntilMs = now + react;
                     }
                     link.SendHit(owner, kv.Key, (short)Math.Min(damage, Hit.MaxDamage), bone, weapon);   // more is dropped as a bad packet
+                    HitMarker.Hit();
                     Blood.Spray(kv.Value.Ped, bone == Hit.HeadBone, weapon, true);
                     if (now - _hitLogMs > 1000) { _hitLogMs = now; CoopScript.Log($"hit sent to {owner}'s game: copy {kv.Key}, damage {damage}"); }
                 }
+                // The owner's word on its health, applied to the trap: local hits measure against
+                // the baseline, then the baseline follows the owner, so a copy limps and weakens
+                // with the real one instead of standing fresh until it drops dead (v15).
+                int want = Math.Max(1, kv.Value.HealthPct * (Peds.TrapHealth / 100));
+                kv.Value.Baseline = want;
+                if (ENTITY.GET_ENTITY_HEALTH(kv.Value.Ped) != want) ENTITY.SET_ENTITY_HEALTH(kv.Value.Ped, want, 0);
             }
         }
 
@@ -260,6 +294,18 @@ namespace RDR2Coop.Mod
 
         // The owner's game says this copy's NPC lives, and it decides: up again where it fell. Removing it made it
         // vanish ("they fall off the map") and pop up again. Its trap and tasks are set again on the next update.
+        const int CorpseAliveReadings = 2;
+
+        // Beta evidence (3 Dec: copies dying on guests only, in random events, killer unknown): what killed it and where.
+        static unsafe string DeathDetail(Mirror m, EntityState e)
+        {
+            ulong* arg = stackalloc ulong[4];
+            var me = Game.Player.Character;
+            return $" [model {e.Model:X8}, cause {PED.GET_PED_CAUSE_OF_DEATH(m.Ped):X8}, script {ENTITY._GET_ENTITY_SCRIPT(m.Ped, arg):X8}, " +
+                   $"on fire {FIRE.IS_ENTITY_ON_FIRE(m.Ped)}, in vehicle {PED.IS_PED_IN_ANY_VEHICLE(m.Ped, false)}, owner action {e.Action}, " +
+                   $"hostile {(e.Flags & EntityFlags.Hostile) != 0}, {Peds.Position(m.Ped).DistanceTo(me.Position):0} m from us]";
+        }
+
         static bool Revive(Mirror m)
         {
             PED.RESURRECT_PED(m.Ped);
@@ -308,18 +354,30 @@ namespace RDR2Coop.Mod
                 }
             }
             if (_taken.Contains(e.Id)) return;
+            if (_taken.Contains(e.Id) || _released.Contains(e.Id) || _sim.ContainsKey(e.Id)) return;
             if (!_mirrors.TryGetValue(e.Id, out var m) || m.Model != e.Model || !Peds.Exists(m.Ped))
             {
                 if (m != null) Remove(e.Id);
-                if (!ModelReady(e.Model, now)) return;
-                int ped = Peds.Spawn(e.Model, CoopScript.ToGame(e.Position), e.Heading);
-                if (ped == 0)
+                int ped, oldMax = 0;
+                // Migration: this stream entry is our own real ped (a follower simulates it): bound, not spawned.
+                bool bound = _bound.TryGetValue(e.Id, out var b) && Peds.Exists(b.handle);
+                if (bound) { ped = b.handle; oldMax = b.maxHealth; }
+                else
                 {
-                    if (_retry.Failed(e.Model, now, 5000))
-                        CoopScript.Log($"cannot spawn model {e.Model:X8} right now (the game holds {World.GetAllPeds().Length} people, {_hidden.Count} of ours hidden): trying again in 5 s");
-                    return;
+                    ped = Adopt(e);   // a matching ambient ped of ours: bound, not deleted + spawned
+                    if (ped == 0)
+                    {
+                        if (!ModelReady(e.Model, now) || !_spawns.Take()) return;
+                        ped = Peds.Spawn(e.Model, CoopScript.ToGame(e.Position), e.Heading);
+                        if (ped == 0)
+                        {
+                            if (_retry.Failed(e.Model, now, 5000))
+                                CoopScript.Log($"cannot spawn model {e.Model:X8} right now (the game holds {World.GetAllPeds().Length} people, {_hidden.Count} of ours hidden): trying again in 5 s");
+                            return;
+                        }
+                    }
                 }
-                m = new Mirror { Ped = ped, Model = e.Model };
+                m = new Mirror { Ped = ped, Model = e.Model, Bound = bound, OldMaxHealth = oldMax };
                 _mirrors[e.Id] = m;
             }
             if (Cutscenes.Scripted.Contains(m.Ped)) return;   // playing the host's cutscene here
@@ -471,6 +529,9 @@ namespace RDR2Coop.Mod
                 Remove(e.Id);
                 return;
             }
+            if (deadHere && m.SeenDead && ++m.AliveReadings < CorpseAliveReadings) return;   // the owner's dead flag flickered: wait for a second reading
+            bool ownerRevived = deadHere && m.SeenDead;   // the owner said dead, now says alive: not a death of ours
+            m.SeenDead = false;
             if (deadHere)
             {
                 if (m.KillSentMs == 0 && KilledByUs(m.Ped)) { m.KillSentMs = now; m.KillPending = true; return; }   // the hit loop tells the owner; the body stays meanwhile
@@ -478,8 +539,10 @@ namespace RDR2Coop.Mod
                 if (now - _deadLogMs > 1000)
                 {
                     _deadLogMs = now;
-                    string what = m.KillSentMs > 0 ? $"copy {e.Id} we killed is still alive in the owner's game after {KillWaitMs / 1000} s"
+                    string what = ownerRevived ? $"copy {e.Id} is alive again in the owner's game after it said dead"
+                                : m.KillSentMs > 0 ? $"copy {e.Id} we killed is still alive in the owner's game after {KillWaitMs / 1000} s"
                                                    : $"copy {e.Id} died in our game but not in the owner's, and not by us (source {PED.GET_PED_SOURCE_OF_DEATH(m.Ped)})";
+                    what += DeathDetail(m, e);
                     bool back = Revive(m);
                     CoopScript.Log(what + (back ? ": back on its feet where it fell" : ": the game won't revive it: removed, respawns"));
                     if (back) return;
@@ -533,6 +596,32 @@ namespace RDR2Coop.Mod
                 return;
             }
 
+            // We roped this copy ourselves: the owner's stand-in of us lassoes the real one.
+            bool ropedByUs = PED.IS_PED_LASSOED(m.Ped) && PED._GET_LASSOER_OF_PED(m.Ped) == PLAYER.PLAYER_PED_ID();
+            if (ropedByUs != m.LassoSent)
+            {
+                m.LassoSent = ropedByUs;
+                _link?.SendAction(_ownerId, ropedByUs ? ActionKind.Lasso : ActionKind.Unlasso, e.Id);
+                CoopScript.Log(ropedByUs ? $"lassoed copy {e.Id}: told the owner" : $"let go of copy {e.Id}: told the owner");
+            }
+
+            // The weapon and its shots go on before the mount and seat checks, so a rider
+            // or passenger shows them too (before v15 only foot soldiers were ever armed).
+            if (e.Weapon != 0 && e.Weapon != m.Weapon && WEAPON.IS_WEAPON_VALID(e.Weapon))
+            {
+                WEAPON.GIVE_WEAPON_TO_PED(m.Ped, e.Weapon, 100, true, false, 0, false, 0.5f, 1f, 0, true, 0f, false);
+                WEAPON.SET_PED_INFINITE_AMMO(m.Ped, true, e.Weapon);
+                WEAPON.SET_CURRENT_PED_WEAPON(m.Ped, e.Weapon, true, 0, false, false);
+                m.Weapon = e.Weapon;
+            }
+            m.HealthPct = e.HealthPct;
+
+            int newShots = Shots.NewShots(m.LastShots, e.Shots);
+            m.LastShots = e.Shots;
+            if (newShots > 0 && m.Weapon != 0 && (WEAPON.IS_WEAPON_A_GUN(m.Weapon) || WEAPON.IS_WEAPON_BOW(m.Weapon)))
+                m.Fire.Add(newShots);
+            m.Fire.Tick(m.Ped, m.Weapon, TargetOf(e, puppets), 0.25f, now);   // real 0-damage bullets; the damage comes from the owner
+
             if (e.MountId != 0 && _mirrors.TryGetValue(e.MountId, out var horse) && Peds.Exists(horse.Ped))
             {
                 if (!PED.IS_PED_ON_MOUNT(m.Ped)) PED.SET_PED_ONTO_MOUNT(m.Ped, horse.Ped, -1, true);
@@ -572,13 +661,6 @@ namespace RDR2Coop.Mod
                 }
             }
 
-            int newShots = Shots.NewShots(m.LastShots, e.Shots);
-            m.LastShots = e.Shots;
-            if (newShots > 0 && m.Weapon != 0)
-            {
-                Fire(m, e, newShots, puppets, now);
-                return;
-            }
             bool fighting = (e.Flags & EntityFlags.Shooting) != 0 || e.Action == EntityAction.Grappled;
             var snap = e;
             if (_buffer.TryRaw(e.Id, out var raw)) snap = raw;
@@ -636,6 +718,7 @@ namespace RDR2Coop.Mod
         {
             if (_missingModels.Contains(model) || !_retry.CanTry(model, now)) return false;
             if (STREAMING.HAS_MODEL_LOADED(model)) { _loadingSince.Remove(model); return true; }
+            if (!_loadingSince.ContainsKey(model) && !SpawnBudget.MayLoad(_loadingSince.Count)) return false;
             if (!new Model(model).IsInCdImage) { _missingModels.Add(model); CoopScript.Log($"model {model:X8} isn't in the game files"); return false; }
             STREAMING.REQUEST_MODEL(model, false);
             if (!_loadingSince.TryGetValue(model, out long since)) _loadingSince[model] = now;
@@ -653,7 +736,7 @@ namespace RDR2Coop.Mod
             {
                 if (mv != null) RemoveVehicle(v.Id);
                 if (!STREAMING.IS_MODEL_A_VEHICLE(v.Model)) { _missingModels.Add(v.Model); return; }
-                if (!ModelReady(v.Model, now)) return;
+                if (!Peds.Gate.Open || !ModelReady(v.Model, now)) return;
                 var at = CoopScript.ToGame(v.Position);
                 if ((v.Flags & VehicleFlags.Boat) == 0) at = OnGround(at);   // our ground, not the owner's height (a wagon appeared 42 m up, 30 Oct)
                 int veh = VEHICLE.CREATE_VEHICLE(v.Model, at, v.Rotation.Z, false, false, false, false);
@@ -828,6 +911,9 @@ namespace RDR2Coop.Mod
             _lastStatsMs = now;
             if (_gapCount > 0 || _snaps > 0)
                 CoopScript.Log($"vehicles ({VehicleMode}): {_vehicles.Count} copies, gap avg {_gapSum / Math.Max(1, _gapCount):0.0} m, max {_gapMax:0.0} m, snaps {_snaps}");
+            if (_spawns.Deferred > 0)
+                CoopScript.Log($"copies: {_mirrors.Count} shown; {_spawns.Deferred} new ones put off this 10 s (up to {_spawns.MostInOneFrame} waiting in one frame; {SpawnBudget.PerFrame} a frame, {_loadingSince.Count} models loading)");
+            _spawns.Report();
             _gapSum = 0; _gapCount = 0; _gapMax = 0; _snaps = 0;
         }
 
@@ -1047,10 +1133,12 @@ namespace RDR2Coop.Mod
         }
 
         // Does what the NPC is busy with in the owner's game (sitting, leaning,
-        // hands up, cowering, lying limp). True while it is: no steering then.
+        // hands up, cowering, lying limp, brawling, on a rope). True while it is: no steering then.
         bool ActOut(Mirror m, EntityState e, IDictionary<byte, Puppet> puppets, long now)
         {
             var action = e.Action;
+            if (action == EntityAction.Fighting && !Sync.Brawling) action = EntityAction.None;
+            if (action == EntityAction.Lassoed && !Sync.Lasso) action = EntityAction.None;
             // Some scenarios walk about (carrying, patrolling): just follow those.
             if (action == EntityAction.Scenario && e.Velocity.Length > 0.6f) action = EntityAction.None;
             uint scenario = action == EntityAction.Scenario ? e.Scenario : 0;
@@ -1060,6 +1148,10 @@ namespace RDR2Coop.Mod
                 // Clearing the local player's own rope restarts it as a glitch. Leave that one.
                 bool ours = PED._GET_LASSOER_OF_PED(m.Ped) == PLAYER.PLAYER_PED_ID();
                 if (m.Action != EntityAction.None && !ours) TASK.CLEAR_PED_TASKS(m.Ped, false, false);   // stand up, hands down
+                if (m.Action == EntityAction.Lassoed && m.LassoHolder != 0 && Peds.Exists(m.LassoHolder)
+                    && m.LassoHolder != PLAYER.PLAYER_PED_ID())
+                    TASK.CLEAR_PED_TASKS(m.LassoHolder, false, false);
+                m.LassoHolder = 0;
                 m.Action = action;
                 m.Scenario = scenario;
                 m.LastTaskMs = 0;
@@ -1172,6 +1264,20 @@ namespace RDR2Coop.Mod
                         PED.SET_PED_TO_RAGDOLL(m.Ped, 2200, 2200, 0, false, false, null);
                     }
                     break;
+                case EntityAction.Fighting:
+                    {
+                        // Brawling with a player in the owner's game: brawl with the same player here. Its
+                        // fists can't actually hurt anyone (Melee.cs zeroes what reaches us; puppets' traps
+                        // skip copies): the damage comes from the owner's game, like with bullets.
+                        int enemy = FightTarget(e, puppets);
+                        if (enemy == 0) return false;   // nobody here to fight: follow instead
+                        if (Peds.Position(m.Ped).DistanceTo(Peds.Position(enemy)) > 25f) return false;   // too far: follow first
+                        if (now - m.LastTaskMs < 800) break;
+                        m.LastTaskMs = now;
+                        m.Standing = false;
+                        TASK.TASK_COMBAT_PED(m.Ped, enemy, 0, 16);
+                        break;
+                    }
                 default:   // knocked over or hogtied: limp, where the owner's lies
                     if (now - m.LastTaskMs < 800) break;
                     m.LastTaskMs = now;
@@ -1183,9 +1289,34 @@ namespace RDR2Coop.Mod
             return true;
         }
 
-        // The NPC fired in the owner's game: fire as many real shots here, for
-        // the sound, flash and tracers. Aimed over our head so they whizz past;
-        // the damage itself only ever comes from the owner's game.
+        // Greetings and taunts we give a copy (v15, [Gameplay] Talk): the game answers them here
+        // (a copy is a real ped, just an obedient one), and the owner is told so the real NPC
+        // answers there too. A copy facing us is the visible answer while the owner's word travels.
+        long _talkScanMs;
+        void TalkScan(long now)
+        {
+            if (!Sync.Talk || Bubbles || now - _talkScanMs < 250) return;
+            _talkScanMs = now;
+            int me = PLAYER.PLAYER_ID();
+            var mePos = Game.Player.Character.Position;
+            foreach (var kv in _mirrors)
+            {
+                var m = kv.Value;
+                if (!Peds.Exists(m.Ped) || ENTITY.IS_ENTITY_DEAD(m.Ped) || !PED.IS_PED_HUMAN(m.Ped)) continue;
+                if (Peds.Position(m.Ped).DistanceTo(mePos) > 5f) continue;
+                ActionKind kind;
+                if (PED.GET_IS_PED_RESPONDING_TO_NEGATIVE_INTERACTION(m.Ped, me)) kind = ActionKind.Antagonize;
+                else if (PED.GET_IS_PED_RESPONDING_TO_POSITIVE_INTERACTION(m.Ped, me))
+                    kind = PED._IS_PED_COWERING(m.Ped) || PED.IS_PED_FLEEING(m.Ped) ? ActionKind.Defuse : ActionKind.Greet;
+                else continue;
+                if (now - m.TalkSentMs < 4000) continue;
+                m.TalkSentMs = now;
+                _link?.SendAction(_ownerId, kind, kv.Key);
+                if (m.Action == EntityAction.None) TASK.TASK_TURN_PED_TO_FACE_ENTITY(m.Ped, PLAYER.PLAYER_PED_ID(), 2500, 0f, 0f, 0f);
+                CoopScript.Log($"talk: a {kind.ToString().ToLowerInvariant()} for copy {kv.Key} ({m.Model:X8}): told the owner");
+            }
+        }
+
         void Fire(Mirror m, EntityState e, int count, IDictionary<byte, Puppet> puppets, long now)
         {
             Vector3 target = TargetOf(e, puppets);
@@ -1203,6 +1334,13 @@ namespace RDR2Coop.Mod
             m.BusyUntilMs = now + duration;
             m.LastTaskMs = now;
             m.Standing = false;
+        }
+
+        // Who a brawling copy goes for: us, or the stand-in of the player it fights.
+        int FightTarget(EntityState e, IDictionary<byte, Puppet> puppets)
+        {
+            if (e.Aim == _myId) { var me = Game.Player.Character; return me != null && me.Exists() ? me.Handle : 0; }
+            return e.Aim != 0 && puppets.TryGetValue(e.Aim, out var p) && p.Exists ? p.Handle : 0;
         }
 
         Vector3 TargetOf(EntityState e, IDictionary<byte, Puppet> puppets)
@@ -1259,7 +1397,7 @@ namespace RDR2Coop.Mod
         // rather than deleted, since their scripts expect them, and come back when we stop showing the owner's world
         // (Clear): the owner's game sends its own copies of them, so keeping ours doubled everyone (bug #4: "when he
         // joins at the camp he sees double NPCs"). [Gameplay] OwnMissionsAsGuest=Yes keeps them as before.
-        void ClearLocalPeds(IEnumerable<Puppet> puppets)
+        void ClearLocalPeds(IEnumerable<Puppet> puppets, List<EntityState> states)
         {
             var me = Game.Player.Character;
             var keep = new HashSet<int>(_mirrors.Values.Select(m => m.Ped)) { me.Handle };
@@ -1323,6 +1461,9 @@ namespace RDR2Coop.Mod
                         else if (Hide(h)) hid++;
                         continue;
                     }
+                    // The owner's snapshot has this very person here (same model, right spot, no copy yet):
+                    // kept for Update to bind as the mirror (v14: the old delete + spawn was the visible pop).
+                    if (WantedForAdoption(h, states)) continue;
                 }
                 if (BesidePartner(h, ENTITY.GET_ENTITY_MODEL(h), puppets)) continue;
                 ENTITY.SET_ENTITY_AS_MISSION_ENTITY(h, true, true);   // ambient peds can only be deleted as mission entities
@@ -1351,9 +1492,144 @@ namespace RDR2Coop.Mod
             }
         }
 
+        // An ambient person the owner's latest snapshot has right here (same model, no copy yet): kept so
+        // Update can bind it as the mirror instead of this clear deleting it and a copy spawning on top.
+        bool WantedForAdoption(int h, List<EntityState> states)
+        {
+            if (states.Count == 0 || ENTITY.IS_ENTITY_DEAD(h)) return false;
+            uint model = ENTITY.GET_ENTITY_MODEL(h);
+            var at = Peds.Position(h);
+            foreach (var s in states)
+                if (!s.Dead && s.Model == model && !_mirrors.ContainsKey(s.Id)
+                    && (s.Flags & (EntityFlags.Protected | EntityFlags.PlayerHorse)) == 0
+                    && at.DistanceTo(CoopScript.ToGame(s.Position)) <= Adoption.MaxDistance)
+                    return true;
+            return false;
+        }
+
+        // A matching ambient ped of ours right where the owner's NPC is, bound as the mirror (v14: the old
+        // delete + spawn popped in towns). Guests only: in bubbles our own people are the real world here.
+        int Adopt(EntityState e)
+        {
+            if (Bubbles || e.Dead || (e.Flags & (EntityFlags.Protected | EntityFlags.PlayerHorse)) != 0) return 0;
+            var at = CoopScript.ToGame(e.Position);
+            var me = Game.Player.Character;
+            var cands = new List<AdoptCandidate>();
+            foreach (int h in EntityScan.Peds(new[] { at }, Adoption.MaxDistance))
+            {
+                if (!Peds.Exists(h) || PED.IS_PED_A_PLAYER(h) || ENTITY.IS_ENTITY_DEAD(h)) continue;
+                if (Peds.Ours.Contains(h) || IsCopyGroup(h) || _hidden.Contains(h)) continue;
+                if (ENTITY.IS_ENTITY_A_MISSION_ENTITY(h)) continue;   // a game script's ped: its script expects it
+                if (TableGames.CardPlayer(h) || PED._GET_VEHICLE_DRAFT_HORSE_IS_ATTACHED_TO(h) != 0) continue;
+                uint model = ENTITY.GET_ENTITY_MODEL(h);
+                if (model != e.Model) continue;
+                if (PED._IS_THIS_MODEL_A_HORSE(model)
+                    && (Peds.Position(h).DistanceTo(me.Position) < 3f   // we may be getting on it
+                        || h == PLAYER._GET_ACTIVE_HORSE_FOR_PLAYER(PLAYER.PLAYER_ID())
+                        || h == PED._GET_LAST_MOUNT(me.Handle))) continue;
+                cands.Add(new AdoptCandidate { Handle = h, Model = model, Position = CoopScript.ToNet(Peds.Position(h)) });
+            }
+            int ped = Adoption.Pick(cands, e.Model, e.Position);
+            if (ped == 0) return 0;
+            ENTITY.SET_ENTITY_AS_MISSION_ENTITY(ped, true, true);   // ours to steer and remove now
+            Peds.Ours.Add(ped);   // never hidden or cleared as a stray while it's a mirror
+            CoopScript.Log($"adopted our own {e.Model:X8} as the copy of {e.Id}: no delete + spawn");
+            return ped;
+        }
+
+        // Migration, owner side: this stream id of the follower's world is our own real ped
+        // (they simulate it now): Update binds it instead of spawning a copy.
+        public void Bind(ushort id, int handle, int oldMaxHealth)
+        {
+            _bound[id] = (handle, oldMaxHealth);
+            CoopScript.Log($"migration: our {handle} answers to {id} in the holder's stream");
+        }
+
+        // The holder let go: our real ped is ours again. Its stream entry can still come for a
+        // round or two (their snapshot was already on the wire): ignored until it stops (_released).
+        public void Unbind(ushort id)
+        {
+            if (!_bound.TryGetValue(id, out var b)) return;
+            _bound.Remove(id);
+            _released.Add(id);
+            if (_mirrors.TryGetValue(id, out var m) && m.Bound)
+            {
+                Blips.Remove(ref m.Blip);
+                _mirrors.Remove(id);
+                if (Peds.Exists(m.Ped)) HandBack(id, m.Ped, m.OldMaxHealth);
+            }
+        }
+
+        // Migration, follower side: the owner granted us this copy's real one: the copy IS the real
+        // one for us from now on — trap and copy group off, our OwnWorld streams it as ours.
+        // Returns the ped for the caller's Taken answer (0: no live copy of it, the grant lapses).
+        public int OnGrant(ushort id, long now)
+        {
+            if (!_mirrors.TryGetValue(id, out var m) || m.Bound || !Peds.Exists(m.Ped) || ENTITY.IS_ENTITY_DEAD(m.Ped)) return 0;
+            int ped = m.Ped;
+            _mirrors.Remove(id);
+            Blips.Remove(ref m.Blip);
+            PED.SET_PED_RELATIONSHIP_GROUP_HASH(ped, PED.GET_PED_RELATIONSHIP_GROUP_DEFAULT_HASH(ped));   // our OwnWorld deletes copy-grouped strays
+            ENTITY.SET_ENTITY_INVINCIBLE(ped, false);
+            ENTITY.SET_ENTITY_CAN_BE_DAMAGED(ped, true);
+            PED.SET_PED_MAX_HEALTH(ped, 300);   // the trap's pool comes off; the stream's health fraction carries over
+            ENTITY.SET_ENTITY_HEALTH(ped, Math.Max(1, 300 * LastHealthPct(id) / 100), 0);
+            _sim[id] = ped;
+            CoopScript.Log($"migration: {id} ({m.Model:X8}) granted to us: our game simulates it now");
+            return ped;
+        }
+
+        // Migrations we hold: the brawl is over when it died or we walked off. Alive, it just becomes
+        // ambient here again — the owner's resumed stream adopts it as its copy (Adopt), no pop.
+        void SimTick(long now)
+        {
+            if (_sim.Count == 0) return;
+            var me = Game.Player.Character.Position;
+            foreach (var kv in _sim.ToList())
+            {
+                bool dead = !Peds.Exists(kv.Value) || ENTITY.IS_ENTITY_DEAD(kv.Value);
+                bool far = !dead && Peds.Position(kv.Value).DistanceTo(me) > 25f;
+                if (!dead && !far) continue;
+                _sim.Remove(kv.Key);
+                _link?.SendAction(_ownerId, ActionKind.Return, kv.Key);
+                CoopScript.Log($"migration: {kv.Key} handed back to the owner ({(dead ? "it died" : "we walked off")})");
+            }
+        }
+
+        // A migrated real ped the follower's stream dropped: ours again, as it was (health by the
+        // stream's last word). Dead in their game: dead here too.
+        void HandBack(ushort id, int ped, int oldMaxHealth)
+        {
+            TASK.CLEAR_PED_TASKS(ped, false, false);
+            PED.SET_PED_RELATIONSHIP_GROUP_HASH(ped, PED.GET_PED_RELATIONSHIP_GROUP_DEFAULT_HASH(ped));
+            ENTITY.SET_ENTITY_AS_MISSION_ENTITY(ped, false, true);
+            if (ENTITY.IS_ENTITY_DEAD(ped)) { CoopScript.Log($"migration: {id} died out on loan"); return; }
+            PED.SET_PED_MAX_HEALTH(ped, Math.Max(1, oldMaxHealth));
+            ENTITY.SET_ENTITY_HEALTH(ped, Math.Max(1, oldMaxHealth * LastHealthPct(id) / 100), 0);
+            ENTITY.SET_ENTITY_INVINCIBLE(ped, false);
+            ENTITY.SET_ENTITY_CAN_BE_DAMAGED(ped, true);
+            CoopScript.Log($"migration: {id} is ours again");
+        }
+
+        int LastHealthPct(ushort id)
+        {
+            foreach (var s in _lastStates) if (s.Id == id) return Math.Max(1, (int)s.HealthPct);
+            return 100;
+        }
+
         void Remove(ushort id)
         {
-            if (_mirrors.TryGetValue(id, out var m)) { Blips.Remove(ref m.Blip); Peds.Delete(m.Ped); }
+            if (_mirrors.TryGetValue(id, out var m))
+            {
+                Blips.Remove(ref m.Blip);
+                if (m.Bound)   // our own real ped out on loan: handed back, never deleted
+                {
+                    _bound.Remove(id);
+                    _released.Add(id);
+                    if (Peds.Exists(m.Ped)) HandBack(id, m.Ped, m.OldMaxHealth);
+                }
+                else Peds.Delete(m.Ped);
+            }
             _mirrors.Remove(id);
         }
 
@@ -1458,6 +1734,10 @@ namespace RDR2Coop.Mod
             ShowHidden();
             _taken.Clear();
             _looks.Clear();
+            foreach (var kv in _sim) _link?.SendAction(_ownerId, ActionKind.Return, kv.Key);   // else the owner streams it never again
+            _sim.Clear();   // the peds themselves become plain ambient here; the owner's stream re-adopts them
+            _released.Clear();
+            _bound.Clear();   // bound peds are handed back by the Remove loop below (Bound, never deleted)
             foreach (var id in _mirrors.Keys.ToList()) Remove(id);
             foreach (var id in _vehicles.Keys.ToList()) RemoveVehicle(id);
             foreach (var id in _trains.Keys.ToList()) RemoveTrain(id);

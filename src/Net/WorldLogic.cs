@@ -8,9 +8,11 @@ namespace RDR2Coop.Net
 {
     // Game handles are reused after an entity is deleted, so the host gives
     // each tracked entity its own small id for as long as it stays tracked.
-    // A handle that leaves the area waits in a graveyard (0.9.0-beta.8.6): the
-    // same person walking back within GraveMs keeps the id, so copies are not
-    // torn down and rebuilt.
+    // A handle drops out when its entity leaves the players' area; the same
+    // person walking back in used to get a fresh id and every follower rebuilt
+    // its copy (clothes, weapon, trap: the pop-in). Forgotten ids wait in a
+    // graveyard: a handle back within GraveMs reclaims its old id and the
+    // copies carry on.
     public sealed class EntityIds
     {
         public const int GraveMs = 120000;
@@ -47,18 +49,18 @@ namespace RDR2Coop.Net
             return 0;
         }
 
-        // Forget handles that were not tracked this round.
+        // Forget handles that were not tracked this round. A clock of 0 still parks them:
+        // the graveyard's cap is what keeps a long ride from holding every id forever.
+        // IdFor without a clock does not pull one back.
         public void KeepOnly(ICollection<int> handles) => KeepOnly(handles, 0);
 
-        // nowMs > 0 parks a dropped handle in the graveyard. 0 forgets it at once.
         public void KeepOnly(ICollection<int> handles, long nowMs)
         {
             foreach (var h in _byHandle.Keys.Where(h => !handles.Contains(h)).ToList())
             {
-                if (nowMs > 0) _grave[h] = new GraveEntry { Id = _byHandle[h], Until = nowMs + GraveMs };
+                _grave[h] = new GraveEntry { Id = _byHandle[h], Until = nowMs + GraveMs };
                 _byHandle.Remove(h);
             }
-            if (nowMs <= 0) return;
             foreach (var h in _grave.Keys.Where(h => _grave[h].Until < nowMs || _byHandle.ContainsKey(h)).ToList()) _grave.Remove(h);
             while (_grave.Count > MaxGrave)
             {
@@ -80,7 +82,7 @@ namespace RDR2Coop.Net
 
     public static class EntitySelector
     {
-        public const float Radius = 120f;
+        public const float Radius = 424f;   // 120 m until 0.9.1-beta.1
         public const float DeadRadius = 50f;
         public const float KeyRadius = 300f;
 

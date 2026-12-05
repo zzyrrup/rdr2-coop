@@ -1,24 +1,30 @@
-// Real bullets with their damage set to 0 (0.9.0-beta.8.7). A stand-in's shot used to be a
-// muzzle flash and one borrowed sound. SHOOT_SINGLE_BULLET_BETWEEN_COORDS makes the game's
-// own bullet with the weapon's own sound, tracer and impact, at 0 damage: nothing here is
-// hurt by it, so the owner's game stays the only source of damage.
+// Real bullets with their damage set to 0 (0.9.0-beta.8.7). Before, a stand-in's shot was a
+// muzzle flash and one borrowed sound for every gun, and a copy's shots were real but aimed
+// over everyone's head so they couldn't count as local hits. SHOOT_SINGLE_BULLET_BETWEEN_COORDS
+// makes the game's own bullet with the weapon's own sound, tracer and impact, at 0 damage:
+// nothing here is hurt by it (the damage traps read lost health, and a 0-damage bullet loses
+// none), so the owner's game stays the only source of damage and nothing is counted twice.
 using System;
+using RDR2;
 using RDR2.Math;
 using RDR2.Native;
 using RDR2Coop.Net;
 
 namespace RDR2Coop.Mod
 {
+    // One shooter: a queue of shots to show, paced so a burst arrives as a burst,
+    // not as one frame of simultaneous bullets.
     sealed class Gunfire
     {
-        public static float BulletSpeed = -1f;
-        const int IntervalMs = 90;
+        public static float BulletSpeed = -1f;   // -1: the weapon's own speed (SHDN's ShootBullet default)
+        const int IntervalMs = 90;               // a repeater's roughly 8 shots a second; bursts bunch up a little
         const int MaxQueued = 12;
 
         int _pending;
         long _nextMs;
         readonly Random _rng = new Random();
 
+        // shots: how many new shots the shooter made (from a wrapping counter).
         public void Add(int shots)
         {
             if (shots <= 0) return;
@@ -27,6 +33,8 @@ namespace RDR2Coop.Mod
 
         public void Clear() => _pending = 0;
 
+        // Fires at most one queued bullet this tick. A quiet hold drops the queue:
+        // that tick does not shoot.
         public void Tick(int ped, uint weapon, Vector3 target, float spread, long now)
         {
             if (_pending <= 0 || now < _nextMs || !Peds.Exists(ped)) return;
@@ -49,6 +57,7 @@ namespace RDR2Coop.Mod
             MISC.SHOOT_SINGLE_BULLET_BETWEEN_COORDS(from, target, 0, true, weapon, ped, true, false, BulletSpeed, false);
         }
 
+        // Where a shot goes when the shooter wasn't aiming (hip fire): ahead of them.
         public static Vector3 HipFireTarget(Vec3 position, float heading) =>
             CoopScript.ToGame(position + new Vec3((float)-Math.Sin(heading * Math.PI / 180.0), (float)Math.Cos(heading * Math.PI / 180.0), 0f) * 30f + new Vec3(0, 0, 1.2f));
     }

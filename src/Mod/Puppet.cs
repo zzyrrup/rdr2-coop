@@ -80,6 +80,7 @@ namespace RDR2Coop.Mod
             uint unarmed = MISC.GET_HASH_KEY("WEAPON_UNARMED");
             if (weapon == 0 || weapon == unarmed || !WEAPON.IS_WEAPON_VALID(weapon))
             {
+                if (_clearedFor != unarmed) { WEAPON.REMOVE_ALL_PED_WEAPONS(_ped, true, true); _clearedFor = unarmed; }   // empty hands: no default revolver to fall back on (#97)
                 WEAPON.SET_CURRENT_PED_WEAPON(_ped, unarmed, true, 0, false, false);
                 return true;
             }
@@ -92,20 +93,32 @@ namespace RDR2Coop.Mod
                 WEAPON.REMOVE_WEAPON_FROM_PED(_ped, held, true, 0);
             // Checked, not assumed: the stand-in often stayed empty-handed (a partner's Cattleman, M1899 and lasso, 30 Oct:
             // "can't see his friend's weapons"); given with ammo, and after a few misses taken away and given afresh.
-            // The first try plays the draw. A miss forces it into the hand so it still shows.
+            // #97: the stand-in kept the game's default sidearm and flipped back to it. It drops
+            // everything else first. A lasso is forced into the hand, and a miss is not stripped:
+            // taking the weapon away left the stand-in empty.
             bool force = _equipMisses > 0 || LassoThrow.IsLasso(weapon);
+            if (weapon != _clearedFor || (_equipMisses > 0 && _equipMisses % 3 == 0))
+            {
+                WEAPON.REMOVE_ALL_PED_WEAPONS(_ped, true, true);
+                _clearedFor = weapon;
+                if (!_clearLogged) { _clearLogged = true; CoopScript.Log($"stand-in weapons: everything taken away before showing {weapon:X8} (#97)"); }
+            }
             if (!WEAPON.HAS_PED_GOT_WEAPON(_ped, weapon, 0, false) || force)
                 WEAPON.GIVE_WEAPON_TO_PED(_ped, weapon, 100, force, false, 0, false, 0.5f, 1f, 0, false, 0f, false);
             WEAPON.SET_PED_INFINITE_AMMO(_ped, true, weapon);
             WEAPON.SET_CURRENT_PED_WEAPON(_ped, weapon, force, 0, false, false);
             WEAPON.SET_PED_CURRENT_WEAPON_VISIBLE(_ped, true, false, false, false);
-            if (Peds.CurrentWeapon(_ped) == weapon) { _equipMisses = 0; return true; }
-            // A miss used to take the weapon away. That stripped the M1899 before
-            // the hand read caught up, so the stand-in stayed empty.
+            if (Peds.CurrentWeapon(_ped) == weapon)
+            {
+                if (_equipMisses > 0) CoopScript.Log($"stand-in weapons: {weapon:X8} in hand after {_equipMisses} miss(es)");
+                _equipMisses = 0; return true;
+            }
             _equipMisses++;
             return false;
         }
         int _equipMisses;
+        uint _clearedFor;
+        static bool _clearLogged;
 
         // Online locks onto a friend and shows their name. The stand-in stays in the
         // player group and cannot be killed; the lock is only the reticle and the tag.
@@ -171,7 +184,7 @@ namespace RDR2Coop.Mod
         readonly Emotes.Act _act = new Emotes.Act();   // the scenario it plays for its player
 
         // Seated behind a rider (ride double): no orders, only the flash and bang of their shots.
-        public void ShowShots(PlayerState s) { if (Exists) _aim.ShowShots(_ped, s); }
+        public void ShowShots(PlayerState s, long now) { if (Exists) _aim.ShowShots(_ped, s, now); }
 
         // Rear seat aim. A holster puts the gun away. The solo mounted aim is a different path.
         public void RearAim(PlayerState s, long now) { if (Exists) _aim.Rear(_ped, s, now); }
@@ -311,7 +324,7 @@ namespace RDR2Coop.Mod
                 }
                 return;
             }
-            _aim.ShowShots(_ped, s);
+            _aim.ShowShots(_ped, s, now);
             if (vehicle != 0)
             {
                 if (_wasMounted || _dismounting) Dismount(false, now);

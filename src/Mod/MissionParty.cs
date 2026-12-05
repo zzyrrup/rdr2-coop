@@ -48,6 +48,8 @@ namespace RDR2Coop.Mod
         readonly List<byte> _roster = new List<byte>();
         bool _wasStory;
         long _readySay;
+        /// <summary>Who's in (host side): companion play assigns each of them a mission ped.</summary>
+        public IReadOnlyCollection<byte> Members => _members;
         public string Status => _mode == Mode.Hosting ? $"mission party on ({_members.Count} with you)"
                               : _mode == Mode.Member ? (_prompt.Asking ? "asked to go to the host (Y/N)" : "in the host's mission party")
                               : _hostOff ? "mission party off" : "no mission party";

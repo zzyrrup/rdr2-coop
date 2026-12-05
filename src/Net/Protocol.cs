@@ -31,7 +31,7 @@ namespace RDR2Coop.Net
 
     // How a player stands and moves, for their stand-in in the others' games (0.8.0).
     [Flags]
-    public enum PoseFlags : ushort
+    public enum PoseFlags : uint
     {
         None = 0,
         Crouching = 1,
@@ -43,13 +43,14 @@ namespace RDR2Coop.Net
         Ragdoll = 64,
         Diving = 128,      // a dive: into water, or the sprinting dive (0.9.0-beta.8.4; older versions ignore it)
         Evading = 256,     // diving out of the way of a horse, wagon or train
-        Cover = 512,       // in cover: one enter and one leave, not a walk through the wall
-        Tackling = 1024,   // a lunge or a hold; older builds ignore the bit
-        Lassoing = 2048,   // the lasso has a hold on someone; older builds ignore the bit
-        Hogtying = 4096,   // tying that person; older builds ignore the bit
-        Reloading = 8192,  // a gun being reloaded; older builds ignore the bit
-        Skinning = 16384,  // skinning a dead animal; older builds ignore the bit
-        Dragging = 32768,  // dragging a hogtied person; older builds ignore the bit
+        Cover = 512,       // in cover, or going into it; one enter and one leave, not a walk through the wall
+        Tackling = 1024,   // a lunge or a hold
+        Lassoing = 2048,   // the lasso has a hold on someone
+        Hogtying = 4096,   // tying that person
+        Reloading = 8192,  // a gun being reloaded
+        Skinning = 16384,  // skinning a dead animal
+        Dragging = 32768,  // dragging a hogtied person
+        CoverLeft = 1 << 16,  // with Cover: facing left. Not in the 16-bit pose word; the state packet carries it after Wanted
     }
 
     [Flags]
@@ -107,7 +108,20 @@ namespace RDR2Coop.Net
         public const int Max = 8;
     }
 
-    public enum ActionKind : byte { Hogtie = 1, Knockout = 2, Grapple = 3, Lasso = 4 }
+    public enum ActionKind : byte
+    {
+        Hogtie = 1,
+        Knockout = 2,   // a follower knocked its copy out (fists, choke): the owner knocks out the real one
+        Grapple = 3,    // this fork: a tackle or a hold. Upstream's Grant uses another number so protocol 13 keeps this one
+        Lasso = 4,      // this fork: the rope is on. Upstream's Taken uses another number
+        Return = 5,     // either way: hand a migrated NPC back
+        Unlasso = 7,    // follower -> owner: I let go
+        Greet = 8,
+        Antagonize = 9,
+        Defuse = 10,
+        Grant = 11,     // owner -> follower: this NPC is yours to simulate now (entity migration)
+        Taken = 12,     // follower -> owner: I simulate it, as my entity Extra
+    }
 
     // Clock: the host's time and weather (older versions ignore kinds they don't know).
     public enum NoticeKind : byte { Text = 0, NemesesRequest = 1, Nemeses = 2, Encounter = 3, EncounterResult = 4, Names = 5, Clock = 6,
@@ -130,8 +144,16 @@ namespace RDR2Coop.Net
         Assist = 27,
         // Her mission score, the completion card, a greet or a whistle (src/Net/PossePlay.cs).
         Atmosphere = 28,
-        // A guest plays one of the host's mission companions (0.9.0-beta.8.6, off unless asked, 8.8).
-        Companion = 29 }
+        // A guest plays one of the host's mission companions. Upstream numbers this 26; protocol 13 keeps 29.
+        Companion = 29,
+        // Shared slow motion. Upstream numbers this 27, which is Assist here.
+        SlowMo = 30,
+        // A pause menu pauses every game. Upstream numbers this 28, which is Atmosphere here.
+        Pause = 31,
+        // A player's wilderness campfire. Erekle numbers this 27, which is Assist here.
+        Campfire = 32,
+        // A pelt, carcass or person put on a partner's horse. Erekle numbers this 28, which is Atmosphere here.
+        HorseStow = 33 }
 
     public struct NoticeMsg
     {
@@ -145,6 +167,7 @@ namespace RDR2Coop.Net
         public uint Seq;           // shares the sender's hit sequence (sent twice, deduplicated)
         public ActionKind Kind;
         public ushort EntityId;    // in the receiver's (owner's) id space
+        public ushort Extra;       // with Taken: the follower's own id for the entity it now simulates (0 before 0.9.0-beta.8.6)
     }
 
     public struct RosterEntry
@@ -227,7 +250,7 @@ namespace RDR2Coop.Net
 
     public static class Protocol
     {
-        public const int Version = 13;
+        public const int Version = 13;   // stays 13 on this fork. Upstream's 14 (knockouts, migration, companion play, slow motion, pause) is in the code; the notice and action numbers that would have collided stay on this fork's values.
         public const byte Broadcast = 255;
         public const int SpeechRate = 16000;
         public const int SpeechMax = 1280;   // 40 ms of 16 kHz mono, and under the relay's 1400-byte cap
@@ -419,6 +442,7 @@ namespace RDR2Coop.Net
                         w.Write(p.Action.Seq);
                         w.Write((byte)p.Action.Kind);
                         w.Write(p.Action.EntityId);
+                        w.Write(p.Action.Extra);
                         break;
                     case PacketType.Notice:
                         w.Write((byte)p.Notice.Kind);
@@ -531,6 +555,7 @@ namespace RDR2Coop.Net
                             break;
                         case PacketType.Action:
                             p.Action = new GuestAction { Seq = r.ReadUInt32(), Kind = (ActionKind)r.ReadByte(), EntityId = r.ReadUInt16() };
+                            if (r.BaseStream.Length - r.BaseStream.Position >= 2) p.Action.Extra = r.ReadUInt16();   // absent before 0.9.0-beta.8.6
                             break;
                         case PacketType.Notice:
                             p.Notice.Kind = (NoticeKind)r.ReadByte();
@@ -623,6 +648,7 @@ namespace RDR2Coop.Net
             w.Write(s.HorseHealth);
             w.Write(s.HorseStamina);
             w.Write(s.Wanted);
+            w.Write((byte)(((uint)s.Pose & (uint)PoseFlags.CoverLeft) != 0 ? 1 : 0));
         }
 
         static PlayerState ReadState(BinaryReader r)
@@ -662,6 +688,7 @@ namespace RDR2Coop.Net
                 if (r.BaseStream.Length - r.BaseStream.Position >= 1) s.HorseHealth = r.ReadByte();  // absent before the horse cores
                 if (r.BaseStream.Length - r.BaseStream.Position >= 1) s.HorseStamina = r.ReadByte();
                 if (r.BaseStream.Length - r.BaseStream.Position >= 1) { s.Wanted = r.ReadByte(); s.WantedKnown = true; }
+                if (r.BaseStream.Length - r.BaseStream.Position >= 1 && r.ReadByte() != 0) s.Pose |= PoseFlags.CoverLeft;
             }
             return s;
         }

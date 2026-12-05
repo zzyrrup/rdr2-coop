@@ -13,6 +13,10 @@ static class NetTests
 
     static int Main()
     {
+        Run("shared slow motion: text, slowest partner, lapses, our own frames", SlowMoRules);
+        Run("STUN: RFC 5769 address, round trip, integrity", StunCodec);
+        Run("TURN: 401 then signed allocate, permission, host found, channel, data both ways", TurnExchange);
+        Run("network errors say the inner reason", NetErrorWords);
         Run("state packet round trip", StateRoundTrip);
         Run("garbage and truncated packets are ignored", RejectsGarbage);
         Run("long names are cut to 32 bytes", LongNames);
@@ -27,6 +31,7 @@ static class NetTests
         Run("carrying: where a partner's load goes, odd values show nothing", CarryWhere);
         Run("carrying: a horse's biggest load", CarryBiggest);
         Run("ini reader handles the shipped settings file", IniShippedFile);
+        Run("settings typos in Port/Server are refused, not a crash at start", UsableSettings);
         Run("world snapshot round trip, compact encoding precision", WorldRoundTrip);
         Run("oversized world snapshot is cut to the cap", WorldCapped);
         Run("48 NPCs + 16 vehicles split into packets under the budget", WorldSplitsAcrossPackets);
@@ -64,6 +69,7 @@ static class NetTests
         Run("entity look round trip", EntityLookRoundTrip);
         Run("entity ids stay stable and are forgotten", EntityIdsStable);
         Run("selector: nearest first, riders bring horses, cap holds", SelectorPicks);
+        Run("save search: finds save folders under the roots, keeps to its depth", SaveSearchFinds);
         Run("selector: hostiles win ties, far dead bodies dropped", SelectorPriorities);
         Run("world buffer blends positions per entity", WorldBufferBlends);
         Run("world buffer keeps one missing packet", WorldBufferDrops);
@@ -175,6 +181,16 @@ static class NetTests
         Run("poker: the view drops hostile state and secrets, counts each hand once", PokerView);
         Run("poker: 2000 random hands of random offered moves end and add up", PokerFuzz);
         Run("other mods: the game's own files, ours and logs left out; scripts\\ and lml\\ listed", OtherModsList);
+        Run("entity ids: a dropped handle reclaims its id from the graveyard, expiry and cap hold", EntityIdsGraveyard);
+        Run("actions: Extra round trip, old format without it still reads", ActionExtra);
+        Run("adoption: same model nearest within reach, never another model or too far", AdoptionPick);
+        Run("migration: grant to the nearest follower only when the owner stands back, cooldown, lapse, drop", MigrationRules);
+        Run("companion: guests by id take companions by handle, the same on every game", CompanionAssign);
+        Run("world gate: no spawning while the story swaps or a loading screen is up", () => WorldGateTests.Run(Check));
+        Run("spawn budget: four new copies a frame, the rest wait, models cap at 12", SpawnBudgetRules);
+        Run("hit marker: a hit fades, a kill lasts longer and is not cut short", HitMarkerRules);
+        Run("campfire notices: set and clear round trip, bad input refused", CampfireNotices);
+        Run("horse stow notices: round trip and range", HorseStowNotices);
         // The same server tests against relay.py and the server built into the mod.
         foreach (bool builtIn in new[] { false, true })
             using (var server = RelayServer.Start(builtIn))
@@ -198,6 +214,20 @@ static class NetTests
         catch (Exception e) { _failed++; Console.WriteLine("  FAIL " + name + ": " + e.Message); }
     }
 
+    static void UsableSettings()
+    {
+        Check(ServerLink.UsablePort(27460) && ServerLink.UsablePort(1) && ServerLink.UsablePort(65535), "real ports");
+        Check(!ServerLink.UsablePort(0) && !ServerLink.UsablePort(-5) && !ServerLink.UsablePort(220044), "typos");
+        Check(ServerLink.UsableServer("127.0.0.1") && ServerLink.UsableServer("1.2.3.4") && ServerLink.UsableServer("example.org"), "addresses");
+        var trail = new StepTrail(4);
+        Check(trail.Last(3) == "", "no steps yet");
+        trail.Add("a"); trail.Add("b"); trail.Add("b"); trail.Add("c"); trail.Add("d"); trail.Add("d");
+        Check(trail.Last(10) == "b > c > d x2", "ring keeps the newest 4 (b c d d): " + trail.Last(10));
+        Check(trail.Last(2) == "d x2", "newest 2: " + trail.Last(2));
+        Check(HostRendezvous.TakenOver("replaced") && !HostRendezvous.TakenOver(null) && !HostRendezvous.TakenOver("bye"), "another host took the rendezvous line");
+        Check(!ServerLink.UsableServer("0") && !ServerLink.UsableServer("0.0.0.0") && !ServerLink.UsableServer("::") && !ServerLink.UsableServer(" "), "not addresses");
+    }
+
     static void UpnpReplies()
     {
         var gw = Upnp.ParseReply("HTTP/1.1 200 OK\r\nCACHE-CONTROL: max-age=1800\r\nST: urn:schemas-upnp-org:device:InternetGatewayDevice:1\r\n" +
@@ -207,6 +237,7 @@ static class NetTests
         Check(tv.location == "http://10.0.0.20:8080/desc.xml" && !tv.gateway, "another device's answer");
         Check(Upnp.ParseReply("HTTP/1.1 200 OK\r\nST: upnp:rootdevice\r\nLOCATION: file:///etc/passwd\r\n\r\n").location == null, "only http locations");
         Check(Upnp.ParseReply("garbage").location == null, "garbage");
+        Check(Upnp.KnownAddress("86.12.34.56") && !Upnp.KnownAddress(null) && !Upnp.KnownAddress("") && !Upnp.KnownAddress("0.0.0.0"), "a usable internet address only");
     }
 
     static void BrowserSearch()
@@ -2059,6 +2090,51 @@ static class NetTests
 
     static void Check(bool ok, string what) { if (!ok) throw new Exception(what); }
 
+    static void SpawnBudgetRules()
+    {
+        var b = new SpawnBudget();
+        b.NewFrame();
+        int took = 0;
+        for (int i = 0; i < 6; i++) if (b.Take()) took++;
+        Check(took == SpawnBudget.PerFrame && b.Deferred == 2 && b.MostInOneFrame == 2, "four made, two deferred");
+        Check(SpawnBudget.MayLoad(11) && !SpawnBudget.MayLoad(12), "twelve models loading is the cap");
+        b.Report();
+        Check(b.Deferred == 0 && b.MostInOneFrame == 0, "a report starts the count again");
+    }
+
+    static void HitMarkerRules()
+    {
+        var s = new HitMarkerState();
+        Check(s.Alpha(0, out _) == 0f, "nothing drawn before a hit");
+        s.Hit(1000);
+        float a = s.Alpha(1000, out bool kill);
+        Check(a == 1f && !kill, "a hit starts full and white");
+        Check(s.Alpha(1000 + HitMarkerState.HitMs, out _) == 0f, "a hit is gone after its time");
+        s.Kill(2000);
+        s.Hit(2100);
+        Check(s.Alpha(2100, out kill) > 0f && kill, "a kill on screen is not cut short by a hit");
+        Check(s.Alpha(2000 + HitMarkerState.KillMs, out _) == 0f, "a kill fades out");
+    }
+
+    static void CampfireNotices()
+    {
+        var at = new Vec3(10f, 20f, 30f);
+        Check(CampfireMsg.Read(CampfireMsg.Write(at, -45f), out var m) && !m.Clear && Vec3.Distance(m.Position, at) < 0.01f && Math.Abs(m.Heading - 315f) < 0.2f, "set round trip");
+        Check(CampfireMsg.Read(CampfireMsg.ClearText, out m) && m.Clear, "clear round trip");
+        Check(!CampfireMsg.Read("nope", out _), "bad text refused");
+        Check(CampfireMsg.WithinRange(at, new Vec3(at.X + 20f, at.Y, at.Z)) && !CampfireMsg.WithinRange(at, new Vec3(at.X + 35f, at.Y, at.Z)), "sender stays near the fire");
+        Check((byte)NoticeKind.Campfire == 32 && (byte)NoticeKind.HorseStow == 33 && (byte)NoticeKind.Assist == 27, "campfire and horse stow sit past this fork's notices");
+    }
+
+    static void HorseStowNotices()
+    {
+        string line = HorseStowMsg.Write(4, 0xA1B2C3D4, HorseStowKind.Hogtied);
+        Check(HorseStowMsg.Read(line, out var m) && m.Seq == 4 && m.Hash == 0xA1B2C3D4 && m.Kind == HorseStowKind.Hogtied, "round trip");
+        Check(!HorseStowMsg.Read("stow 0 A1B2C3D4 1", out _) && !HorseStowMsg.Read("stow 1 0 1", out _) && !HorseStowMsg.Read("stow 1 A1 9", out _), "bad stow refused");
+        var at = new Vec3(0f, 0f, 0f);
+        Check(HorseStowMsg.WithinRange(at, new Vec3(20f, 0f, 0f)) && !HorseStowMsg.WithinRange(at, new Vec3(30f, 0f, 0f)), "sender stays near the horse");
+    }
+
     // ---- update check ----
     static void UpdateVersions()
     {
@@ -2121,6 +2197,10 @@ static class NetTests
         string v = Ini.Apply("[Coop]\r\nName=Arthur\r\n", "Testing", new System.Collections.Generic.Dictionary<string, string> { { "SendLogs", "No" } });
         Check(v.EndsWith("[Testing]\r\nSendLogs=No\r\n") && v.StartsWith("[Coop]"), "a missing section is added at the end: " + v.Replace("\r\n", "|"));
         Check(Ini.Parse(v).Get("Testing", "SendLogs", "") == "No", "and reads back");
+        string k = "[Convenience]\r\nPing=Yes\r\n\r\n[Keys]\r\nChat=T\r\nPing=P\r\n";
+        string w = Ini.Apply(k, "Convenience", new System.Collections.Generic.Dictionary<string, string> { { "Chat", "No" }, { "Ping", "No" } });
+        Check(Ini.Parse(w).Get("Keys", "Chat", "") == "T" && Ini.Parse(w).Get("Keys", "Ping", "") == "P", "a [Keys] line of the same name stays: " + w.Replace("\r\n", "|"));
+        Check(Ini.Parse(w).Get("Convenience", "Chat", "") == "No" && Ini.Parse(w).Get("Convenience", "Ping", "") == "No", "both set in [Convenience]");
     }
 
     static void UpdateSignature()
@@ -2222,22 +2302,26 @@ static class NetTests
               && PossePlay.HorseVitals.Core(r.HorseHealth) > 0 && PossePlay.HorseVitals.Core(r.HorseStamina) == 100, "horse health and stamina");
         Check(r.Wanted == 40 && r.WantedKnown, "wanted score");
         Check(PossePlay.HorseVitals.Pack(0f) == 1 && PossePlay.HorseVitals.Core(0) == 0, "an empty bar is sent, an old packet is not");
-        var noWanted = Protocol.Read(bytes, bytes.Length - 1);
+        var noWanted = Protocol.Read(bytes, bytes.Length - 2);
         Check(noWanted != null && noWanted.State.HorseStamina == PossePlay.HorseVitals.Pack(1f) && noWanted.State.Wanted == 0 && !noWanted.State.WantedKnown, "a state without the wanted byte leaves it clear");
-        var noHorse = Protocol.Read(bytes, bytes.Length - 3);
+        var noHorse = Protocol.Read(bytes, bytes.Length - 4);
         Check(noHorse != null && noHorse.State.Drunk == 128 && noHorse.State.HorseHealth == 0 && noHorse.State.HorseStamina == 0 && noHorse.State.Wanted == 0, "a state without the horse cores reads them as 0");
-        var noDrunk = Protocol.Read(bytes, bytes.Length - 4);   // the packet from before the drunk byte
+        var noDrunk = Protocol.Read(bytes, bytes.Length - 5);   // the packet from before the drunk byte
         Check(noDrunk != null && noDrunk.State.Honor == HonorTag.Pack(6) && noDrunk.State.Drunk == 0, "a state without drunk reads it as 0");
-        var noHonor = Protocol.Read(bytes, bytes.Length - 5);   // the packet from before the honor byte
+        var noHonor = Protocol.Read(bytes, bytes.Length - 6);   // the packet from before the honor byte
         Check(noHonor != null && noHonor.State.VehicleOwner == 2 && noHonor.State.Honor == 0, "a state without honor reads it as 0");
-        var v080 = Protocol.Read(bytes, bytes.Length - 6);   // a 0.8.0 - 0.9.0-beta.8 state: no vehicle owner on the end
+        var v080 = Protocol.Read(bytes, bytes.Length - 7);   // a 0.8.0 - 0.9.0-beta.8 state: no vehicle owner on the end
+        var cover = s;
+        cover.Pose = PoseFlags.Cover | PoseFlags.CoverLeft | PoseFlags.Aiming;
+        var coverBytes = Protocol.State(cover);
+        Check(Protocol.Read(coverBytes, coverBytes.Length).State.Pose == (PoseFlags.Cover | PoseFlags.CoverLeft | PoseFlags.Aiming), "in cover, facing left, aiming from it");
         Check(v080 != null && v080.State.RidingWith == 3 && v080.State.VehicleOwner == 0, "a state without the vehicle owner reads it as 0");
         Near(r.AimAt.Z, 120.5f, "aim point");
         // A state from 0.7.1 (weapon, no pose block) reads with default poses.
-        var v071 = Protocol.Read(bytes, bytes.Length - 34);
+        var v071 = Protocol.Read(bytes, bytes.Length - 35);
         Check(v071 != null && v071.State.Weapon == 0x169F59F7 && v071.State.Pose == PoseFlags.None && v071.State.Carrying == 0, "0.7.1 state");
         // A state from before 0.7.1 (no weapon on the end) still reads, with empty hands.
-        var old = Protocol.Read(bytes, bytes.Length - 34 - 4);
+        var old = Protocol.Read(bytes, bytes.Length - 35 - 4);
         Check(old != null && old.State.Seq == 42 && old.State.Weapon == 0, "old state without the weapon");
     }
 
@@ -2611,7 +2695,9 @@ static class NetTests
     {
         var list = new System.Collections.Generic.List<EntityState>();
         for (ushort i = 1; i <= 24; i++) list.Add(Ent(i, i));
-        list[3] = new EntityState { Id = 4, MountId = 9, Flags = EntityFlags.Dead | EntityFlags.Hostile | EntityFlags.Protected, Position = new Vec3(3, 2, 3) };
+        list[3] = new EntityState { Id = 4, MountId = 9, Flags = EntityFlags.Dead | EntityFlags.Hostile | EntityFlags.Protected, Position = new Vec3(3, 2, 3),
+                                    Action = EntityAction.Lassoed, Lassoer = 199 };
+        var fight = Ent(6, 6); fight.Action = EntityAction.Fighting; fight.Aim = 3; list[5] = fight;
         var w = Wire(new WorldSnapshot { Seq = 77, Entities = list }, out var packets);
         Check(packets.Count == 1 && packets[0].Length < Protocol.WorldPartBudget, "24 NPCs fit one small packet: " + packets[0].Length);
         Check(w.Seq == 77 && w.Entities.Count == 24, "header");
@@ -2622,6 +2708,8 @@ static class NetTests
               && e.Action == EntityAction.Scenario && e.Scenario == 0xC0FFEE11, "fields");
         var d = w.Entities[3];
         Check(d.Dead && d.MountId == 9 && (d.Flags & EntityFlags.Hostile) != 0 && (d.Flags & EntityFlags.Protected) != 0, "flags (the top bit too) + mount");
+        Check(d.Action == EntityAction.Lassoed && d.Lassoer == 199, "lassoed + holder");
+        Check(w.Entities[5].Action == EntityAction.Fighting && w.Entities[5].Aim == 3, "fighting + target");
         var horses = new System.Collections.Generic.List<EntityState>
         {
             new EntityState { Model = 5, Outfit = 9, Flags = EntityFlags.PlayerHorse, Position = new Vec3(1, 0, 0) },
@@ -2806,6 +2894,12 @@ static class NetTests
         var a = Protocol.ActionPacket(new GuestAction { Seq = 9, Kind = ActionKind.Hogtie, EntityId = 321 }, 1);
         var q = Protocol.Read(a, a.Length);
         Check(q.To == 1 && q.Action.Seq == 9 && q.Action.Kind == ActionKind.Hogtie && q.Action.EntityId == 321, "action fields + addressee");
+        foreach (var k in new[] { ActionKind.Lasso, ActionKind.Unlasso, ActionKind.Greet, ActionKind.Antagonize, ActionKind.Defuse })
+        {
+            var nb = Protocol.ActionPacket(new GuestAction { Seq = 4, Kind = k, EntityId = 77, Extra = 2 }, 1);
+            var np = Protocol.Read(nb, nb.Length);
+            Check(np != null && np.Action.Kind == k && np.Action.EntityId == 77 && np.Action.Extra == 2, "action kind " + k);
+        }
     }
 
     // A fake story mission table: count, then per mission a start point and a marker handle (0 = no marker).
@@ -2980,20 +3074,152 @@ static class NetTests
     static void EntityIdsStable()
     {
         var ids = new EntityIds();
-        ushort a = ids.IdFor(1001), b = ids.IdFor(2002);
-        Check(a != b && ids.IdFor(1001) == a, "stable");
+        ushort a = ids.IdFor(1001, 1000), b = ids.IdFor(2002, 1000);
+        Check(a != b && ids.IdFor(1001, 1000) == a, "stable");
         Check(ids.HandleFor(b) == 2002, "reverse lookup");
-        ids.KeepOnly(new[] { 2002 });
-        Check(!ids.TryGet(1001, out _), "forgotten");
-        Check(ids.IdFor(1001) != a && ids.IdFor(2002) == b, "a re-used handle gets a new id");
+        ids.KeepOnly(new[] { 2002 }, 1000);
+        Check(!ids.TryGet(1001, out _), "not tracked now");
+        Check(ids.IdFor(1001, 2000) == a && ids.IdFor(2002, 2000) == b, "a handle back within the wait reclaims its old id");
     }
+
+    static void EntityIdsGraveyard()
+    {
+        var ids = new EntityIds();
+        ushort a = ids.IdFor(1001, 0);
+        ids.KeepOnly(new int[0], 1000);
+        Check(!ids.TryGet(1001, out _) && ids.GraveCount == 1, "dropped to the graveyard");
+        Check(ids.IdFor(1001, 2000) == a, "back within the wait: the old id");
+        ids.KeepOnly(new int[0], 3000);
+        ushort fresh = ids.IdFor(1001, 3000 + EntityIds.GraveMs + 1);
+        Check(fresh != a, "past the wait: a fresh id");
+        ids.KeepOnly(new[] { 1001 }, 3000 + EntityIds.GraveMs + 1);
+        Check(ids.GraveCount == 0, "the stale entry is purged");
+        // The cap: MaxGrave forgotten handles held, the earliest dropped first.
+        var many = new EntityIds();
+        for (int h = 1; h <= EntityIds.MaxGrave + 10; h++) many.IdFor(h, 0);
+        many.KeepOnly(new int[0], 0);
+        Check(many.GraveCount == EntityIds.MaxGrave, "graveyard capped at " + EntityIds.MaxGrave + ": " + many.GraveCount);
+        Check(many.IdFor(11, 1) != 0 && many.IdFor(1, 1) != 11, "the oldest fell out, a recent one waits");
+        // A reclaimed id is never one another handle holds.
+        var clash = new EntityIds();
+        ushort first = clash.IdFor(1, 0);
+        clash.KeepOnly(new int[0], 0);
+        ushort other = clash.IdFor(2, 1);
+        Check(clash.IdFor(1, 2) == first && first != other, "reclaim only when free");
+    }
+
+    static void ActionExtra()
+    {
+        var bytes = Protocol.ActionPacket(new GuestAction { Seq = 9, Kind = ActionKind.Taken, EntityId = 42, Extra = 7 }, 2);
+        var a = Protocol.Read(bytes, bytes.Length);
+        Check(a != null && a.Action.Kind == ActionKind.Taken && a.Action.EntityId == 42 && a.Action.Extra == 7, "taken with the follower's own id");
+        // As a version before Extra wrote it: the same packet without the two bytes.
+        var full = Protocol.ActionPacket(new GuestAction { Seq = 9, Kind = ActionKind.Hogtie, EntityId = 42 }, 2);
+        var old = new byte[full.Length - 2];
+        System.Array.Copy(full, old, old.Length);
+        var o = Protocol.Read(old, old.Length);
+        Check(o != null && o.Action.Kind == ActionKind.Hogtie && o.Action.EntityId == 42 && o.Action.Extra == 0, "old format reads, Extra 0");
+    }
+
+    static void AdoptionPick()
+    {
+        var cands = new System.Collections.Generic.List<AdoptCandidate>
+        {
+            new AdoptCandidate { Handle = 11, Model = 0xAAAA, Position = new Vec3(3, 0, 0) },
+            new AdoptCandidate { Handle = 12, Model = 0xBBBB, Position = new Vec3(1, 0, 0) },   // wrong model, nearer
+            new AdoptCandidate { Handle = 13, Model = 0xAAAA, Position = new Vec3(2, 0, 0) },   // same model, nearer than 11
+            new AdoptCandidate { Handle = 14, Model = 0xAAAA, Position = new Vec3(30, 0, 0) },  // too far
+        };
+        Check(Adoption.Pick(cands, 0xAAAA, new Vec3(0, 0, 0)) == 13, "the nearest of the same model");
+        Check(Adoption.Pick(cands, 0xBBBB, new Vec3(0, 0, 0)) == 12, "another model's own match");
+        Check(Adoption.Pick(cands, 0xCCCC, new Vec3(0, 0, 0)) == 0, "no model match: nobody");
+        Check(Adoption.Pick(cands, 0xAAAA, new Vec3(100, 0, 0)) == 0, "all too far: nobody");
+        Check(Adoption.Pick(new System.Collections.Generic.List<AdoptCandidate>(), 0xAAAA, new Vec3(0, 0, 0)) == 0, "empty");
+    }
+
+    static void MigrationRules()
+    {
+        Check(Migration.Migratable(true, false, false, false), "an alive human ambient ped on foot migrates");
+        Check(!Migration.Migratable(false, false, false, false) && !Migration.Migratable(true, true, false, false)
+              && !Migration.Migratable(true, false, true, false) && !Migration.Migratable(true, false, false, true),
+              "animals, the dead, riders and mission people never migrate");
+
+        var t = new MigrationTable();
+        var ents = new System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<ushort, Vec3>> { new System.Collections.Generic.KeyValuePair<ushort, Vec3>(10, new Vec3(100, 0, 0)) };
+        var followers = new System.Collections.Generic.Dictionary<byte, Vec3> { { 2, new Vec3(100, 0, 0) }, { 3, new Vec3(103, 0, 0) } };
+        var grant = t.Evaluate(ents, followers, new Vec3(120, 0, 0), 1000);
+        Check(grant.HasValue && grant.Value.id == 10 && grant.Value.guest == 2, "the nearest follower gets the grant");
+        Check(!t.IsOut(10) && !t.Evaluate(ents, followers, new Vec3(120, 0, 0), 1100).HasValue,
+              "granted but not taken: still streamed (the follower's copy must stay), not granted again");
+        Check(t.Expired(1000 + Migration.GrantTtlMs - 1).Count == 0, "still within the wait");
+        t.Taken(10, 2, 1200);
+        Check(t.IsOut(10) && t.HolderOf(10) == 2 && t.Expired(1200 + 2 * Migration.GrantTtlMs).Count == 0, "taken: out of the stream, no lapse");
+        t.Returned(10, 2000);
+        Check(!t.IsOut(10) && !t.Evaluate(ents, followers, new Vec3(120, 0, 0), 3000).HasValue, "handed back: the cooldown holds it");
+        Check(t.Evaluate(ents, followers, new Vec3(120, 0, 0), 2000 + Migration.CooldownMs + 1).HasValue, "after the cooldown it can go out again");
+        t.Taken(10, 2, 8000);
+        Check(t.DropGuest(2, 9000).Count == 1 && !t.IsOut(10), "a guest gone: its loans come back");
+        // A grant that lapses: a cooldown, then it can be granted again.
+        var lapsed = new MigrationTable();
+        Check(lapsed.Evaluate(ents, followers, new Vec3(120, 0, 0), 1000).HasValue, "granted");
+        Check(lapsed.Expired(1000 + Migration.GrantTtlMs + 1).Count == 1 && !lapsed.IsOut(10), "never taken: the grant lapses");
+        Check(!lapsed.Evaluate(ents, followers, new Vec3(120, 0, 0), 1000 + Migration.GrantTtlMs + 2).HasValue, "a lapsed grant cools down too");
+
+        // The owner in the brawl itself: no migration.
+        var own = new MigrationTable();
+        Check(!own.Evaluate(ents, followers, new Vec3(101, 0, 0), 1000).HasValue, "the owner this close keeps it");
+        // Nobody in reach: no migration.
+        var far = new MigrationTable();
+        Check(!far.Evaluate(ents, new System.Collections.Generic.Dictionary<byte, Vec3> { { 2, new Vec3(108, 0, 0) } }, new Vec3(120, 0, 0), 1000).HasValue, "out of melee reach: stays");
+        // The cap.
+        var cap = new MigrationTable();
+        var many = new System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<ushort, Vec3>>();
+        for (ushort i = 1; i <= 6; i++) many.Add(new System.Collections.Generic.KeyValuePair<ushort, Vec3>(i, new Vec3(i * 20, 0, 0)));
+        var near = new System.Collections.Generic.Dictionary<byte, Vec3> { { 2, new Vec3(0, 0, 0) } };
+        for (ushort i = 1; i <= 6; i++) near[2] = new Vec3(i * 20, 0, 0);   // stand next to each in turn
+        int granted = 0;
+        for (int round = 0; round < 6; round++)
+        {
+            near[2] = new Vec3((round + 1) * 20, 0, 0);
+            if (cap.Evaluate(many, near, new Vec3(-50, 0, 0), 1000).HasValue) granted++;
+        }
+        Check(granted == Migration.MaxOut && cap.BusyCount == Migration.MaxOut, "at most " + Migration.MaxOut + " out: " + granted);
+    }
+
+    static void CompanionAssign()
+    {
+        var pairs = Companion.Assign(new byte[] { 5, 2 }, new[] { 40, 17, 23 });
+        Check(pairs.Count == 2 && pairs[0].Key == 2 && pairs[0].Value == 17 && pairs[1].Key == 5 && pairs[1].Value == 23,
+              "lowest guest id takes the lowest handle, in order: " + string.Join(",", pairs));
+        Check(Companion.Assign(new byte[] { 1, 2, 3 }, new[] { 9 }).Count == 1, "more guests than companions: one plays");
+        Check(Companion.Assign(new byte[0], new[] { 9 }).Count == 0 && Companion.Assign(new byte[] { 1 }, new int[0]).Count == 0, "nobody, nothing");
+    }
+
 
     static Candidate C(int h, float x, int mount = 0, bool dead = false, bool hostile = false) =>
         new Candidate { Handle = h, Position = new Vec3(x, 0, 0), MountHandle = mount, Dead = dead, Hostile = hostile };
 
+    static void SaveSearchFinds()
+    {
+        string root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "rdr2coop-savesearch-" + System.Guid.NewGuid().ToString("N"));
+        try
+        {
+            string a = System.IO.Path.Combine(root, "Games", "RDR2", "Profiles", "ABC"), deep = System.IO.Path.Combine(root, "1", "2", "3", "4", "5", "6", "7");
+            System.IO.Directory.CreateDirectory(a); System.IO.Directory.CreateDirectory(deep);
+            System.IO.File.WriteAllText(System.IO.Path.Combine(a, "SRDR30000"), "x");
+            System.IO.File.WriteAllText(System.IO.Path.Combine(deep, "SRDR30001"), "x");
+            System.IO.File.WriteAllText(System.IO.Path.Combine(root, "other.txt"), "x");
+            var found = SaveSearch.Find(new[] { root, root, "", System.IO.Path.Combine(root, "missing") });
+            Check(found.Count == 1 && found[0] == a, "found: " + string.Join(", ", found));
+            Check(SaveSearch.Find(new[] { root }, 10).Count == 2, "deeper search finds both");
+            Check(SaveSearch.Find(new[] { root }, 10, 3).Count == 0, "folder cap holds");
+        }
+        finally { try { System.IO.Directory.Delete(root, true); } catch (System.Exception) { } }
+    }
+
     static void SelectorPicks()
     {
-        var all = new[] { C(1, 50), C(2, 10), C(3, 200), C(4, 30, mount: 5), C(5, 31), C(6, 5) };
+        var all = new[] { C(1, 50), C(2, 10), C(3, 500), C(4, 30, mount: 5), C(5, 31), C(6, 5) };
         var origin = new[] { new Vec3(0, 0, 0) };
         var p = EntitySelector.Pick(all, origin, 24);
         Check(string.Join(",", p) == "6,2,5,4,1", "order: " + string.Join(",", p));
@@ -3381,6 +3607,7 @@ static class NetTests
               && merged[12106 - WorldLayout.First] == host[12106 - WorldLayout.First] && merged[4324 - WorldLayout.First] == host[4324 - WorldLayout.First],
               "merge: honor and outfits are the guest's, mission data and camp the host's");
         Check(WorldShare.Unpack(WorldShare.Pack(new ulong[10])) == null, "a blob of the wrong size is refused");
+        Check(WorldShare.Unpack(WorldShare.Pack(new ulong[WorldLayout.Total * 64])) == null, "a blob that inflates far past the size is refused (stops reading)");
     }
 
     static void WorldShareDiffs()
@@ -4235,5 +4462,111 @@ static class NetTests
         Check(SpectateOrder.Next(all, 2, id => false) == 0, "nobody in sight");
         Check(SpectateOrder.Next(new byte[0], 0, any) == 0, "nobody there");
         Check(SpectateOrder.Next(new byte[] { 0, 3, 3 }, 0, any) == 3, "no id 0, no repeats");
+    }
+
+    // ---- shared slow motion ----
+    static void SlowMoRules()
+    {
+        Check(SlowMoShare.TryParse("0.35", out var v) && Math.Abs(v - 0.35f) < 1e-4, "a pace");
+        Check(SlowMoShare.TryParse("0.01 x", out v) && v == SlowMoShare.Min, "clamped up, extra fields left");
+        Check(SlowMoShare.TryParse("5", out v) && v == 1f, "clamped down");
+        foreach (var bad in new[] { "", "x", "NaN", "Infinity", "0", "-1", "0,5" }) Check(!SlowMoShare.TryParse(bad, out _), "refused: " + bad);
+        Check(SlowMoShare.Format(0.349f) == "0.35" && SlowMoShare.Format(0f) == "0.10", "format");
+        var s = new SlowMoShare();
+        Check(s.Target(0, out var who) == 1f && who == 0, "nobody slow");
+        s.OnNotice(2, "0.50", 1000); s.OnNotice(3, "0.30", 1000);
+        Check(Math.Abs(s.Target(1100, out who) - 0.30f) < 1e-4 && who == 3, "the slowest partner wins");
+        s.OnNotice(3, "1.00", 1200);
+        Check(Math.Abs(s.Target(1300, out who) - 0.50f) < 1e-4 && who == 2, "an end notice drops that partner");
+        Check(s.Target(1000 + SlowMoShare.ExpireMs + 1, out who) == 1f && who == 0, "no refresh: it lapses");
+        var d = new SlowDetector();
+        for (int i = 0; i < SlowDetector.Frames - 1; i++) Check(d.Frame(0.016f, 0.005f) == 1f, "not yet: " + i);
+        Check(d.Frame(0.016f, 0.005f) < 0.5f, "several slow frames in a row: slow");
+        Check(d.Frame(0.016f, 0.016f) == 1f, "a normal frame ends it");
+        d = new SlowDetector();
+        for (int i = 0; i < 10; i++) Check(d.Frame(0.2f, 0.033f) == 1f, "hitches are not slow motion");
+        for (int i = 0; i < 10; i++) Check(d.Frame(0.016f, 0f) == 1f, "a frozen game (map, pause) is not slow motion");
+    }
+
+    // ---- joining without port forwarding ----
+    static void StunCodec()
+    {
+        var ep = Stun.ReadXorAddress(new byte[] { 0x00, 0x01, 0xa1, 0x47, 0xe1, 0x12, 0xa6, 0x43 });   // RFC 5769 2.2
+        Check(ep != null && ep.ToString() == "192.0.2.1:32853", "RFC 5769 XOR-MAPPED-ADDRESS: " + ep);
+        var back = Stun.XorAddress(new IPEndPoint(IPAddress.Parse("192.0.2.1"), 32853));
+        Check(back.SequenceEqual(new byte[] { 0x00, 0x01, 0xa1, 0x47, 0xe1, 0x12, 0xa6, 0x43 }), "and back");
+        var m = new Stun.Message { Type = Stun.Binding }.Add(Stun.AUsername, System.Text.Encoding.ASCII.GetBytes("abcde"));
+        var key = Stun.Key("u", "r", "p");
+        var b = Stun.Encode(m, key);
+        Check(Stun.IsStun(b, b.Length) && !Stun.IsChannelData(b, b.Length), "is STUN");
+        var d = Stun.Decode(b, b.Length);
+        Check(d != null && d.Type == Stun.Binding && System.Text.Encoding.ASCII.GetString(d.Get(Stun.AUsername)) == "abcde" && d.Get(Stun.AIntegrity).Length == 20, "decodes, padded attribute");
+        var signed = b.Take(b.Length - 24).ToArray();
+        signed[2] = (byte)((b.Length - 20) >> 8); signed[3] = (byte)(b.Length - 20);
+        using (var h = new System.Security.Cryptography.HMACSHA1(key))
+            Check(h.ComputeHash(signed).SequenceEqual(d.Get(Stun.AIntegrity)), "integrity over the message with its final length");
+        Check(Stun.Decode(new byte[] { 1, 2, 3 }, 3) == null && Stun.Decode(b, 19) == null, "short ones refused");
+        var cut = (byte[])b.Clone(); cut[3] = 200;
+        Check(Stun.Decode(cut, cut.Length) == null, "a length past the end refused");
+        Check(!Stun.IsStun(Protocol.Bye(), Protocol.Bye().Length), "game packets aren't STUN");
+    }
+
+    static void TurnExchange()
+    {
+        var sent = new System.Collections.Generic.List<byte[]>();
+        var t = new TurnClient("user", "pass", sent.Add, null);
+        Stun.Message Last() => Stun.Decode(sent[sent.Count - 1], sent[sent.Count - 1].Length);
+        byte[] Reply(Stun.Message req, ushort type, params (ushort, byte[])[] attrs)
+        {
+            var r = new Stun.Message { Type = type, Id = req.Id };
+            foreach (var (k, v) in attrs) r.Add(k, v);
+            return Stun.Encode(r);
+        }
+        t.Start(0);
+        var a1 = Last();
+        Check(a1.Type == Stun.Allocate && a1.Get(Stun.AUsername) == null, "first allocate unsigned");
+        var r401 = Reply(a1, Stun.Allocate | Stun.Error, (Stun.AErrorCode, new byte[] { 0, 0, 4, 1 }), (Stun.ARealm, System.Text.Encoding.UTF8.GetBytes("example.org")), (Stun.ANonce, System.Text.Encoding.UTF8.GetBytes("n1")));
+        Check(t.Handle(r401, r401.Length, 10, out _, out _), "401 taken");
+        var a2 = Last();
+        Check(a2.Type == Stun.Allocate && System.Text.Encoding.UTF8.GetString(a2.Get(Stun.ANonce)) == "n1" && a2.Get(Stun.AIntegrity) != null, "signed allocate with the nonce");
+        var relayed = new IPEndPoint(IPAddress.Parse("198.51.100.9"), 50000);
+        var ok = Reply(a2, Stun.Allocate | Stun.Success, (Stun.AXorRelayed, Stun.XorAddress(relayed)), (Stun.AXorMapped, Stun.XorAddress(new IPEndPoint(IPAddress.Parse("203.0.113.4"), 4000))));
+        t.Handle(ok, ok.Length, 20, out _, out _);
+        Check(t.Ready && t.Relayed.Equals(relayed) && t.Mapped.Port == 4000 && t.Failed == null, "allocated");
+        var host = new IPEndPoint(IPAddress.Parse("192.0.2.50"), 61000);
+        t.Permit(host.Address, 30);
+        var perm = Last();
+        Check(perm.Type == Stun.CreatePermission && Stun.ReadXorAddress(perm.Get(Stun.AXorPeer)).Address.Equals(host.Address), "permission for the host");
+        var pok = Reply(perm, Stun.CreatePermission | Stun.Success);
+        t.Handle(pok, pok.Length, 40, out _, out _);
+        var game = Protocol.Bye();
+        var ind = Stun.Encode(new Stun.Message { Type = Stun.DataInd, Id = Stun.NewId() }.Add(Stun.AXorPeer, Stun.XorAddress(host)).Add(Stun.AData, game));
+        Check(t.Handle(ind, ind.Length, 50, out var got, out var from) && got.SequenceEqual(game) && from.Equals(host) && t.Peer.Equals(host), "the host's first packet");
+        var bind = Last();
+        Check(bind.Type == Stun.ChannelBind, "a channel is asked for");
+        var w1 = t.Wrap(game, game.Length, host);
+        Check(Stun.Decode(w1, w1.Length)?.Type == Stun.SendInd, "before the channel: a Send indication");
+        var bok = Reply(bind, Stun.ChannelBind | Stun.Success);
+        t.Handle(bok, bok.Length, 60, out _, out _);
+        var w2 = t.Wrap(game, game.Length, host);
+        Check(Stun.IsChannelData(w2, w2.Length) && w2.Length == game.Length + 4, "then ChannelData");
+        Check(t.Handle(w2, w2.Length, 70, out got, out from) && got.SequenceEqual(game) && from.Equals(host), "ChannelData in");
+        int before = sent.Count;
+        t.Tick(70 + 250_000);
+        var later = sent.Skip(before).Select(x => Stun.Decode(x, x.Length).Type).ToList();
+        Check(later.Contains(Stun.Refresh) && later.Contains(Stun.CreatePermission), "allocation and permission refreshed in time");
+        var t2 = new TurnClient("u", "p", sent.Add, null);
+        t2.Start(0);
+        for (long now = 0; now < 30_000; now += 300) t2.Tick(now);
+        Check(t2.Failed != null && !t2.Ready, "no answer: failed, said why");
+    }
+
+    static void NetErrorWords()
+    {
+        var e = new Exception("The SSL connection could not be established, see inner exception.",
+            new System.Security.Authentication.AuthenticationException("Authentication failed because the remote party sent a TLS alert: 'HandshakeFailure'."));
+        var w = RoomList.Why(e);
+        Check(w.Contains("HandshakeFailure") && !w.Contains("see inner exception") && w.Contains("antivirus"), w);
+        Check(RoomList.Why(new Exception("timed out")) == "timed out", "plain ones as they are");
     }
 }

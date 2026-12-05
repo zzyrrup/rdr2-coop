@@ -29,6 +29,9 @@ namespace RDR2Coop.Mod
         static readonly List<int> _mine = new List<int>();   // the real things we carry
         // Every copy on every puppet: kept out of the NPCs our area sends, and counted as copies for enRage.
         public static readonly HashSet<int> Copies = new HashSet<int>();
+
+        /// <summary>The pelt this stand-in's horse is showing because the partner carries it. Not a stow we made.</summary>
+        public uint ShownPelt => _pelt ? _show : 0;
         static readonly HashSet<int> PeltHorses = new HashSet<int>();   // partners' stand-in horses we laid a pelt on
 
         // Our load into the state we send, looked at every 250 ms. mount: the horse we ride; 0 on foot,
@@ -76,7 +79,7 @@ namespace RDR2Coop.Mod
             var hogtied = new List<bool>();
             if (PED.IS_PED_CARRYING_SOMETHING(mount))
             {
-                int set = ITEMSET.CREATE_ITEMSET(true);
+                int set = ItemSets.Get(ItemSets.Carrying);
                 try
                 {
                     PED.FIND_ALL_ATTACHED_CARRIABLE_ENTITIES(mount, set);
@@ -95,7 +98,7 @@ namespace RDR2Coop.Mod
                         hogtied.Add(ENTITY.IS_ENTITY_A_PED(e) && PED.IS_PED_HOGTIED(e));
                     }
                 }
-                finally { if (ITEMSET.IS_ITEMSET_VALID(set)) ITEMSET.DESTROY_ITEMSET(set); }
+                finally { ItemSets.Done(set); }
             }
             int best = Carry.Biggest(sizes);
             if (best >= 0)
@@ -124,6 +127,8 @@ namespace RDR2Coop.Mod
 
         // The game writes each corner as a script vector, x, y and z in 8-byte slots (24 bytes): a 16-byte
         // Vector3 there would have the stack written past it.
+        public static Vector3 ExtentOf(uint model) => Extent(model);
+
         static unsafe Vector3 Extent(uint model)
         {
             float* lo = stackalloc float[6];
@@ -138,6 +143,7 @@ namespace RDR2Coop.Mod
         {
             skip.UnionWith(_mine);
             skip.UnionWith(Copies);
+            HorseStow.Skip(skip);
         }
 
         // ---- what a partner carries, on their puppet ----
@@ -203,6 +209,7 @@ namespace RDR2Coop.Mod
                 // butcher's own check: a valid item key, then a pelt).
                 if (Carry.Place(_on) == Carry.Horse && ITEMDATABASE._ITEMDATABASE_IS_KEY_VALID(m, 0) && INVENTORY._INVENTORY_GET_INVENTORY_ITEM_IS_ANIMAL_PELT(m))
                 {
+                    if (HorseStow.ConsumeSentPelt(_carrier, m)) { PeltHorses.Add(_carrier); _pelt = true; return; }
                     PED._SET_PELT_FOR_HORSE(_carrier, (int)m);
                     PeltHorses.Add(_carrier);
                     _pelt = true;
@@ -213,6 +220,7 @@ namespace RDR2Coop.Mod
             }
             // Things you can carry only: people and animals, or a small object (no vehicles, nothing
             // bigger than a bison's pelt).
+            if (Carry.Place(_on) == Carry.Horse) HorseStow.ConsumeSentEntity(_carrier, m);
             bool ped = STREAMING.IS_MODEL_A_PED(m);
             if (!ped && STREAMING.IS_MODEL_A_VEHICLE(m)) { Stop($"{m:X8} is a vehicle; not shown"); return; }
             if (!STREAMING.HAS_MODEL_LOADED(m))
