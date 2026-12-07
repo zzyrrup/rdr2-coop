@@ -51,6 +51,9 @@ namespace RDR2Coop.Mod
             public long BindSince;
             public bool BindSaid, QuietSaid, DeadSaid;
             public int Fire;
+            public Vec3 Anchor;
+            public long AnchorMs;
+            public bool HasAnchor, WildSaid;
         }
 
         const int StaleWorldMs = 3000;    // bubbles: a linked game's world older than this is dropped
@@ -109,7 +112,11 @@ namespace RDR2Coop.Mod
         readonly Cutscenes _cutscenes = new Cutscenes();
         readonly MissionRoles _missionRoles = new MissionRoles();
         HostWorld _hostWorld;
-        bool _travelPending;
+        bool _travelPending, _teleportPending, _wildSent;
+        Vector3 _teleportAt;
+        string _teleportName = "";
+        long _rejectSince;
+        Vec3 _rejectAt;
         readonly MissionProbe _missionProbe = new MissionProbe();
         MissionRecorder _missionRec;   // beta logs on: the memory of game scripts that start while we play, for mapping them (Net/MissionTape.cs)
         readonly MissionBlock _missionBlock = new MissionBlock();
@@ -897,6 +904,11 @@ namespace RDR2Coop.Mod
             TryAutoConnect();
             if (_link == null) { _hostWorld?.Tick(null, now); return; }
             if (_travelPending) { _travelPending = false; TravelTo(_travelTo, _travelName); }
+            if (_teleportPending && !MissionProbe.InMissionScene && !MissionProbe.HostQuiet && !Cutscenes.Playing)
+            {
+                _teleportPending = false;
+                TravelTo(_teleportAt, _teleportName, "teleported to");
+            }
             if (_roomByName != null) JoinRoomByName();
             long gap = _lastTickMs == 0 ? 0 : now - _lastTickMs;
             _lastTickMs = now;
@@ -1119,6 +1131,55 @@ namespace RDR2Coop.Mod
                     s.VehicleId = 0;
                     s.Seat = 0;
                 }
+                if (HUD.IS_PAUSE_MENU_ACTIVE() && _haveState)
+                {
+                    var keep = _sentState;
+                    keep.Seq = s.Seq;
+                    keep.TimeMs = s.TimeMs;
+                    keep.Health = s.Health;
+                    keep.Shots = s.Shots;
+                    s = keep;
+                    if (!_wildSent)
+                    {
+                        _wildSent = true;
+                        Log("map: kept the ride; the pause map does not move anyone");
+                    }
+                }
+                else if (_haveState)
+                {
+                    float dt = Math.Max(0.016f, _sendEveryMs / 1000f);
+                    var from = (_sentState.Flags & StateFlags.Mounted) != 0 ? _sentState.MountPosition : _sentState.Position;
+                    var to = (s.Flags & StateFlags.Mounted) != 0 ? s.MountPosition : s.Position;
+                    if (RideGuard.Thrown(from, to, s.Velocity, dt))
+                    {
+                        bool climb = to.Z - from.Z > 18f;
+                        if (_rejectSince == 0 || Vec3.Distance(_rejectAt, to) > 3f)
+                        {
+                            _rejectAt = to;
+                            _rejectSince = now;
+                        }
+                        bool settled = !climb && now - _rejectSince >= 1000;
+                        if (!settled)
+                        {
+                            s.Position = _sentState.Position;
+                            s.MountPosition = _sentState.MountPosition;
+                            s.Heading = _sentState.Heading;
+                            s.MountHeading = _sentState.MountHeading;
+                            s.Velocity = default(Vec3);
+                            s.Flags = (s.Flags & ~StateFlags.Mounted) | (_sentState.Flags & StateFlags.Mounted);
+                            s.MountModel = _sentState.MountModel;
+                            s.RidingWith = _sentState.RidingWith;
+                            if (!_wildSent)
+                            {
+                                _wildSent = true;
+                                Log("map: kept the last position; the ride had been thrown");
+                            }
+                        }
+                        else _rejectSince = 0;
+                    }
+                    else { _wildSent = false; _rejectSince = 0; }
+                }
+                s.Velocity = RideGuard.Calm(s.Velocity);
                 _sentState = s;
                 _haveState = true;
                 _link.SendState(s);
@@ -1184,6 +1245,30 @@ namespace RDR2Coop.Mod
                 Blips.Remove(ref r.FarBlip);   // close enough: the puppet carries their marker
                 r.FarMission = false;
                 var st = r.Interp.Sample(now);
+                st.Velocity = RideGuard.Calm(st.Velocity);
+                var stood = (st.Flags & StateFlags.Mounted) != 0 ? st.MountPosition : st.Position;
+                if (r.HasAnchor)
+                {
+                    float dt = Math.Max(0.016f, (now - r.AnchorMs) / 1000f);
+                    if (RideGuard.Thrown(r.Anchor, stood, st.Velocity, dt))
+                    {
+                        if ((st.Flags & StateFlags.Mounted) != 0) st.MountPosition = r.Anchor;
+                        else st.Position = r.Anchor;
+                        st.Velocity = default(Vec3);
+                        if (!r.WildSaid)
+                        {
+                            r.WildSaid = true;
+                            Log($"{_link.NameOf(kv.Key)}: ignored a jump (the map, or a packet that skipped)");
+                        }
+                    }
+                    else
+                    {
+                        if (Vec3.Distance(r.Anchor, stood) > 0.5f) r.AnchorMs = now;
+                        r.Anchor = stood;
+                        r.WildSaid = false;
+                    }
+                }
+                else { r.Anchor = stood; r.AnchorMs = now; r.HasAnchor = true; }
                 if (r.Puppet == null || r.Puppet.PedModel != st.PedModel)
                 {
                     Trace($"puppet {kv.Key}: spawn");
@@ -1225,7 +1310,8 @@ namespace RDR2Coop.Mod
                 }
                 if (Visuals.Wear) Wear.Show(kv.Key, r.Puppet.Handle, r.AppliedLook, r.Last, now);   // wet, muddy or bloody clothes
                 bool hold = MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet || MissionProbe.InMissionScene;
-                bool quiet = r.HasLast && now - r.HeardMs > 2000;
+                bool riding = (r.Last.Flags & StateFlags.Mounted) != 0 || r.Last.RidingWith != 0;
+                bool quiet = r.HasLast && now - r.HeardMs > (riding ? 15000 : 2000);
                 if (quiet && !r.QuietSaid) { r.QuietSaid = true; Log($"{_link.NameOf(kv.Key)} is not sending"); }
                 if (!hold && quiet)
                 {
@@ -1344,6 +1430,7 @@ namespace RDR2Coop.Mod
             // The browser has the keys. In a mini-game or activity (a card table, fishing, the bath...) no ride starts
             // (and F stays the game's): it counts as being down.
             if (!_browser.IsOpen) _ride.Tick(me.Handle, _down.IsDown || Activities.Busy, puppets, id => _remotes[id].Last, _link, now);
+            HorseDup.Tick(now);
             Trace("tick: share with enRage");
             ShareWithEnrage(puppets.Where(kv => kv.Value.Exists).Select(kv => (kv.Value.Handle, _link.NameOf(kv.Key))), (bubble ? _bubbleMirrors.Values.SelectMany(m => m.CopyHandles()) : _mirror.CopyHandles()).Concat(Carrying.Copies), now);
 
@@ -2142,16 +2229,7 @@ namespace RDR2Coop.Mod
                 Say("Co-op: spawned a train");
                 Log("spawned a test train");
             }
-            else if (e.KeyCode == _teleportKey)
-            {
-                // To the nearest other player we can see.
-                var me = Game.Player.Character;
-                var target = _remotes.Values.Where(r => r.Puppet != null && r.Puppet.Exists)
-                    .OrderBy(r => r.Puppet.Position.DistanceTo(me.Position)).FirstOrDefault();
-                if (target == null) { Say("Co-op: nobody close enough to teleport to"); return; }
-                var to = target.Puppet.Position + new Vector3(1.5f, 1.5f, 0f);
-                ENTITY.SET_ENTITY_COORDS(RideDouble.Mover(me), to, false, false, false, false);
-            }
+            else if (e.KeyCode == _teleportKey) RequestTeleport();
         }
 
         void OnAborted(object sender, EventArgs e)
@@ -2263,7 +2341,43 @@ namespace RDR2Coop.Mod
         internal static void Note(string text) { Log(text); Say(text); }
 
         // Testing aid: there in one go, horse and all, on the ground.
-        internal static unsafe void TravelTo(Vector3 at, string name)
+        void RequestTeleport()
+        {
+            if (_link == null || _link.State != LinkState.Connected) return;
+            if (MissionProbe.InMissionScene || MissionProbe.HostQuiet || Cutscenes.Playing)
+            {
+                Say("Co-op: wait until the scene ends");
+                return;
+            }
+            var me = Game.Player.Character;
+            if (me == null || !me.Exists()) return;
+            Vector3 at = default;
+            string name = null;
+            float heading = 0f;
+            float best = float.MaxValue;
+            foreach (var kv in _remotes)
+            {
+                var r = kv.Value;
+                Vector3 p;
+                if (r.Puppet != null && r.Puppet.Exists) p = r.Puppet.Position;
+                else if (r.HasLast) p = ToGame(r.Last.Position);
+                else continue;
+                float d = p.DistanceTo(me.Position);
+                if (d >= best) continue;
+                best = d;
+                at = p;
+                name = _link.NameOf(kv.Key);
+                heading = r.HasLast ? r.Last.Heading : 0f;
+            }
+            if (name == null) { Say("Co-op: nobody to teleport to"); return; }
+            double rad = heading * Math.PI / 180.0;
+            _teleportAt = at + new Vector3((float)Math.Cos(rad) * 2f, (float)Math.Sin(rad) * 2f, 0f);
+            _teleportName = name;
+            _teleportPending = true;
+            Say("Co-op: going to " + name);
+        }
+
+        internal static unsafe void TravelTo(Vector3 at, string name, string verb = "travelled to")
         {
             var me = Game.Player.Character;
             int mover = RideDouble.Mover(me);
@@ -2276,7 +2390,7 @@ namespace RDR2Coop.Mod
             if (MISC.GET_GROUND_Z_FOR_3D_COORD(at.X, at.Y, at.Z + 20f, &z, false))
                 ENTITY.SET_ENTITY_COORDS(mover, new Vector3(at.X, at.Y, z + 0.5f), false, false, false, false);
             CAM.DO_SCREEN_FADE_IN(600);
-            Say("Co-op: travelled to " + name);
+            Say("Co-op: " + verb + " " + name);
         }
 
         static int Clamp(int v, int lo, int hi) => Math.Max(lo, Math.Min(hi, v));

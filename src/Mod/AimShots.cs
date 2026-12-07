@@ -15,13 +15,17 @@ namespace RDR2Coop.Mod
     {
         static byte _shots;
         static bool _wasShooting;
+        static int _firedAt;
+
+        /// <summary>A shot left this gun in the last few seconds. The mission score uses it. No extra native there.</summary>
+        public static bool RecentlyFired => _firedAt != 0 && unchecked(System.Environment.TickCount - _firedAt) < 4000;
 
         // Every frame: IS_PED_SHOOTING is true only around the frame a shot leaves.
+        // Counted even when the aim pose is off, so the other screen still sees the shot.
         public static void CountShots(int me)
         {
-            if (!Visuals.Aiming) return;
             bool shooting = PED.IS_PED_SHOOTING(me);
-            if (shooting && !_wasShooting) _shots++;
+            if (shooting && !_wasShooting) { _shots++; _firedAt = System.Environment.TickCount; }
             _wasShooting = shooting;
         }
 
@@ -354,11 +358,11 @@ namespace RDR2Coop.Mod
         // the shooter's own game, as before; a 0-damage bullet is invisible to the damage traps.
         public void ShowShots(int ped, PlayerState s, long now)
         {
-            if (!Visuals.Aiming) return;
             int fired = Shots.NewShots(_lastShots, s.Shots);
             _lastShots = s.Shots;
             _fire.Add(fired);
             uint held = Peds.CurrentWeapon(ped);
+            if (held == 0) held = s.Weapon;
             if (held == 0 || !(WEAPON.IS_WEAPON_A_GUN(held) || WEAPON.IS_WEAPON_BOW(held))) { _fire.Clear(); return; }
             var target = (s.Pose & PoseFlags.Aiming) != 0 && (s.AimAt.X != 0f || s.AimAt.Y != 0f)
                 ? CoopScript.ToGame(s.AimAt)

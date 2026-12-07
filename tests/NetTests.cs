@@ -21,6 +21,8 @@ static class NetTests
         Run("garbage and truncated packets are ignored", RejectsGarbage);
         Run("long names are cut to 32 bytes", LongNames);
         Run("party list: compass, distance, health, states, hostile names", PartyListLines);
+        Run("a map launch is not a ride", RideGuardRules);
+        Run("mission music names the fight", MissionMusicNames);
         Run("name tags: ~codes~ out, long names cut, smaller further away", NameTagText);
         Run("interpolates between snapshots", InterpolatesMidpoint);
         Run("heading blends the short way round", HeadingWrap);
@@ -2346,6 +2348,26 @@ static class NetTests
         var h = Protocol.Hello("Al", false, "0.9.0-beta.7 net9");
         Check(Protocol.Read(h, h.Length).Build == "0.9.0-beta.7 net9", "build read back");
         Check(Protocol.Read(h, h.Length - 1 - "0.9.0-beta.7 net9".Length).Build == "", "a Hello without the build (older mod) reads as empty");
+    }
+
+    static void RideGuardRules()
+    {
+        var a = new Vec3(0, 0, 10);
+        Check(RideGuard.Thrown(a, new Vec3(0, 0, 40), new Vec3(0, 0, 0), 0.2f), "a climb is the map");
+        Check(!RideGuard.Thrown(a, new Vec3(2, 0, 10), new Vec3(8, 0, 0), 0.2f), "a step is a ride");
+        Check(RideGuard.Thrown(a, new Vec3(40, 0, 10), new Vec3(0, 0, 0), 0.1f), "a long jump in one packet");
+        var fast = RideGuard.Calm(new Vec3(100, 0, 30));
+        Check(fast.Length <= RideGuard.MaxSpeed + 0.01f && fast.Z <= 6f, "a launch is slowed: " + fast.Length + " z " + fast.Z);
+        Check(RideGuard.Calm(new Vec3(1, 2, 3)).Z == 3f, "a normal pace stays");
+    }
+
+    static void MissionMusicNames()
+    {
+        Check(PossePlay.Music("saloon1", 0, true, false) == "SAL1_FIGHT", "saloon fight");
+        Check(PossePlay.Music("saloon1", 2, false, false) == "SAL1_START", "saloon ride");
+        Check(PossePlay.Music("saloon1", 0, false, true) == "SAL1_STOP", "saloon over");
+        Check(PossePlay.Music("mudtown3", 4, true, false) == "MUDTOWN3_FIGHT", "a fight uses the fight piece");
+        Check(PossePlay.Music("mudtown3", 4, false, false) == "MUDTOWN3_4", "a quiet checkpoint keeps its piece");
     }
 
     static void PartyListLines()

@@ -38,12 +38,11 @@ namespace RDR2Coop.Mod
         public void Tick(int ped, uint weapon, Vector3 target, float spread, long now)
         {
             if (_pending <= 0 || now < _nextMs || !Peds.Exists(ped)) return;
-            if (MissionProbe.RestartHold || MissionProbe.EntityHold || MissionProbe.HostQuiet
+            // A cutscene settle does not shoot. The queue stays, so the fight is still
+            // there when the settle ends. A mission gunfight is not one of those settles.
+            if (MissionProbe.RestartHold || MissionProbe.HostQuiet
                 || MissionProbe.InMissionScene || MissionProbe.ReleaseTick)
-            {
-                Clear();
                 return;
-            }
             _pending--;
             _nextMs = now + IntervalMs;
             int gun = WEAPON.GET_CURRENT_PED_WEAPON_ENTITY_INDEX(ped, 0);
@@ -55,7 +54,17 @@ namespace RDR2Coop.Mod
                                       (float)(_rng.NextDouble() * 2 - 1) * spread,
                                       (float)(_rng.NextDouble() * 2 - 1) * spread * 0.5f);
             MISC.SHOOT_SINGLE_BULLET_BETWEEN_COORDS(from, target, 0, true, weapon, ped, true, false, BulletSpeed, false);
+            if (muzzle >= 0 && WEAPON.IS_WEAPON_A_GUN(weapon))
+            {
+                var at = ENTITY.GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS(gun, from);
+                GRAPHICS.USE_PARTICLE_FX_ASSET("core");
+                GRAPHICS.START_PARTICLE_FX_NON_LOOPED_ON_ENTITY(Flash(weapon), gun, at, new Vector3(), 1f, false, false, false);
+            }
         }
+
+        static string Flash(uint weapon) =>
+            WEAPON.IS_WEAPON_SHOTGUN(weapon) ? "muz_shotgun"
+            : WEAPON.IS_WEAPON_REVOLVER(weapon) || WEAPON.IS_WEAPON_PISTOL(weapon) ? "muz_revolver" : "muz_rifle";
 
         // Where a shot goes when the shooter wasn't aiming (hip fire): ahead of them.
         public static Vector3 HipFireTarget(Vec3 position, float heading) =>

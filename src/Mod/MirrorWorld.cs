@@ -629,24 +629,17 @@ namespace RDR2Coop.Mod
                 return;   // the horse's own steering moves them both
             }
 
-            // In a vehicle: sit in the copy's seat; the vehicle's steering moves them.
-            bool seated = false;
-            int inside = SeatVehicle(e.VehicleId, e.Seat);   // a wagon, or a train carriage that already exists
-            if (inside != 0)
-                seated = Peds.SitIn(m.Ped, inside, e.Seat);
-            else if (e.VehicleId != 0)
+            // In a vehicle: in the seat. A foot task is them walking on the bench.
+            if (e.VehicleId != 0)
             {
-                // The carriage is not here yet, or the seat would leave them in the air. Not deleted.
-            }
-            else if (PED.IS_PED_IN_ANY_VEHICLE(m.Ped, false))
-                TASK.CLEAR_PED_TASKS_IMMEDIATELY(m.Ped, false, true);   // got out in the owner's game
-            if (!seated && inside != 0 && e.VehicleId != 0 && !Peds.Boarding(m.Ped)
-                && !MissionProbe.EntityHold && !MissionProbe.RestartHold && !MissionProbe.HostQuiet && !MissionProbe.InMissionScene)
-            {
-                var at = Peds.Position(inside);
-                ENTITY.SET_ENTITY_COORDS(m.Ped, at, false, false, false, false);
+                int inside = SeatVehicle(e.VehicleId, e.Seat);
+                if (inside != 0) Peds.SitIn(m.Ped, inside, e.Seat);
                 return;
             }
+            if (PED.IS_PED_IN_ANY_VEHICLE(m.Ped, false)
+                && !MissionProbe.EntityHold && !MissionProbe.RestartHold && !MissionProbe.HostQuiet
+                && !MissionProbe.InMissionScene && !MissionProbe.ReleaseTick)
+                TASK.CLEAR_PED_TASKS_IMMEDIATELY(m.Ped, false, true);   // got out in the owner's game
 
             bool beast = (e.Flags & EntityFlags.Animal) != 0 && !PED._IS_THIS_MODEL_A_HORSE(m.Model);
             if (!beast && e.Weapon != 0 && e.Weapon != m.Weapon && WEAPON.IS_WEAPON_VALID(e.Weapon))
@@ -667,7 +660,7 @@ namespace RDR2Coop.Mod
             if (_buffer.TryRaw(e.Id, out var raw)) snap = raw;
             if (fighting && Peds.Position(m.Ped).DistanceTo(CoopScript.ToGame(snap.Position)) > Peds.TeleportDistance)
                 ENTITY._SET_ENTITY_COORDS_AND_HEADING(m.Ped, CoopScript.ToGame(snap.Position), snap.Heading, false, false, false);
-            if (now < m.BusyUntilMs || seated) return;   // let the shots finish; seated peds ride along
+            if (now < m.BusyUntilMs) return;   // let the shots finish; a seated ped already returned
             if (ActOut(m, e, puppets, now)) return;
 
             // A fistfight in the owner's game: swing here too, without hurting this player.

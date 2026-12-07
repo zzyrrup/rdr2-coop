@@ -76,6 +76,7 @@ namespace RDR2Coop.Mod
         string _posseChip = "";
         bool _lineMode;    // her yellow line. Otherwise the mission pins on her map, with no route through them.
         bool _hostInMission, _sawHostMission;
+        int _clearCardUntil;
         bool _mapShown;
         bool _inCut, _guestCut;
         List<Objective> _theirs = new List<Objective>();
@@ -269,7 +270,14 @@ namespace RDR2Coop.Mod
                 ClearRoute();
                 _objective = "";
                 _detail = "";
+                _clearCardUntil = Environment.TickCount + 8000;
             }
+            if (!hostMission && _clearCardUntil != 0 && unchecked(Environment.TickCount - _clearCardUntil) < 0)
+            {
+                try { UILOG._UILOG_CLEAR_CACHED_OBJECTIVE(); }
+                catch (Exception) { }
+            }
+            else if (hostMission) _clearCardUntil = 0;
             _sawHostMission = hostMission;
             _hostInMission = hostMission;
             _inMission = PossePlay.InMission(link.State == LinkState.Connected, hostMission, HasFeed);

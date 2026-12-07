@@ -27,7 +27,7 @@ namespace RDR2Coop.Mod
         string _withName = "";
         byte _near;                              // a partner whose horse we could get on now (looked for every 200 ms)
         int _nearHorse;
-        bool _takeMountKey, _keyPressed, _seated, _keyHeld;
+        bool _takeMountKey, _keyPressed, _seated, _keyHeld, _mapOpen;
         long _lastLook, _onSince, _offAt, _unseatedSince, _leftAt;
         // Partners whose stand-in we sat behind a rider here (on our horse, or another stand-in's), and when.
         readonly Dictionary<byte, (int horse, long at)> _carried = new Dictionary<byte, (int horse, long at)>();
@@ -57,6 +57,7 @@ namespace RDR2Coop.Mod
                 else return;
                 _leftAt = 0;
                 PED.SET_PED_CAN_BE_KNOCKED_OFF_VEHICLE(me, 0);
+                if (me != 0) PED.SET_PED_CONFIG_FLAG(me, 307, false);
             }
             // "Mount your horse" is her own horse. F next to the host was sitting
             // the guest behind her and then throwing them off.
@@ -123,6 +124,24 @@ namespace RDR2Coop.Mod
         // game hasn't let us down itself by then; their getting off, going down or leaving at once.
         void WhileRiding(int me, bool down, IDictionary<byte, Puppet> puppets, Func<byte, PlayerState> stateOf, long now)
         {
+            // The pause map hides the rider for a moment and reports them off the horse.
+            // That was ending the seat and vanishing them on the other screen.
+            if (HUD.IS_PAUSE_MENU_ACTIVE())
+            {
+                _mapOpen = true;
+                if (me != 0) PED.SET_PED_CONFIG_FLAG(me, 307, true);
+                return;
+            }
+            if (_mapOpen)
+            {
+                _mapOpen = false;
+                if (Peds.Exists(_horse) && PED.GET_MOUNT(me) != _horse && PED._IS_MOUNT_SEAT_FREE(_horse, Seat))
+                {
+                    PED.SET_PED_ONTO_MOUNT(me, _horse, Seat, true);
+                    CoopScript.Log("ride double: back in the seat after the map");
+                }
+            }
+            if (me != 0) PED.SET_PED_CONFIG_FLAG(me, 307, true);
             // The mount key that sat us behind them is still down for a few frames: on a horse the same key is the
             // game's dismount, and it took us straight off again (a tester's ride ended within a second every time,
             // 30 Oct; our own tests used RideDouble's key). Held off until the key is let go.
@@ -153,6 +172,7 @@ namespace RDR2Coop.Mod
                 CoopScript.Log($"ride double: off {_withName}'s horse" + (_seated ? "" : " (never got on)") + $" (now on {on}, theirs {_horse} exists {Peds.Exists(_horse)}, their stand-in on it {(puppets.TryGetValue(With, out var sp) && PED.GET_MOUNT(sp.Handle) == _horse)})");
                 With = 0; _horse = 0; _offAt = 0; _unseatedSince = 0;
                 PED.SET_PED_CAN_BE_KNOCKED_OFF_VEHICLE(me, 0);   // the game's own again
+                if (me != 0) PED.SET_PED_CONFIG_FLAG(me, 307, false);
                 return;
             }
             _seated = true;
@@ -183,7 +203,7 @@ namespace RDR2Coop.Mod
                 if (now - _unseatedSince < 2500) why = null;
             }
             else _unseatedSince = 0;
-            if (why != null) { CoopScript.Log($"ride double: getting off {_withName}'s horse: {why}"); Off(me, now); With = 0; _horse = 0; return; }
+            if (why != null) { CoopScript.Log($"ride double: getting off {_withName}'s horse: {why}"); if (me != 0) PED.SET_PED_CONFIG_FLAG(me, 307, false); Off(me, now); With = 0; _horse = 0; return; }
         }
 
         // A partner's game says they sit behind st.RidingWith: put their stand-in in the seat behind that rider
@@ -210,6 +230,8 @@ namespace RDR2Coop.Mod
                 {
                     if (!_leaving.TryGetValue(id, out long started))
                     {
+                        PED.SET_PED_CONFIG_FLAG(p.Handle, 307, true);
+                        HorseDup.Arm(c.horse, now);
                         TASK.TASK_DISMOUNT_ANIMAL(p.Handle, 0, 0, 0, 0, 0);
                         _leaving[id] = now;
                         return true;
@@ -299,8 +321,13 @@ namespace RDR2Coop.Mod
         // Session over: the stand-ins and their horses are gone (LetGo got us off ours first).
         public void Clear()
         {
-            if (With != 0) PED.SET_PED_CAN_BE_KNOCKED_OFF_VEHICLE(PLAYER.PLAYER_PED_ID(), 0);
-            With = 0; _horse = 0; _near = 0; _offAt = 0; _unseatedSince = 0; _leftAt = 0;
+            if (With != 0)
+            {
+                int me = PLAYER.PLAYER_PED_ID();
+                PED.SET_PED_CAN_BE_KNOCKED_OFF_VEHICLE(me, 0);
+                if (me != 0) PED.SET_PED_CONFIG_FLAG(me, 307, false);
+            }
+            With = 0; _horse = 0; _near = 0; _offAt = 0; _unseatedSince = 0; _leftAt = 0; _mapOpen = false;
             _carried.Clear(); _boarding.Clear(); _leaving.Clear(); _passenger.Clear();
         }
 
@@ -330,9 +357,14 @@ namespace RDR2Coop.Mod
 
         void Off(int me, long now)
         {
+            if (me != 0) PED.SET_PED_CONFIG_FLAG(me, 307, true);
             if (Quiet() || _leftAt != 0) return;
             _leftAt = now;
-            if (PED.IS_PED_ON_MOUNT(me)) TASK.TASK_DISMOUNT_ANIMAL(me, 0, 0, 0, 0, 0);
+            if (PED.IS_PED_ON_MOUNT(me))
+            {
+                HorseDup.Arm(PED.GET_MOUNT(me), now);
+                TASK.TASK_DISMOUNT_ANIMAL(me, 0, 0, 0, 0, 0);
+            }
         }
 
         // Names come from strangers: no game markup in what we draw.

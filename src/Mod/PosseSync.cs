@@ -22,7 +22,7 @@ namespace RDR2Coop.Mod
         int _startMs, _startCash, _startHonor, _startKills, _startHeads;
         int _seq, _musicSeq = -1, _endAt, _decideAt, _snapAt, _sendFailAt;
         bool _gapFail, _partnerUp, _missionHeld;
-        string _sent, _playing;
+        string _sent, _playing, _pendingMusic;
         long _musicMs = -MusicEveryMs, _sentMs = -MusicAgainMs, _sayMs = -SayGapMs;
         Vec3? _last;
         PossePlay.Recap _card;
@@ -80,6 +80,7 @@ namespace RDR2Coop.Mod
         public void Tick(ServerLink link, int myPed, IDictionary<byte, Puppet> puppets, SpeechTap speech, long now, bool partnerUp)
         {
             _partnerUp = partnerUp;
+            if (!link.IAmHost) PlayMusic();
             if (link.IAmHost && _recapAgain != 0 && unchecked(Environment.TickCount - _recapAgain) >= 0)
             {
                 bool showing = _cardUntil != 0 && unchecked(Environment.TickCount - _cardUntil) < 0
@@ -140,7 +141,7 @@ namespace RDR2Coop.Mod
                     if (now - _musicMs >= MusicEveryMs)
                     {
                         _musicMs = now;
-                        string ev = PossePlay.Music(_mission, MissionProbe.Checkpoint, false, false);
+                        string ev = PossePlay.Music(_mission, MissionProbe.Checkpoint, AimSender.RecentlyFired, false);
                         if (ev != null && (ev != _sent || now - _sentMs >= MusicAgainMs))
                         {
                             if (ev != _sent) _seq++;
@@ -210,8 +211,7 @@ namespace RDR2Coop.Mod
                 for (int i = 0; i < _due.Count; i++)
                 {
                     Puppet puppet;
-                    if (puppets != null && puppets.TryGetValue(_due[i].who, out puppet) && puppet.Exists
-                        && (link.IAmHost || SpeechTap.AudioLive))
+                    if (puppets != null && puppets.TryGetValue(_due[i].who, out puppet) && puppet.Exists)
                     {
                         Play(puppet.Handle, _due[i].which);
                         if (_due[i].which == 2) puppet.CallHorse(now);
@@ -223,8 +223,8 @@ namespace RDR2Coop.Mod
             bool failing = _waitHost || (!quiet && _failUntil != 0 && unchecked(Environment.TickCount - _failUntil) < 0);
             if (!cinematic && failing) DrawFail();
             else if (!cinematic && _failUntil != 0 && unchecked(Environment.TickCount - _failUntil) >= 0) _failUntil = 0;
-            if (cinematic && _cardUntil != 0 && unchecked(Environment.TickCount - _cardUntil) >= 0)
-                _cardUntil = Environment.TickCount + PossePlay.ShowMs;
+            // The card used to be given another full showing every time a scene was still up,
+            // so a guest kept it after the mission. It lasts its own time, and stays hidden during the scene.
             if (failing) _cardUntil = 0;
             else if (!quiet && !cinematic && _cardUntil != 0 && unchecked(Environment.TickCount - _cardUntil) < 0) DrawCard();
             else if (!cinematic && _cardUntil != 0 && unchecked(Environment.TickCount - _cardUntil) >= 0) _cardUntil = 0;
@@ -242,6 +242,24 @@ namespace RDR2Coop.Mod
             else if (_captionUntil != 0 && unchecked(Environment.TickCount - _captionUntil) >= 0) { _caption = null; _captionUntil = 0; }
         }
 
+        // The guest plays the host's piece. A cutscene settle waits; the event is not dropped.
+        void PlayMusic()
+        {
+            if (string.IsNullOrEmpty(_pendingMusic) || _pendingMusic == _playing) { _pendingMusic = null; return; }
+            if (MissionProbe.HostQuiet || MissionProbe.RestartHold || MissionProbe.ReleaseTick) return;
+            string ev = _pendingMusic;
+            AUDIO.PREPARE_MUSIC_EVENT(ev);
+            if (!AUDIO.TRIGGER_MUSIC_EVENT(ev))
+            {
+                if (_refused.Add(ev)) CoopScript.Log("posse music: " + ev + " is not a piece in this game");
+                _pendingMusic = null;
+                return;
+            }
+            _playing = ev;
+            _pendingMusic = null;
+            CoopScript.Log("posse music: " + ev);
+        }
+
         public void OnNotice(byte from, string text, ServerLink link)
         {
             int seq;
@@ -250,15 +268,9 @@ namespace RDR2Coop.Mod
             {
                 if (link.IAmHost || from != link.HostId || seq < _musicSeq) return;
                 _musicSeq = seq;
-                if (ev == _playing || MissionProbe.InMissionScene || MissionProbe.SceneSettling) return;
-                AUDIO.PREPARE_MUSIC_EVENT(ev);
-                if (!AUDIO.TRIGGER_MUSIC_EVENT(ev))
-                {
-                    if (_refused.Add(ev)) CoopScript.Log("posse music: " + ev + " is not a piece in this game");
-                    return;
-                }
-                _playing = ev;
-                CoopScript.Log("posse music: " + ev);
+                if (ev == _playing) return;
+                _pendingMusic = ev;
+                PlayMusic();
                 return;
             }
             PossePlay.Recap card;

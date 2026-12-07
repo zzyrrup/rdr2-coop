@@ -228,24 +228,15 @@ namespace RDR2Coop.Mod
             int there = VEHICLE.GET_PED_IN_VEHICLE_SEAT(vehicle, seat);
             if (there == ped) { _boarding.Remove(ped); return true; }
             if (there != 0) return false;
+            // The owner already has them in this seat. The get-in clip on a moving
+            // wagon leaves them walking in place on the bench.
             bool held = MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet
                 || MissionProbe.InMissionScene || MissionProbe.ReleaseTick;
-            if (!held)
-            {
-                long now = System.Environment.TickCount;
-                if (!_boarding.TryGetValue(ped, out long since))
-                {
-                    TASK.TASK_ENTER_VEHICLE(ped, vehicle, 3000, seat, 1.5f, 1, 0);
-                    _boarding[ped] = now;
-                    return false;
-                }
-                if (now - since < 3000 && !PED.IS_PED_IN_VEHICLE(ped, vehicle, false)) return false;
-                _boarding.Remove(ped);
-                TASK.TASK_WARP_PED_INTO_VEHICLE(ped, vehicle, seat);
-                return VEHICLE.GET_PED_IN_VEHICLE_SEAT(vehicle, seat) == ped;
-            }
-            PED.SET_PED_INTO_VEHICLE(ped, vehicle, seat);
-            return true;
+            if (!held) TASK.TASK_WARP_PED_INTO_VEHICLE(ped, vehicle, seat);
+            else PED.SET_PED_INTO_VEHICLE(ped, vehicle, seat);
+            _boarding.Remove(ped);
+            return VEHICLE.GET_PED_IN_VEHICLE_SEAT(vehicle, seat) == ped
+                || PED.IS_PED_IN_VEHICLE(ped, vehicle, false);
         }
 
         // Damage trap: a huge health pool so the local game never kills the

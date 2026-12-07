@@ -31,6 +31,8 @@ namespace RDR2Coop.Mod
         public void Tick(ServerLink link, Vec3 here, Func<byte, PlayerState?> stateOf, Func<byte, string> roleOf,
                          byte reviveTarget, string reviveKey, string ownRole, string objective, long now)
         {
+            // The guest does not get the host's name and the distance. The host still does.
+            if (!link.IAmHost) { _rows.Clear(); _nextRefresh = 0; ScreenBounds = null; return; }
             if (link.Roster.Count < 2 || MissionProbe.QuietNatives || MissionProbe.InMissionScene || Cutscenes.Playing || HUD.IS_PAUSE_MENU_ACTIVE()
                 || CAM.IS_SCREEN_FADED_OUT() || CAM.IS_SCREEN_FADING_OUT() || CAM.IS_SCREEN_FADING_IN()) { _nextRefresh = 0; return; }
             if (now >= _nextRefresh)

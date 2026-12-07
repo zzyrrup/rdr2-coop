@@ -41,7 +41,7 @@ namespace RDR2Coop.Mod
         readonly AutoResetEvent _wake = new AutoResetEvent(false);
         readonly object _wave = new object();
         string _note, _fail;
-        bool _saidSend, _saidHear, _missing, _oldMap;
+        bool _saidSend, _missing, _oldMap;
         int _helperAt;
         int _capFailAt = int.MinValue;
         int _lastSeq, _dropped, _saidDrop;
@@ -55,64 +55,10 @@ namespace RDR2Coop.Mod
             catch (Exception) { }
         }
 
-        // Keeps the listener process up for the mission. Frames go out only
-        // while someone is actually speaking (Tick).
-        public void Mission(ServerLink link)
-        {
-            if (!Sync.Speech || link == null || !link.IAmHost || link.State != LinkState.Connected) return;
-            if (!_missionSaid)
-            {
-                _missionSaid = true;
-                CoopScript.Log("speech tap: her speakers are on");
-            }
-            EnsureCapture();
-            if (_note != null) { CoopScript.Log(_note); _note = null; }
-            if (_fail != null) { CoopScript.Log("speech tap: " + _fail); _fail = null; _capFailAt = Environment.TickCount; }
-        }
+        // The mission dialogue is the voice now. This used to start SpeechHear.exe.
+        public void Mission(ServerLink link) { Retire(); }
 
-        bool _missionSaid;
-
-        public void Tick(ServerLink link, bool talking, bool quiet, bool release = true)
-        {
-            if (!Sync.Speech || link == null || link.State != LinkState.Connected)
-            {
-                Stop();
-                return;
-            }
-            if (_note != null) { CoopScript.Log(_note); _note = null; }
-            if (_fail != null) { CoopScript.Log("speech tap: " + _fail); _fail = null; _capFailAt = Environment.TickCount; }
-            if (!link.IAmHost) return;
-            bool mission = MissionProbe.RunningName != null;
-            // The line is in her speakers for the whole mission. Gating this on
-            // "someone is talking" is what left the listener off for the ride.
-            // The name goes null four seconds before the recap. The tap stays up
-            // through that wait so Finish can send the card first.
-            if (!mission || quiet)
-            {
-                _live = false;
-                Arm(false);
-                if (!mission && release) StopCapture();
-                return;
-            }
-            EnsureCapture();
-            if (!talking)
-            {
-                if (_live) { _live = false; Arm(false); }
-                return;
-            }
-            if (!_live)
-            {
-                _live = true;
-                if (unchecked(Environment.TickCount - _sentMs) > 2000) CatchUp();
-                CoopScript.Log("speech tap: a line is playing, sending that");
-            }
-            Arm(true);
-            _sentMs = Environment.TickCount;
-            SendReady(link);
-        }
-
-        bool _live;
-        int _sentMs = -10000;
+        public void Tick(ServerLink link, bool talking, bool quiet, bool release = true) { Retire(); }
 
         void CatchUp()
         {
@@ -140,14 +86,24 @@ namespace RDR2Coop.Mod
             }
         }
 
-        public void Hear(uint seq, byte[] pcm)
+        public void Hear(uint seq, byte[] pcm) { Retire(); }
+
+        bool _retired;
+        // Dialogue and the live conversation already play on both screens.
+        // SpeechHear.exe captured the whole speakers, music included, and is not started.
+        void Retire()
         {
-            if (LocalCue) return;   // this line already played here; her frames are not a second copy
-            if (!Sync.Speech || pcm == null || pcm.Length < 2 || (pcm.Length & 1) != 0) return;
-            if (!_saidHear) { _saidHear = true; CoopScript.Log("speech tap: playing her audio"); }
-            EnsurePlay();
-            lock (_orderLock) _order.Push(seq, pcm);
-            _wake.Set();
+            if (_retired) return;
+            _retired = true;
+            try { Stop(); }
+            catch (Exception) { }
+            try
+            {
+                foreach (var other in Process.GetProcessesByName("SpeechHear"))
+                    try { if (!other.HasExited) other.Kill(); } catch (Exception) { }
+            }
+            catch (Exception) { }
+            CoopScript.Log("speech tap: listener off; the mission dialogue is the voice");
         }
 
         public void Stop()

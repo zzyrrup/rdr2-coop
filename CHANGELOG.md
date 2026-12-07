@@ -3,6 +3,15 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.8 - protocol 13
+
+- The old SpeechHear capture is off. Mission dialogue is the voice.
+- Another player's shots show as the game's own bullet, with the muzzle flash, including in a mission gunfight.
+- Getting on or off a shared horse no longer leaves a second horse. Opening the map keeps Arthur in the seat and on the other screen.
+- The guest hears the host's mission music, including the fight piece while someone is shooting.
+- A story NPC who belongs on a wagon is put in the seat instead of walking on the bench. The guest's mission card clears when the host's mission ends.
+- The guest no longer sees the host's name and distance. Teleport goes to a partner however far they are.
+
 ## 0.9.1-beta.7 (this fork) - protocol 13
 
 - Merged Big Cheese's 0.9.1-beta.7 (cover, a bigger guest crowd, shared slow motion, anyone's pause, joining without port forwarding, the in-game settings tab, and the crash trace). Protocol stays 13. Upstream protocol 14 cannot join this build.

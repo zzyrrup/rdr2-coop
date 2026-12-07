@@ -656,6 +656,9 @@ namespace RDR2Coop.Mod
                 {
                     if (!_dismounting)
                     {
+                        int leaving = PED.GET_MOUNT(_ped);
+                        HorseDup.Arm(leaving != 0 ? leaving : _horse, now);
+                        PED.SET_PED_CONFIG_FLAG(_ped, 307, true);
                         TASK.TASK_DISMOUNT_ANIMAL(_ped, 0, 0, 0, 0, 0);
                         _dismounting = true;
                         _dismountMs = now;
@@ -754,6 +757,8 @@ namespace RDR2Coop.Mod
             {
                 if (!_dismounting)
                 {
+                    HorseDup.Arm(horse, now);
+                    PED.SET_PED_CONFIG_FLAG(_ped, 307, true);
                     TASK.TASK_DISMOUNT_ANIMAL(_ped, 0, 0, 0, 0, 0);
                     _dismounting = true;
                     _dismountMs = now;
@@ -764,7 +769,10 @@ namespace RDR2Coop.Mod
                 PED._REMOVE_PED_FROM_MOUNT(_ped, true, false);
             }
             else if (!play && on)
+            {
+                HorseDup.Arm(horse, now);
                 PED._REMOVE_PED_FROM_MOUNT(_ped, true, false);
+            }
             _dismounting = false;
             _wasMounted = false;
             _mounting = false;
@@ -800,6 +808,7 @@ namespace RDR2Coop.Mod
                 || MissionProbe.InMissionScene || MissionProbe.ReleaseTick;
             if (!hold && horse != 0)
             {
+                HorseDup.Arm(horse, System.Environment.TickCount);
                 if (PED.IS_PED_ON_MOUNT(_ped) && PED.GET_MOUNT(_ped) == horse)
                     PED._REMOVE_PED_FROM_MOUNT(_ped, true, false);
                 RideDouble.DropPassengers(horse);   // the seat behind, before the horse goes
