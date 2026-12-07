@@ -929,6 +929,8 @@ namespace RDR2Coop.Mod
             }
             _missionRoles.Tick(now);
             _missionRec?.Tick(now, h => _remotes.Values.Any(r => r.Puppet != null && r.Puppet.Handle == h) ? "partner" : null);
+            if (!Sync.OwnMissionsAsGuest && _link != null && _link.State == LinkState.Connected && !_link.IAmHost)
+                _cutscenes.SilenceLive();
             _missionBlock.Tick(!Sync.OwnMissionsAsGuest && _link != null && _link.State == LinkState.Connected && !_link.IAmHost, now);
             OwnMissionWarning(now);
             PlayerTruce.ClearIfStory();
@@ -1020,7 +1022,7 @@ namespace RDR2Coop.Mod
                                                        Away = silent > Authority.AwayMs && !cutsceneHold && !hostPause };
                 }
             byte owner = Authority.Pick(myId, myPos, _link.HostId, others, _owner == 0 ? myId : _owner);
-            if (Activities.Busy && !Tables.Seated) owner = myId;   // in a mini-game or activity our own game runs our area (a mod table keeps the shared world)
+            if (Activities.Busy && !Tables.Seated && !MissionProbe.StoryMission) owner = myId;   // in a mini-game or activity our own game runs our area (a mod table, and a story mission, keep the shared world)
 
             // Bubbles: our own world always runs; linked players' worlds show next to it. The old area owner stays only
             // as the lead (trains, doors, law, respawn) and for the host's story missions (strict follow, as before).
@@ -1819,9 +1821,9 @@ namespace RDR2Coop.Mod
                 Seq = ++_seq,
                 TimeMs = (int)now,
                 PedModel = _appearAs != 0 ? _appearAs : ENTITY.GET_ENTITY_MODEL(me.Handle),
-                Position = ToNet(me.Position),
+                Position = Cutscenes.KeepPlace ? ToNet(Cutscenes.KeptPlace) : ToNet(me.Position),
                 Heading = me.Heading,
-                Velocity = ToNet(me.Velocity),
+                Velocity = Cutscenes.KeepPlace ? new Vec3(0f, 0f, 0f) : ToNet(me.Velocity),
             };
             if (me.IsDead) s.Flags |= StateFlags.Dead;
             bool deathFade = me.IsDead || _down.IsDown || (!(me.IsDead || _down.IsDown) && CAM.IS_DEATH_FAIL_CAMERA_RUNNING());
@@ -1831,7 +1833,7 @@ namespace RDR2Coop.Mod
                 s.Flags |= StateFlags.ScreenFaded;   // a table game's fades aren't a mission's, nor is a death screen: partners don't black out for it
             if (_down.IsDown) s.Flags |= StateFlags.Downed;
 
-            var horse = me.IsOnMount ? me.CurrentMount : null;
+            var horse = !Cutscenes.KeepPlace && me.IsOnMount ? me.CurrentMount : null;
             if (horse != null && horse.Exists())
             {
                 s.Flags |= StateFlags.Mounted;

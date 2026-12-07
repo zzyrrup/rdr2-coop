@@ -53,9 +53,18 @@ namespace RDR2Coop.Mod
             _roles.Clear();
             _names.Clear();
             if (n <= 0) return;
+            var story = new List<int>();
+            var other = new List<int>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (int t = 0; t < n; t++)
+            {
+                if (!_mapped.TryGetValue(_hashes[t], out var name) || !seen.Add(name)) continue;
+                if (MissionProbe.IsStoryScript(name)) story.Add(t);
+                else other.Add(t);
+            }
             var running = new List<string>();
-            for (int t = 0; t < n && running.Count < MaxScripts; t++)
-                if (_mapped.TryGetValue(_hashes[t], out var name) && !running.Contains(name)) { running.Add(name); Read(name, _hashes[t]); }
+            foreach (int t in story) { if (running.Count >= MaxScripts) break; Take(t, running); }
+            foreach (int t in other) { if (running.Count >= MaxScripts) break; Take(t, running); }
             string say = running.Count == 0 ? "" : string.Join(", ", running) + $": {_roles.Values.Count(r => MissionMap.Side(r) == MissionRole.Ally)} allies, " +
                                                    $"{_roles.Values.Count(r => MissionMap.Side(r) == MissionRole.Enemy)} enemies";
             if (say != _said && (now - _saidMs > 10000 || string.IsNullOrEmpty(_said)))   // as people come and go, at most every 10 s
@@ -63,6 +72,13 @@ namespace RDR2Coop.Mod
                 _said = say; _saidMs = now;
                 if (say.Length > 0) CoopScript.Log("mission map: " + say);
             }
+        }
+
+        void Take(int t, List<string> running)
+        {
+            string name = _mapped[_hashes[t]];
+            running.Add(name);
+            Read(name, _hashes[t]);
         }
 
         void Read(string name, uint hash)

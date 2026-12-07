@@ -74,11 +74,10 @@ namespace RDR2Coop.Mod
             string seen = "";
             foreach (var (hash, doing) in _scripts)
                 if (Running(hash)) { seen = doing; break; }
-            if (seen == "is fishing" && MissionProbe.StoryMission)
-            {
-                seen = "";
-                if (State.Doing == "is fishing") { State.End(); link.SendNotice(Protocol.Broadcast, NoticeKind.Activity, ""); return; }
-            }
+            // A story or companion mission starts these same scripts (the fishing rod on
+            // Jack's ride, the cow and the stalls in Motherhood, the house at Beecher's).
+            // Standing back there is each game keeping its own world for the whole mission.
+            if (MissionProbe.StoryMission) seen = "";
             // The barber's script runs all the while you're near the shop: in its chair a script camera shows you.
             if (seen.Length == 0 && Running(_barber) && !CAM.IS_GAMEPLAY_CAM_RENDERING()
                 && TASK.DOES_SCENARIO_OF_TYPE_EXIST_IN_AREA_HASH(Peds.Position(PLAYER.PLAYER_PED_ID()), _barberSeat, 2f, false))

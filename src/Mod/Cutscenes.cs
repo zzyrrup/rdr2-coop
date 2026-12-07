@@ -9,6 +9,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using RDR2;
+using RDR2.Math;
 using RDR2.Native;
 using RDR2Coop.Net;
 
@@ -55,6 +56,14 @@ namespace RDR2Coop.Mod
         readonly HashSet<string> _requested = new HashSet<string>();
         long _endedMs = -1;
         float _rate = 1f;
+        readonly HashSet<int> _droppedScenes = new HashSet<int>();
+        long _guestCopyMs;
+        string _guestCopyLabel;
+        bool _parked, _saidPark;
+
+        /// <summary>While her scene plays here, the position we report is where the guest was standing, not the spot under the map that keeps their own copy from starting.</summary>
+        public static bool KeepPlace { get; private set; }
+        public static Vector3 KeptPlace { get; private set; }
 
         public void HostTick(ServerLink link, OwnedWorld owned, string mission, bool hosting, long now)
         {
@@ -356,8 +365,12 @@ namespace RDR2Coop.Mod
                 ANIMSCENE.START_ANIM_SCENE(_scene);
                 _started = true;
                 CoopScript.Log($"cutscene: {_label} started here {now - _createdMs} ms after the notice, the host at {hostTime:0.0} s");
+                StopGuestCopy(now);
+                Park();
                 return;
             }
+            StopGuestCopy(now);
+            if (_started) Park();
             BindParts(mirror, standIn, host);   // Strauss and the rest, once their copies exist
             // Load what the host's mission has queued. The list the scene was made with plays to its end (a mission
             // rewrites its list slot as bookkeeping: MUD3_INT is made with its 77 s "2-IfMUD2NotComplete" and the slot
@@ -471,11 +484,113 @@ namespace RDR2Coop.Mod
             _failedLabel = label;
         }
 
+        // The guest's own mission starts the same scene beside the one we play
+        // for the host. That second scene is the echo.
+        public void SilenceLive()
+        {
+            if (_scene == 0 && MissionProbe.Scene == 0) return;
+            StopGuestCopy(Environment.TickCount);
+            if (_started) Park();
+        }
+
+        void StopGuestCopy(long now)
+        {
+            if (_label != _guestCopyLabel)
+            {
+                _guestCopyLabel = _label;
+                _droppedScenes.Clear();
+                _guestCopyMs = 0;
+            }
+            int story = MissionProbe.Scene;
+            if (story != 0 && story != _scene) DropScene(story);
+            if (string.IsNullOrEmpty(_label) || now - _guestCopyMs < 200) return;
+            _guestCopyMs = now;
+            int side = SideHandle(_label);
+            if (side != 0 && side != _scene) DropScene(side);
+        }
+
+        void DropScene(int scene)
+        {
+            if (scene == 0 || scene == _scene) return;
+            try
+            {
+                if (!ANIMSCENE.DOES_ANIM_SCENE_EXIST(scene) || !_droppedScenes.Add(scene)) return;
+                ANIMSCENE.FADE_ANIM_SCENE_AUDIO_OUT(scene, 0f);
+                ANIMSCENE.ABORT_ANIM_SCENE(scene, false);
+                ANIMSCENE._DELETE_ANIM_SCENE(scene);
+                CoopScript.Log("cutscene: stopped the guest's own scene");
+            }
+            catch (Exception e)
+            {
+                CoopScript.Log("cutscene: guest scene stop: " + e.Message);
+            }
+        }
+
+        int SideHandle(string label)
+        {
+            string script = MissionProbe.RunningName;
+            if (script == null || !ScriptMemory.Check(ScriptMemory.GameDir())) return 0;
+            uint hash = MISC.GET_HASH_KEY(script);
+            if (ScriptMemory.Info(hash, out int size, out int sp) <= 0) return 0;
+            int count = Math.Min(sp > 0 && sp <= size ? sp : size, 32768);
+            if (_mem == null || _mem.Length < count) _mem = new ulong[count];
+            for (int at = 0; at < count; at += 16384)
+                if (ScriptMemory.Read(hash, at, _mem, at, Math.Min(16384, count - at)) <= 0) return 0;
+            for (int i = 4; i + 10 < count; i++)
+            {
+                string found = Text(_mem, i - 4, 4);
+                if (found.StartsWith("cutscene@", StringComparison.OrdinalIgnoreCase))
+                    found = found.Substring("cutscene@".Length);
+                if (!found.Equals(label, StringComparison.OrdinalIgnoreCase)) continue;
+                if (found.Length < 4 || found.Length > 32) continue;
+                int handle = (int)(uint)_mem[i];
+                if (handle <= 0 || handle > 300000 || handle == _scene) continue;
+                return handle;
+            }
+            return 0;
+        }
+
+        void Park()
+        {
+            int me = PLAYER.PLAYER_PED_ID();
+            if (me == 0) return;
+            if (!_parked)
+            {
+                KeptPlace = ENTITY.GET_ENTITY_COORDS(me, true, false);
+                _parked = true;
+                KeepPlace = true;
+                if (!_saidPark)
+                {
+                    _saidPark = true;
+                    CoopScript.Log("cutscene: guest left the mission start so their scene cannot play under hers");
+                }
+            }
+            ENTITY.FREEZE_ENTITY_POSITION(me, true);
+            var down = KeptPlace;
+            down.Z -= 400f;
+            ENTITY.SET_ENTITY_COORDS_NO_OFFSET(me, down, false, false, false);
+        }
+
+        void Unpark()
+        {
+            if (!_parked) return;
+            int me = PLAYER.PLAYER_PED_ID();
+            if (me != 0)
+            {
+                ENTITY.SET_ENTITY_COORDS_NO_OFFSET(me, KeptPlace, false, false, false);
+                ENTITY.FREEZE_ENTITY_POSITION(me, false);
+            }
+            _parked = false;
+            KeepPlace = false;
+            _saidPark = false;
+        }
+
         public void Stop(string why)
         {
             if (why != null && _scene != 0) CoopScript.Log($"cutscene: {_label} stopped here ({why})");
             if (_scene != 0 && ANIMSCENE.DOES_ANIM_SCENE_EXIST(_scene)) { ANIMSCENE.ABORT_ANIM_SCENE(_scene, false); ANIMSCENE._DELETE_ANIM_SCENE(_scene); }
             _scene = 0; _started = false; _label = null;
+            Unpark();
             Scripted.Clear();
             if (_hidMe)
             {

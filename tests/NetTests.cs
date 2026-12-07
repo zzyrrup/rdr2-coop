@@ -106,6 +106,7 @@ static class NetTests
         Run("entity pick: key NPCs (mission cast, cutscene parts) first and from further away", KeyNpcsFirst);
         Run("cutscene notice: round trip, the host as @, odd lines and names dropped, end, catch-up rate", CutsceneNotice);
         Run("mission map: entries, ranges, roles and cutscene names parsed, odd entries dropped; the table has mudtown3", MissionMapParsed);
+        Run("a playthrough: every companion strand is a shared mission, camp ambushes are not", PlaythroughScripts);
         Run("relay: a dropped host who prefers hosting gets the role back on rejoin, not on a first join", RelayPreferHostRejoin);
         Run("tables: our game goes out at the start, every 5 s, and as \"\" once at the end", TableNotices);
         Run("tables: the house's card players sit, play, settle and make room for a partner", TableHouseBots);
@@ -3733,6 +3734,50 @@ static class NetTests
         Check(m[4].Role == MissionRole.None && m[4].Names[0] == "WAGON03X", "a prop with a cutscene name and no side");
         var mud = MissionMap.Slots("mudtown3");
         Check(mud != null && mud.Exists(s => s.Start == 194 && s.Role == MissionRole.Ally && Array.IndexOf(s.Names, "CS_Uncle") >= 0), "the table: Uncle in slot 194 of mudtown3 (as recorded in the game)");
+    }
+
+    static void PlaythroughScripts()
+    {
+        string[] chapters =
+        {
+            "winter1", "winter2", "winter4", "mudtown1", "mudtown2", "mudtown3", "mudtown3b", "mudtown4", "mudtown5",
+            "mary1", "mary3", "saloon1", "utopia1", "utopia2", "sean1", "bounty1", "reverend1", "hunting1", "feud1",
+            "grays1", "grays2", "grays3", "braithwaites1", "braithwaites2", "braithwaites3", "trelawny1",
+            "mob1", "mob2", "mob3", "mob4", "mob5", "odriscolls1", "odriscolls3", "odriscolls4", "odriscolls5",
+            "industry1", "industry3", "saint_denis1", "susan1", "guama1", "guama2", "guama3", "fussar1", "fussar2",
+            "smuggler2", "gang1", "gang2", "gang3", "cornwall1", "train_robbery1", "train_robbery2", "train_robbery3",
+            "train_robbery4", "native1", "native2", "native3", "native_son1", "native_son2", "native_son3",
+            "finale1", "finale2", "finale3", "marston1", "marston2", "marston4", "marston5_1", "marston5_2", "marston5_3",
+            "laramie1", "marston6", "marston7", "marston8", "beechers2_2", "abigail2_1", "sadie2", "sadie3", "sadie4", "sadie5",
+        };
+        foreach (var n in chapters)
+            Check(MissionMap.Slots(n) != null && !MissionMap.CompanionScript(n), "chapter script " + n);
+        string[] strands =
+        {
+            "rcm_abigail11", "rcm_abigail31", "rcm_mary01", "rcm_marybeth1", "rcm_pearson1", "rcm_jack2",
+            "rcm_strauss11", "rcm_strauss21", "rcm_strauss31", "rcm_strauss33",
+            "rcm_dutch11", "rcm_dutch21", "rcm_dutch31", "rcm_beau_and_penelope21", "rcm_braithwaites01",
+            "rcm_mudtown3_1", "rcm_sadie11", "rcm_beechers11", "rcm_beechers12", "rcm_doctors_opinion1",
+            "rcm_gunslinger1_1", "rcm_gunslinger5_1", "rcm_bounty_duel1", "rcm_bh_bandito_mine",
+            "rcm_collect_rare_fish1", "rcm_collect_exotics6", "rcm_chain_gang7", "rcm_callaway3",
+            "rcm_evelyn_miller5", "rcm_war_veteran4", "rcm_serial_killer1", "rcm_treasure_hunter",
+            "rcm_homerob01", "rcm_coach_robbery1", "rcm_here_kitty_kitty5", "rcm_oh_brother3",
+            "rcm_slave_catcher2", "rcm_poisoned_well5", "rcm_ride_the_lightning7", "rcm_calderon22",
+            "rcm_mason5", "rcm_gang02", "rcm_monroe11", "rcm_rains_fall1", "rcm_herbalist_camp",
+        };
+        int companions = 0;
+        foreach (var n in MissionMap.Scripts())
+        {
+            if (!MissionMap.CompanionScript(n)) continue;
+            companions++;
+            Check(MissionMap.Slots(n) != null, "strand slots " + n);
+        }
+        foreach (var n in strands)
+            Check(MissionMap.CompanionScript(n) && MissionMap.Slots(n) != null, "playthrough strand " + n);
+        Check(companions == 138, "every mapped companion, stranger, bounty and collectible strand: " + companions);
+        Check(!MissionMap.CompanionScript("beat_stranded_rider") && !MissionMap.CompanionScript("ambush_odr_hso")
+            && !MissionMap.CompanionScript("winter1") && !MissionMap.CompanionScript(null),
+            "a camp ambush, a random beat and a chapter mission are not companion strands");
     }
 
     static void MissionTapeRecords()

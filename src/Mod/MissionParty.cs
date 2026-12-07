@@ -182,7 +182,10 @@ namespace RDR2Coop.Mod
             CoopScript.Log(MayStartMission ? "mission ready: both" : "mission ready: us");
         }
 
-        void RefreshReady() => MayStartMission = _roster.Count <= 1 || _ready.CanStart(_roster);
+        // The ready-up gate is off. It held a mission that had already started and
+        // printed "the mission waits for them" over the objective. A mission plays
+        // as soon as the host is in it.
+        void RefreshReady() => MayStartMission = true;
 
         void NoteReady(ServerLink link, bool story, long now)
         {
@@ -248,7 +251,8 @@ namespace RDR2Coop.Mod
             if (PossePlay.HostArrived(_sawHostFade, hostFaded, Vec3.Distance(_fadeFrom, host.Position))) _travelDue = true;
             _sawHostFade = hostFaded;
             var me = Game.Player.Character;
-            bool far = me.Position.DistanceTo(CoopScript.ToGame(host.Position)) > FarDistance;
+            var here = Cutscenes.KeepPlace ? Cutscenes.KeptPlace : me.Position;
+            bool far = here.DistanceTo(CoopScript.ToGame(host.Position)) > FarDistance;
             Near = !far;
             NoteScene(host, now);
 
@@ -288,7 +292,8 @@ namespace RDR2Coop.Mod
                 // Not until both have readied: the mission does not fetch them early.
                 // A fast travel waits while this player is down.
                 bool waitTravel = _travelDue && (guestDown || TravelHeld());
-                if (!heldBack && !waitTravel && !HostWorld.Taking && me.Position.DistanceTo(CoopScript.ToGame(host.Position)) > 20f && !SnowBlocked(host))
+                var back = Cutscenes.KeepPlace ? Cutscenes.KeptPlace : me.Position;
+                if (!heldBack && !waitTravel && !HostWorld.Taking && back.DistanceTo(CoopScript.ToGame(host.Position)) > 20f && !SnowBlocked(host))
                 {
                     if (MoveTo(host, link)) _travelDue = false;
                 }

@@ -7,6 +7,7 @@ using System;
 using System.Collections.Generic;
 using RDR2;
 using RDR2.Native;
+using RDR2Coop.Net;
 
 namespace RDR2Coop.Mod
 {
@@ -19,7 +20,7 @@ namespace RDR2Coop.Mod
             // A Fisher of Men. Jack's ride starts fishing_core, and that script is also the
             // free-roam fishing activity. Named here, the mission stays one shared story
             // instead of each game keeping its own world for the whole trip.
-            "rcm_abigail11", "feud1",
+            "feud1",
             "grays1", "grays2", "grays3", "braithwaites1", "braithwaites2", "braithwaites3", "trelawny1",
             "mob1", "mob2", "mob3", "mob4", "mob5", "odriscolls1", "odriscolls3", "odriscolls4", "odriscolls5",
             "industry1", "industry3", "saint_denis1", "susan1", "guama1", "guama2", "guama3", "fussar1", "fussar2",
@@ -119,7 +120,32 @@ namespace RDR2Coop.Mod
 
         public MissionProbe()
         {
-            foreach (var n in Names) _missions.Add((n, MISC.GET_HASH_KEY(n)));
+            // Main story scripts, then every companion, stranger, bounty and collectible
+            // strand the mission map knows. A Fisher of Men is rcm_abigail11, not a name in
+            // the main table, and the same is true of the rest of a playthrough outside
+            // that table. Checked after the main names, so a chapter mission wins when both
+            // are running. Camp ambushes and random beats stay free roam.
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var n in Names) Add(seen, n);
+            foreach (var n in MissionMap.Scripts())
+                if (MissionMap.CompanionScript(n)) Add(seen, n);
+        }
+
+        void Add(HashSet<string> seen, string name)
+        {
+            if (string.IsNullOrEmpty(name) || !seen.Add(name)) return;
+            _missions.Add((name, MISC.GET_HASH_KEY(name)));
+        }
+
+        // True for a main-story script or a companion strand. Used so those people are
+        // read before a camp ambush fills the mission map's few slots.
+        public static bool IsStoryScript(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return false;
+            if (MissionMap.CompanionScript(name)) return true;
+            for (int i = 0; i < Names.Length; i++)
+                if (name.Equals(Names[i], StringComparison.OrdinalIgnoreCase)) return true;
+            return false;
         }
 
         // Returns true when the running mission changed.

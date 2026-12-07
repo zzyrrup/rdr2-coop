@@ -39,6 +39,14 @@ namespace RDR2Coop.Net
             return _all.Keys;
         }
 
+        /// <summary>
+        /// A companion, stranger, bounty, or collectible strand. These run as their own
+        /// script (rcm_abigail11 is A Fisher of Men) and are not in the main story table.
+        /// Camp ambushes and random beats are not these: they start on their own in free roam.
+        /// </summary>
+        public static bool CompanionScript(string script) =>
+            script != null && script.StartsWith("rcm_", StringComparison.OrdinalIgnoreCase);
+
         public static Dictionary<string, List<MissionSlot>> Parse(IEnumerable<string> lines)
         {
             var all = new Dictionary<string, List<MissionSlot>>(StringComparer.OrdinalIgnoreCase);

@@ -3,6 +3,12 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.12 - protocol 13
+
+- Every mission outside the main chapter table is a shared story while its script runs. That is the companion requests, the stranger strands, the bounties, and the collectible lines: 138 scripts, including A Fisher of Men, Money Lending, The Course of True Love, the gunslingers, the epilogue chores at Beecher's, and the rare fish. The objective, the dialogue, the score, and the mission's own people stay with the host. A fishing rod, a cow, the stalls, or a card table during one of those missions no longer splits the two games into separate worlds. Camp ambushes and random events stay free roam.
+- The "mission waits for them" ready-up is gone. A mission plays as soon as the host is in it.
+- A guest cutscene plays once. Their own mission was starting the same scene beside the host's copy, and the two tracks echoed. That second scene is stopped, and the guest steps out of the volume that would start it again.
+
 ## 0.9.1-beta.11 - protocol 13
 
 - Remote people move the way RAGE does. The walk they already have keeps playing, and the gait is corrected on that same task instead of starting a new one every packet. On foot they follow the navmesh. A close gap matches the packet's velocity. A stuck walk still gets moved through a door that exists only on this screen.
