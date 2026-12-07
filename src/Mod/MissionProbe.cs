@@ -263,6 +263,9 @@ namespace RDR2Coop.Mod
             CoopScript.Log(running != null ? $"story mission running: {running}" : $"story mission ended: {Running}");
             // The first start of a mission is the ride. A stop is the fail screen,
             // and the next start is the checkpoint retry: that frame closed both games.
+            // A brand-new script's peds are the same hazard as the ones a cutscene just released:
+            // the sight check one second after the herbalist camp started closed the host (9:28 PM).
+            if (running != null) HoldWeapons();
             if (stopped || cameBack) HoldRestart();
             if (stopped) _scriptGone = true;
             else if (running != null) _scriptGone = false;

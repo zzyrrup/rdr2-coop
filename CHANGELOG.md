@@ -3,6 +3,11 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.21 - protocol 13
+
+- The host no longer asks a mission ped if it can see the guest in the twenty seconds after a story script starts. That check, one second after the herbalist camp began, closed her game at 9:28 PM.
+- Once a guest is in her story, that mission is hers. Its people stay, and a second copy is not stacked on the same person. The "your own save" line does not play for her mission.
+
 ## 0.9.1-beta.20 - protocol 13
 
 - A guest whose own save is mid-mission no longer has to reload a clean one. The herbalist camp, Mary's mission, and any other strand that is already running is asked to end, and the host's story is the one both players play. Chapter 1 in the snow is the one that stays, until Colter is over. The "load a save outside a mission" line is gone.

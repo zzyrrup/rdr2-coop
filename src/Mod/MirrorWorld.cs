@@ -149,6 +149,7 @@ namespace RDR2Coop.Mod
             _ownerId = owner;
             _hostCoach = hostCoach;
             if (!Bubbles && !AllowAmbient) SuppressAmbient();
+            if (!MissionProbe.StoryMission && _twinLogged.Count > 0) _twinLogged.Clear();
             // Sampled first: the clear keeps an ambient person one of these states is about to adopt.
             var states = _buffer.Sample(now);
             _lastStates = states;
@@ -366,6 +367,11 @@ namespace RDR2Coop.Mod
                 // Migration: this stream entry is our own real ped (a follower simulates it): bound, not spawned.
                 bool bound = _bound.TryGetValue(e.Id, out var b) && Peds.Exists(b.handle);
                 if (bound) { ped = b.handle; oldMax = b.maxHealth; }
+                else if (HostWorld.Sharing && MissionProbe.StoryMission && LocalMissionTwin(e))
+                {
+                    // Her mission script already has this person. A copy on top of them is the pile-up.
+                    return;
+                }
                 else
                 {
                     ped = Adopt(e);   // a matching ambient ped of ours: bound, not deleted + spawned
@@ -1560,7 +1566,7 @@ namespace RDR2Coop.Mod
             foreach (int h in WaitingHorses.All) keep.Add(h);
             foreach (int h in Carrying.Copies) keep.Add(h);
             var mePos = me.Position;
-            int orphans = 0, hid = 0, removedHostile = 0, keptOwn = 0;
+            int orphans = 0, hid = 0, removedHostile = 0, keptOwn = 0, keptShared = 0;
             foreach (int h in EntityScan.Peds(new[] { mePos }, ClearRadius))
             {
                 if (keep.Contains(h) || Peds.Ours.Contains(h) || !Peds.Exists(h) || PED.IS_PED_A_PLAYER(h)) continue;
@@ -1583,9 +1589,11 @@ namespace RDR2Coop.Mod
                 else
                 {
                     uint model = ENTITY.GET_ENTITY_MODEL(h);
-                    if (PED._IS_THIS_MODEL_A_HORSE(model))
-                    {
-                        if (Peds.Position(h).DistanceTo(mePos) < 3f) continue;   // we may be getting on it
+                        if (PED._IS_THIS_MODEL_A_HORSE(model))
+                        {
+                            if (Peds.Position(h).DistanceTo(mePos) < 3f) continue;   // we may be getting on it
+                            // Her story is running in this game too. That horse is the mission's, not a second copy.
+                            if (HostWorld.Sharing && MissionProbe.StoryMission && ENTITY.IS_ENTITY_A_MISSION_ENTITY(h)) { keptShared++; continue; }
                         // A wagon's team: a copied wagon's horses came with it (not copies of their own), and hiding them
                         // left a horseless wagon driving along (the author in a tester's game 30 Oct). Our own wagons go with
                         // their horses below.
@@ -1602,6 +1610,9 @@ namespace RDR2Coop.Mod
                     if (ENTITY.IS_ENTITY_A_MISSION_ENTITY(h))
                     {
                         if (Sync.OwnMissionsAsGuest) { keptOwn++; continue; }   // the only switch that leaves camp people up
+                        // In her story this script is the shared mission. Hiding its people made the script show
+                        // them again, and her copies spawned on top (the herbalist camp, 9:28 PM).
+                        if (HostWorld.Sharing && MissionProbe.StoryMission) { keptShared++; continue; }
                         // Removed, not hidden: one of ours that fights us or dislikes/hates us (hidden people still shoot and
                         // grab: a hideout's Del Lobos pinned a guest, robbers and ambushers (dislike, 4) the author, invisible,
                         // 31 Oct). The rest stay hidden: removing a horse race's 12 riders made its script put them straight back
@@ -1629,6 +1640,7 @@ namespace RDR2Coop.Mod
                 Peds.Delete(h);
             }
             if (keptOwn > 0) CoopScript.Log($"guest clear: left {keptOwn} camp people up (OwnMissionsAsGuest)");
+            if (keptShared > 0) CoopScript.Log($"guest clear: left {keptShared} of her mission's people (this game is in her story)");
             if (orphans > 0) CoopScript.Log($"swept {orphans} orphan copies");
             if (removedHostile > 0) CoopScript.Log($"guest clear: removed {removedHostile} of our own script-made people who fight, dislike or hate us");
             if (hid > 0) CoopScript.Log($"hid {hid} of our own script-made people (camp, side quests) while showing the owner's world ({_hidden.Count} hidden)" +
@@ -1641,6 +1653,7 @@ namespace RDR2Coop.Mod
                 if (keepVehicles.Contains(h) || !Peds.Exists(h)) continue;
                 if (ENTITY.IS_ENTITY_A_MISSION_ENTITY(h))
                 {
+                    if (HostWorld.Sharing && MissionProbe.StoryMission) continue;
                     if (!CoachHeld() && SecondMissionCoach(h) && Hide(h) && _coachHidden.Add(ENTITY.GET_ENTITY_MODEL(h)))
                         CoopScript.Log("coach: the host's stays; a second one of ours is hidden");
                     continue;
@@ -1663,6 +1676,23 @@ namespace RDR2Coop.Mod
                     && (s.Flags & (EntityFlags.Protected | EntityFlags.PlayerHorse)) == 0
                     && at.DistanceTo(CoopScript.ToGame(s.Position)) <= Adoption.MaxDistance)
                     return true;
+            return false;
+        }
+
+        readonly HashSet<uint> _twinLogged = new HashSet<uint>();
+
+        // Her mission script, running in this same story, already has this person within a few steps.
+        // Stealing that ped would fight the script. Spawning another one is the pile on top of hers.
+        bool LocalMissionTwin(EntityState e)
+        {
+            var at = CoopScript.ToGame(e.Position);
+            foreach (int h in EntityScan.Peds(new[] { at }, Adoption.MaxDistance))
+            {
+                if (!Peds.Exists(h) || PED.IS_PED_A_PLAYER(h) || Peds.Ours.Contains(h) || IsCopyGroup(h)) continue;
+                if (!ENTITY.IS_ENTITY_A_MISSION_ENTITY(h) || ENTITY.GET_ENTITY_MODEL(h) != e.Model) continue;
+                if (_twinLogged.Add(e.Model)) CoopScript.Log($"guest: her mission already has {e.Model:X8} here, no second copy");
+                return true;
+            }
             return false;
         }
 

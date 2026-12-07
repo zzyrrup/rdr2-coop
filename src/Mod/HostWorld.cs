@@ -74,10 +74,13 @@ namespace RDR2Coop.Mod
         public HostWorld(Func<byte, PlayerState?> stateOf) { _stateOf = stateOf; }
 
         public bool InHostStory => _guard != null;
+        /// <summary>This game is playing the host's story. The mission script running here is hers, so its people stay.</summary>
+        public static bool Sharing { get; private set; }
 
         /// <summary>Every frame, connected or not, host or guest.</summary>
         public void Tick(ServerLink link, long now)
         {
+            Sharing = InHostStory;
             if (_g == G.Swapping || _g == G.Leaving) { SwapTick(link, now); NoteTaking(); return; }
             GuardTick(now);
             CheckpointTick(now);
