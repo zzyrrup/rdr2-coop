@@ -3,6 +3,10 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.19 - protocol 13
+
+- A mission train is on the guest's screen too. Pouring Forth Oil moved the checkpoint as the train was boarded, and that hold stopped the world scan, so only the host saw the train. The train keeps streaming through the hold, and the people on it follow once the first twenty seconds have passed. A consist the mod cannot name, such as the flatcars, is still sent as the closest train, and anyone in a carriage is on that car.
+
 ## 0.9.1-beta.18 - protocol 13
 
 - Pouring Forth Oil no longer asks a mission ped if it can see the guest in the twenty seconds after MUD3B_INT. That sight check, the line after Sean, closed the host at 8:53 PM. The oil wagon, its seats, and the ride still stream. Forcing a standing rider down into the seat waits out the same window, so the mission can sit them itself.

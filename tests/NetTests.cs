@@ -4409,6 +4409,15 @@ static class NetTests
         Check(Pick(new uint[] { 30, 40 }, out a) == 0 && a == 0, "a loose carriage: no train");
         Check(Pick(new uint[] { 10 }, out a) == 2 && a == 1, "a lone engine: the shortest train with it");
         Check(TrainMatch.Closest(configs, new System.Collections.Generic.IList<uint>[0], out a) == 0, "nothing seen");
+        Check(TrainMatch.Overlap(configs, new uint[] { 30, 40 }, out a) == 1 && a == 2, "a flatcar consist: the config that contains those cars");
+        Check(TrainMatch.Overlap(configs, new uint[] { 99 }, out a) == 0 && a == 0, "cars no config has: nothing");
+        Check(TrainMatch.WorthACopy(true, 2, false) && TrainMatch.WorthACopy(true, 1, true) && !TrainMatch.WorthACopy(true, 1, false) && !TrainMatch.WorthACopy(false, 8, true), "a story consist of two cars, or one the mission spawned; one loose car, or free roam, is not");
+        var engines = new System.Collections.Generic.HashSet<uint> { 10, 11 };
+        var at = new[] { new Vec3(0, 0, 0), new Vec3(20, 0, 0), new Vec3(40, 0, 0), new Vec3(400, 0, 0) };
+        var grouped = TrainMatch.Group(new uint[] { 10, 30, 30, 11 }, new[] { false, false, false, false }, at, engines, 150f);
+        Check(grouped.Count == 2 && grouped[0].anchor == 0 && grouped[0].extra.Length == 2 && grouped[1].anchor == 3 && grouped[1].extra.Length == 0, "flatcars within reach join the engine, not the far one");
+        var loose = TrainMatch.Group(new uint[] { 30, 40, 30 }, new[] { false, false, true }, new[] { new Vec3(0, 0, 0), new Vec3(30, 0, 0), new Vec3(10, 0, 0) }, engines, 150f);
+        Check(loose.Count == 1 && loose[0].extra.Length == 1, "loose cars with no engine are one train, and a car already on a list is left out");
     }
 
     static void FollowPromptRules()

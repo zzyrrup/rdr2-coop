@@ -24,7 +24,12 @@ namespace RDR2Coop.Mod
         // appear over a few frames: sending each in-between list made a guest's game build the train again each
         // time, and the first copy sometimes stayed as a second train (30 Oct: "train dupe glitch").
         readonly Dictionary<int, (string sent, uint config, string waiting, int since)> _trainCars = new Dictionary<int, (string, uint, string, int)>();
+        // Carriage handle -> engine handle and which car (0 = the engine, 1 = the first carriage).
+        readonly Dictionary<int, (int engine, int car)> _onTrain = new Dictionary<int, (int, int)>();
+        bool _holdTold;
+        List<EntityState> _heldPeople = new List<EntityState>();
         const int TrainSettleMs = 1500;
+        const float TrainJoinMetres = 150f;
         // Shots are counted every frame: IS_PED_SHOOTING is true only around
         // the frame a bullet leaves, which 20 Hz snapshots would mostly miss.
         List<int> _tracked = new List<int>();
@@ -62,10 +67,20 @@ namespace RDR2Coop.Mod
             _link = link;
             // A story cutscene owns these people. Scanning them, and deleting one the scene just made, closed the host
             // a second into SAL1_INT (the Valentine saloon, someone talking to Arthur). The guest is playing that scene.
-            if (MissionProbe.InMissionScene || MissionProbe.RestartHold || MissionProbe.EntityHold || MissionProbe.HostQuiet
+            if (MissionProbe.InMissionScene || MissionProbe.HostQuiet
                 || MissionProbe.SceneSettling || MissionProbe.ReleaseTick)
             {
                 if (MissionProbe.InMissionScene) _tracked.Clear();
+                return;
+            }
+            // A checkpoint hold used to stop the whole scan. Pouring Forth Oil moves
+            // the checkpoint as the train is boarded, and the guest kept the oil wagon
+            // and never saw the train (9:07 PM). The train, and once the first twenty
+            // seconds have passed, the people on it, still go out. Deletes, clothes and
+            // sight checks stay off: those are what closed her.
+            if (MissionProbe.RestartHold || MissionProbe.EntityHold)
+            {
+                HoldMission(link, followers, everyone, followerPositions, now);
                 return;
             }
             CoopScript.Trace("owned: shots");
@@ -367,7 +382,16 @@ namespace RDR2Coop.Mod
             if (!c.Dead) e.Action = ActionOf(h, out e.Scenario);
             if (!c.Dead && e.Action == EntityAction.None && h != 0 && h == striking) e.Action = EntityAction.Struck;
             int veh = Peds.VehicleOf(h);
-            if (veh != 0 && (_vehicles.Contains(veh) || (Sync.Trains && _trainIds.Contains(veh))))   // a wagon we send, or a train's engine
+            if (veh != 0 && Sync.Trains && _onTrain.TryGetValue(veh, out var on))
+            {
+                sbyte seat = on.car > 0 ? (sbyte)on.car : Peds.SeatOf(veh, h);
+                if (seat != sbyte.MinValue)
+                {
+                    e.VehicleId = _ids.IdFor(on.engine, now);
+                    e.Seat = seat;
+                }
+            }
+            else if (veh != 0 && _vehicles.Contains(veh))
             {
                 sbyte seat = Peds.SeatOf(veh, h);
                 if (seat != sbyte.MinValue)
@@ -535,8 +559,12 @@ namespace RDR2Coop.Mod
         }
 
         // Trains near the players, as configuration + engine position + speed.
+        // A flatcar the carriage list never attached still belongs to the nearest
+        // engine, or to the other loose cars within reach: Pouring Forth Oil's
+        // consist is that list, and "nothing close" used to drop it.
         List<TrainState> DescribeTrains(List<int> vehicles, IList<Vec3> points, long now)
         {
+            _onTrain.Clear();
             var trainParts = vehicles.Where(v => Peds.Exists(v) && VEHICLE.IS_THIS_MODEL_A_TRAIN(ENTITY.GET_ENTITY_MODEL(v))).ToList();
             if (trainParts.Count == 0) return new List<TrainState>();
             var carriagesOf = new Dictionary<int, List<int>>();
@@ -552,23 +580,35 @@ namespace RDR2Coop.Mod
                 }
                 carriagesOf[v] = list;
             }
+            var models = trainParts.Select(v => ENTITY.GET_ENTITY_MODEL(v)).ToList();
+            var linked = trainParts.Select(v => isCarriage.Contains(v)).ToList();
+            var at = trainParts.Select(v => CoopScript.ToNet(Peds.Position(v))).ToList();
+            var groups = TrainMatch.Group(models, linked, at, TrainConfigs.EngineModels(), TrainJoinMetres);
             var result = new List<TrainState>();
-            foreach (int gone in _trainCars.Keys.Where(e => !carriagesOf.ContainsKey(e)).ToList()) _trainCars.Remove(gone);
-            foreach (int engine in trainParts.Where(v => !isCarriage.Contains(v))
-                         .OrderBy(v => points.Min(p => Vec3.Distance(CoopScript.ToNet(Peds.Position(v)), p)))
-                         .Take(WorldSnapshot.MaxTrains))
+            var alive = new HashSet<int>();
+            foreach (var g in groups.OrderBy(g => points.Min(p => Vec3.Distance(at[g.anchor], p))).Take(WorldSnapshot.MaxTrains))
             {
-                var models = carriagesOf[engine].Select(c => ENTITY.GET_ENTITY_MODEL(c)).ToList();
-                string key = string.Join(",", models);
+                int engine = trainParts[g.anchor];
+                alive.Add(engine);
+                var cars = carriagesOf.TryGetValue(engine, out var listed) ? new List<int>(listed) : new List<int>();
+                foreach (int extra in g.extra)
+                {
+                    int h = trainParts[extra];
+                    if (!cars.Contains(h)) cars.Add(h);
+                }
+                var carModels = cars.Select(c => ENTITY.GET_ENTITY_MODEL(c)).ToList();
+                bool mission = ENTITY.IS_ENTITY_A_MISSION_ENTITY(engine) || cars.Any(ENTITY.IS_ENTITY_A_MISSION_ENTITY);
+                bool story = TrainMatch.WorthACopy(MissionProbe.StoryMission, 1 + cars.Count, mission);
+                string key = string.Join(",", carModels);
                 int tick = Environment.TickCount;
                 _trainCars.TryGetValue(engine, out var tc);
                 if (key != tc.sent)
                 {
                     if (key != tc.waiting) { tc.waiting = key; tc.since = tick; }
-                    else if (unchecked(tick - tc.since) >= TrainSettleMs) { tc.sent = key; tc.config = TrainConfigs.For(engine, models); }
+                    else if (unchecked(tick - tc.since) >= TrainSettleMs) { tc.sent = key; tc.config = TrainConfigs.For(engine, carModels, story); }
                     _trainCars[engine] = tc;
                 }
-                uint config = tc.config;   // the settled list's (until then nothing, or the one sent before)
+                uint config = tc.config;
                 if (config == 0) continue;
                 var vel = ENTITY.GET_ENTITY_VELOCITY(engine, 0);
                 var fwd = ENTITY.GET_ENTITY_FORWARD_VECTOR(engine);
@@ -579,11 +619,115 @@ namespace RDR2Coop.Mod
                     Position = CoopScript.ToNet(Peds.Position(engine)),
                     Speed = vel.X * fwd.X + vel.Y * fwd.Y + vel.Z * fwd.Z,
                     Direction = VEHICLE._GET_TRAIN_DIRECTION(engine),
-                    Cars = (byte)System.Math.Min(255, models.Count),
+                    Cars = (byte)System.Math.Min(255, carModels.Count),
                 });
                 _trainIds.Add(engine);
+                _onTrain[engine] = (engine, 0);
+                for (int i = 0; i < cars.Count; i++) _onTrain[cars[i]] = (engine, i + 1);
             }
+            foreach (int gone in _trainCars.Keys.Where(e => !alive.Contains(e)).ToList()) _trainCars.Remove(gone);
             return result;
+        }
+
+        // Checkpoint hold: the train and, after the first twenty seconds, the people
+        // on it. No deletes, no clothes, no sight checks.
+        void HoldMission(ServerLink link, IDictionary<byte, Puppet> followers, IEnumerable<Puppet> everyone, IList<Vec3> followerPositions, long now)
+        {
+            if (now - _lastSendMs < _intervalMs || followers.Count == 0) return;
+            _lastSendMs = now;
+            var me = Game.Player.Character;
+            int meH = me.Handle;
+            var scanAt = followerPositions.Select(CoopScript.ToGame).Concat(new[] { me.Position }).ToList();
+            var points = new List<Vec3>(followerPositions) { CoopScript.ToNet(me.Position) };
+            var vehicles = EntityScan.Vehicles(scanAt, 300f).Where(v => !Skip.Contains(v)).ToList();
+            _trainIds.Clear();
+            var trains = DescribeTrains(vehicles, points, now);
+            var list = new List<EntityState>();
+            var vehicleStates = new List<VehicleState>();
+            if (!MissionProbe.RestartHold)
+            {
+                var skip = new HashSet<int> { meH };
+                if (me.IsOnMount && me.CurrentMount != null) skip.Add(me.CurrentMount.Handle);
+                foreach (var p in everyone) { skip.Add(p.Handle); skip.Add(p.HorseHandle); }
+                var origins = new List<RDR2.Math.Vector3>(scanAt);
+                foreach (var t in trains) origins.Add(CoopScript.ToGame(t.Position));
+                var near = new List<(int h, float d)>();
+                foreach (int h in EntityScan.Peds(origins, 160f))
+                {
+                    if (skip.Contains(h) || !Peds.Exists(h) || PED.IS_PED_A_PLAYER(h)) continue;
+                    if (PED._GET_VEHICLE_DRAFT_HORSE_IS_ATTACHED_TO(h) != 0) continue;
+                    var pos = CoopScript.ToNet(Peds.Position(h));
+                    float d = points.Concat(trains.Select(t => t.Position)).Min(p => Vec3.Distance(pos, p));
+                    near.Add((h, d));
+                }
+                _tracked = near.OrderBy(x => x.d).Take(WorldSnapshot.MaxEntities).Select(x => x.h).ToList();
+                foreach (int h in _tracked) list.Add(LightPed(h, meH, now));
+                _heldPeople = list;
+            }
+            else list = _heldPeople;
+            var playerVehicles = new HashSet<int> { Peds.VehicleOf(meH) };
+            foreach (var p in followers.Values) playerVehicles.Add(Peds.VehicleOf(p.Handle));
+            var carriers = new HashSet<int>(_tracked.Select(Peds.VehicleOf));
+            var vehicleCandidates = new List<VehicleCandidate>();
+            foreach (int vh in vehicles)
+            {
+                if (!Peds.Exists(vh) || VEHICLE.IS_THIS_MODEL_A_TRAIN(ENTITY.GET_ENTITY_MODEL(vh))) continue;
+                vehicleCandidates.Add(new VehicleCandidate
+                {
+                    Handle = vh,
+                    Position = CoopScript.ToNet(Peds.Position(vh)),
+                    HasPlayer = playerVehicles.Contains(vh),
+                    HasPickedPed = carriers.Contains(vh),
+                });
+            }
+            foreach (int v in VehicleSelector.Pick(vehicleCandidates, points, WorldSnapshot.MaxVehicles))
+                vehicleStates.Add(DescribeVehicle(v, now));
+            if (!MissionProbe.RestartHold)
+                _ids.KeepOnly(_tracked.Concat(_trainIds).Concat(vehicleStates.Select(v => _ids.HandleFor(v.Id))).Where(h => h != 0).ToList(), now);
+            if (!_holdTold && trains.Count > 0)
+            {
+                _holdTold = true;
+                CoopScript.Log($"mission hold: sending {trains.Count} train(s) and {list.Count} people while the checkpoint settles");
+            }
+            if (now - _lastCountLogMs > 5000)
+            {
+                _lastCountLogMs = now;
+                CoopScript.Log($"mission hold: {list.Count} people, {trains.Count} train(s); players at {string.Join(" ", points)}");
+            }
+            link.SendWorld(new WorldSnapshot { Seq = ++_seq, Entities = list, Vehicles = vehicleStates, Trains = trains });
+        }
+
+        EntityState LightPed(int h, int meH, long now)
+        {
+            var e = new EntityState
+            {
+                Id = _ids.IdFor(h, now),
+                Model = ENTITY.GET_ENTITY_MODEL(h),
+                Position = CoopScript.ToNet(Peds.Position(h)),
+                Heading = ENTITY.GET_ENTITY_HEADING(h),
+                Velocity = CoopScript.ToNet(ENTITY.GET_ENTITY_VELOCITY(h, 0)),
+            };
+            int max = Math.Max(1, ENTITY.GET_ENTITY_MAX_HEALTH(h, false));
+            e.HealthPct = (byte)Math.Max(0, Math.Min(100, ENTITY.GET_ENTITY_HEALTH(h) * 100 / max));
+            if (ENTITY.IS_ENTITY_DEAD(h)) e.Flags |= EntityFlags.Dead;
+            else if (PED.IS_PED_HUMAN(h))
+            {
+                int rel = PED.GET_RELATIONSHIP_BETWEEN_PEDS(h, meH);
+                if (PED.IS_PED_IN_COMBAT(h, meH) || rel >= 4) e.Flags |= EntityFlags.Hostile;
+                else if (rel < 2) e.Flags |= EntityFlags.Protected;
+                e.Weapon = Peds.CurrentWeapon(h);
+            }
+            int veh = Peds.VehicleOf(h);
+            if (veh != 0 && _onTrain.TryGetValue(veh, out var on))
+            {
+                sbyte seat = on.car > 0 ? (sbyte)on.car : Peds.SeatOf(veh, h);
+                if (seat != sbyte.MinValue)
+                {
+                    e.VehicleId = _ids.IdFor(on.engine, now);
+                    e.Seat = seat;
+                }
+            }
+            return e;
         }
 
         // Our id for a vehicle (ours to send: a player is in it), for the state

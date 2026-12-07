@@ -640,10 +640,17 @@ namespace RDR2Coop.Mod
             }
 
             // In a vehicle: in the seat. A foot task is them walking on the bench.
+            // A train carriage is sent as the car number. Sit on that car's first bench,
+            // and if the bench is full stand on the car: the robbery has more people than seats.
             if (e.VehicleId != 0)
             {
                 int inside = SeatVehicle(e.VehicleId, e.Seat);
-                if (inside != 0) Peds.SitIn(m.Ped, inside, e.Seat);
+                int sit = e.Seat;
+                if (inside != 0 && Sync.Trains && _trains.TryGetValue(e.VehicleId, out var ride) && inside != ride.Train)
+                    sit = 0;
+                if (inside != 0 && Peds.SitIn(m.Ped, inside, sit)) return;
+                if (inside != 0 && Peds.Position(m.Ped).DistanceTo(Peds.Position(inside)) > 2f)
+                    ENTITY._SET_ENTITY_COORDS_AND_HEADING(m.Ped, Peds.Position(inside), e.Heading, false, false, false);
                 return;
             }
             if (PED.IS_PED_IN_ANY_VEHICLE(m.Ped, false)

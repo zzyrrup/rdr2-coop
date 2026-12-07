@@ -52,6 +52,16 @@ namespace RDR2Coop.Mod
 
         public static uint Default => 0x515E31ED;
 
+        // The first car of every known configuration: that model is an engine.
+        // A flatcar is not, so a story consist made of flatcars can still be one train.
+        public static HashSet<uint> EngineModels()
+        {
+            var set = new HashSet<uint>();
+            foreach (var kv in Models())
+                if (kv.Value.Count > 0) set.Add(kv.Value[0]);
+            return set;
+        }
+
         static Dictionary<uint, List<uint>> _models;
         // By the cars seen, not the engine's handle: the game reuses handles.
         static readonly Dictionary<string, uint> _byCars = new Dictionary<string, uint>();
@@ -78,13 +88,17 @@ namespace RDR2Coop.Mod
 
         // The engine's carriage models (with and without the engine itself,
         // since which way the game counts isn't known) against every config.
-        public static uint For(int engine, List<uint> carriages)
+        public static uint For(int engine, List<uint> carriages) => For(engine, carriages, false);
+
+        // mission: a story train still goes out when no configuration starts with
+        // its first car (Pouring Forth Oil's flatcar, 9A0A187A, logged "nothing close").
+        public static uint For(int engine, List<uint> carriages, bool mission)
         {
             uint engineModel = RDR2.Native.ENTITY.GET_ENTITY_MODEL(engine);
             var withEngine = new List<uint> { engineModel };
             withEngine.AddRange(carriages);
             string key = string.Join(",", withEngine.Select(m => m.ToString("X8")));
-            if (_byCars.TryGetValue(key, out var known)) return known;
+            if (_byCars.TryGetValue(key, out var known) && (known != 0 || !mission)) return known;
 
             uint best = 0; int bestScore = 0;
             if (Sync.Trains) best = TrainMatch.Closest(Models(), new IList<uint>[] { carriages, withEngine }, out bestScore);
@@ -97,7 +111,14 @@ namespace RDR2Coop.Mod
                         if (score > bestScore) { bestScore = score; best = kv.Key; }
                     }
                 }
-            if (bestScore < TrainMatch.Exact)
+            if (best == 0 && mission)
+            {
+                best = TrainMatch.Overlap(Models(), withEngine, out int shared);
+                if (best == 0) best = Default;
+                CoopScript.Log($"train {engine}: mission consist [{key}] has no exact config; sending {best:X8}" +
+                               (shared > 0 ? $" ({shared} cars in common)" : " (the standard passenger train)"));
+            }
+            else if (bestScore < TrainMatch.Exact)
             {
                 CoopScript.Log($"train {engine}: no exact config for [{key}]; " +
                                (best != 0 ? $"closest {best:X8} ({bestScore} cars alike)" : "nothing close"));
