@@ -3,6 +3,10 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.16 - protocol 13
+
+- The person in your sights is shared, out along the aim, including a partner who is aiming. A story ally stands with every player and still fights the mission's enemies. A partner who is down stays on the ground instead of being stood up and dropped again.
+
 ## 0.9.1-beta.15 - protocol 13
 
 - A reload plays all the way through on the other screen. The pose stays up for the whole clip, a revolver, a rifle, a repeater, and a shotgun each keep their own length, and a second gun plays after the first. Filling the clip again does not cut the hands off. Walking or riding keeps the body's pace while the reload finishes. A person in the world reloads the same way.

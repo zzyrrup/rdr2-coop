@@ -373,10 +373,10 @@ namespace RDR2Coop.Mod
                 // Down or dead in their game: lie where they are.
                 if (Position.DistanceTo(CoopScript.ToGame(s.Position)) > 3f)
                     ENTITY.SET_ENTITY_COORDS(_ped, CoopScript.ToGame(s.Position), false, false, false, false);
-                if (now - _lastRagdollMs > 1500)
+                if (!PED.IS_PED_RAGDOLL(_ped) && now - _lastRagdollMs > 2500)
                 {
                     _lastRagdollMs = now;
-                    PED.SET_PED_TO_RAGDOLL(_ped, 2000, 2000, 0, false, false, null);
+                    PED.SET_PED_TO_RAGDOLL(_ped, 8000, 8000, 0, false, false, null);
                 }
                 return;
             }

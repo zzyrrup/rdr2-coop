@@ -117,7 +117,7 @@ namespace RDR2Coop.Mod
         readonly Dictionary<ushort, int> _sim = new Dictionary<ushort, int>();
         readonly HashSet<ushort> _released = new HashSet<ushort>();
         readonly HashSet<int> _horseLogged = new HashSet<int>();   // breeds already logged by the guest clear   // our own script-made people (camp, side quests), hidden while we show the owner's world
-        static uint _neutralGroup, _hostileGroup;   // the joaat of fixed names: the same for every instance; made on first use, owner or follower
+        static uint _neutralGroup, _hostileGroup, _allyGroup;   // the joaat of fixed names: the same for every instance; made on first use, owner or follower
         byte _myId;
         ushort _hostCoach;
         long _coachAsideMs = -2000;
@@ -413,11 +413,11 @@ namespace RDR2Coop.Mod
             // A spawned ped starts in its model's default group; for Arthur's
             // or gang members' models that is the player's own group, which
             // the game won't let us aim at. Copies always use our own groups.
-            int group = (e.Flags & EntityFlags.Hostile) != 0 ? 1 : 0;
+            int group = (e.Flags & EntityFlags.Hostile) != 0 ? 1 : (e.Flags & EntityFlags.Protected) != 0 ? 2 : 0;
             if (group != m.Group)
             {
                 EnsureGroups();
-                PED.SET_PED_RELATIONSHIP_GROUP_HASH(m.Ped, group == 1 ? _hostileGroup : _neutralGroup);
+                PED.SET_PED_RELATIONSHIP_GROUP_HASH(m.Ped, group == 1 ? _hostileGroup : group == 2 ? _allyGroup : _neutralGroup);
                 m.Group = group;
             }
             // Online lets you lock onto camp, strangers and enemies. Allies stay
@@ -1486,18 +1486,27 @@ namespace RDR2Coop.Mod
         static unsafe void EnsureGroups()
         {
             if (_neutralGroup != 0) return;
-            uint n = 0, h = 0;
+            uint n = 0, h = 0, a = 0;
             PED.ADD_RELATIONSHIP_GROUP("COOP_COPIES", &n);
             PED.ADD_RELATIONSHIP_GROUP("COOP_HOSTILE", &h);
+            PED.ADD_RELATIONSHIP_GROUP("COOP_ALLY", &a);
             uint player = MISC.GET_HASH_KEY("PLAYER");
-            // 3 = neutral, 5 = hate; set both ways.
+            // 1 = respect, 3 = neutral, 5 = hate; set both ways.
+            // A story ally stands with every player. A hostile still fights the ally.
             PED.SET_RELATIONSHIP_BETWEEN_GROUPS(3, n, player);
             PED.SET_RELATIONSHIP_BETWEEN_GROUPS(3, player, n);
             PED.SET_RELATIONSHIP_BETWEEN_GROUPS(5, h, player);
             PED.SET_RELATIONSHIP_BETWEEN_GROUPS(5, player, h);
+            PED.SET_RELATIONSHIP_BETWEEN_GROUPS(1, a, player);
+            PED.SET_RELATIONSHIP_BETWEEN_GROUPS(1, player, a);
+            PED.SET_RELATIONSHIP_BETWEEN_GROUPS(5, a, h);
+            PED.SET_RELATIONSHIP_BETWEEN_GROUPS(5, h, a);
+            PED.SET_RELATIONSHIP_BETWEEN_GROUPS(3, a, n);
+            PED.SET_RELATIONSHIP_BETWEEN_GROUPS(3, n, a);
             _neutralGroup = n;
             _hostileGroup = h;
-            CoopScript.Log($"relationship groups: copies {n:X8}, hostile {h:X8}");
+            _allyGroup = a;
+            CoopScript.Log($"relationship groups: copies {n:X8}, hostile {h:X8}, ally {a:X8}");
         }
 
         // A ped in one of our copy groups is a copy, whoever lost track of it (a delete
@@ -1507,7 +1516,7 @@ namespace RDR2Coop.Mod
         {
             if (_neutralGroup == 0) EnsureGroups();   // an owner that was never a follower (a reloaded script, say) sweeps the last instance's copies too
             uint g = PED.GET_PED_RELATIONSHIP_GROUP_HASH(ped);
-            return g == _neutralGroup || g == _hostileGroup;
+            return g == _neutralGroup || g == _hostileGroup || g == _allyGroup;
         }
 
         // A paused host: the guest's own nearby people run, and the sweep stays off until she is back.

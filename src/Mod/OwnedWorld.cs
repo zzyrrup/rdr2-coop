@@ -88,7 +88,17 @@ namespace RDR2Coop.Mod
             skip.UnionWith(WaitingHorses.All);   // partners' waiting horses, wherever those partners are now
             Carrying.Skip(skip);   // carried things travel on the stand-ins instead
 
-            var scanAt = followerPositions.Select(CoopScript.ToGame).Concat(new[] { me.Position }).ToList();
+            var focus = new List<Vec3>();
+            try
+            {
+                if (PLAYER.IS_PLAYER_FREE_AIMING(PLAYER.PLAYER_ID()) || PED.IS_PED_SHOOTING(meH))
+                {
+                    var look = Aim.Along(CoopScript.ToNet(CAM.GET_GAMEPLAY_CAM_COORD()), CoopScript.ToNet(CAM.GET_GAMEPLAY_CAM_ROT(2)), 90f);
+                    if (Vec3.Distance(look, CoopScript.ToNet(me.Position)) > 8f) focus.Add(look);
+                }
+            }
+            catch (Exception) { }
+            var scanAt = followerPositions.Concat(focus).Select(CoopScript.ToGame).Concat(new[] { me.Position }).ToList();
             var candidates = new List<Candidate>();
             foreach (int h in EntityScan.Peds(scanAt, EntitySelector.Radius))
             {
@@ -116,6 +126,7 @@ namespace RDR2Coop.Mod
             }
 
             var points = new List<Vec3>(followerPositions) { CoopScript.ToNet(me.Position) };
+            points.AddRange(focus);
             // Bubbles: every linked game sends its own world, so each sends less the more there are (all of it to one, half to three).
             var picked = EntitySelector.Pick(candidates, points, MirrorWorld.Bubbles ? WorldSnapshot.MaxEntities * 2 / (followers.Count + 1) : WorldSnapshot.MaxEntities);
             // Migration (bubbles, [Gameplay] EntityMigration): an ambient person a follower brawls with is

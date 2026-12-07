@@ -1471,7 +1471,13 @@ namespace RDR2Coop.Mod
                 {
                     if (_remotes[kv.Key].Last.Following != myId) continue;
                     followers[kv.Key] = kv.Value;
-                    positions.Add(_remotes[kv.Key].Last.Position);
+                    var followed = _remotes[kv.Key].Last;
+                    positions.Add(followed.Position);
+                    if ((followed.Pose & PoseFlags.Aiming) != 0)
+                    {
+                        float aimD = Vec3.Distance(followed.Position, followed.AimAt);
+                        if (aimD > 8f && aimD < 160f) positions.Add(followed.AimAt);
+                    }
                 }
                 Trace("tick: owned area");
                 _owned.Tick(_link, followers, puppets.Values, positions, now);
@@ -1716,7 +1722,17 @@ namespace RDR2Coop.Mod
         void BubbleTick(Ped me, byte myId, Vec3 myPos, byte lead, Dictionary<byte, Puppet> puppets, Dictionary<byte, OtherPlayer> others, long now)
         {
             var linkedPuppets = puppets.Where(kv => _linked.Contains(kv.Key)).ToDictionary(kv => kv.Key, kv => kv.Value);
-            var positions = linkedPuppets.Keys.Select(id => _remotes[id].Last.Position).ToList();
+            var positions = new List<Vec3>();
+            foreach (byte id in linkedPuppets.Keys)
+            {
+                var st = _remotes[id].Last;
+                positions.Add(st.Position);
+                if ((st.Pose & PoseFlags.Aiming) != 0)
+                {
+                    float aimD = Vec3.Distance(st.Position, st.AimAt);
+                    if (aimD > 8f && aimD < 160f) positions.Add(st.AimAt);
+                }
+            }
             // A linked game whose world stopped arriving (a cutscene, a loading screen, a stall): its copies go and it
             // stops counting for the crowd and the trains, until its world comes again.
             var live = new HashSet<byte>();
