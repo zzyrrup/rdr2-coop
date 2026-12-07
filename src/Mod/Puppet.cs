@@ -118,6 +118,43 @@ namespace RDR2Coop.Mod
         }
         int _equipMisses;
         uint _clearedFor;
+        uint _offhandShown;
+
+        // The left-hand gun. The same hash as the right hand is still a second revolver.
+        // False while that gun's model is still loading. 0 puts the left hand away.
+        public bool ShowOffhand(uint primary, uint offhand)
+        {
+            uint unarmed = MISC.GET_HASH_KEY("WEAPON_UNARMED");
+            if (offhand == 0 || offhand == unarmed || !WEAPON.IS_WEAPON_VALID(offhand) || LassoThrow.IsLasso(offhand) || LassoThrow.IsLasso(primary))
+            {
+                if (_offhandShown != 0)
+                {
+                    WEAPON.SET_CURRENT_PED_WEAPON(_ped, unarmed, true, 1, false, false);
+                    if (_offhandShown != primary && _offhandShown != unarmed)
+                        WEAPON.REMOVE_WEAPON_FROM_PED(_ped, _offhandShown, true, 0);
+                    _offhandShown = 0;
+                }
+                return true;
+            }
+            if (!WEAPON._HAS_WEAPON_ASSET_LOADED(offhand)) { WEAPON._REQUEST_WEAPON_ASSET(offhand, 31, false); return false; }
+            WEAPON._SET_ALLOW_DUAL_WIELD(_ped, true);
+            int left = WEAPON.GET_CURRENT_PED_WEAPON_ENTITY_INDEX(_ped, 1);
+            if (_offhandShown != offhand || left == 0)
+            {
+                // Left holster, then the left hand. A second copy of the same gun needs the multiple-copy flag
+                // or the give replaces the one already in the right hand.
+                WEAPON.GIVE_WEAPON_TO_PED(_ped, offhand, 100, true, false, 3, primary == offhand, 0.5f, 1f, 0, false, 0f, false);
+                WEAPON.SET_PED_INFINITE_AMMO(_ped, true, offhand);
+                if (primary != 0 && primary != offhand && primary != unarmed)
+                    WEAPON.SET_CURRENT_PED_WEAPON(_ped, primary, true, 0, false, false);
+                WEAPON.SET_CURRENT_PED_WEAPON(_ped, offhand, true, 1, false, false);
+                WEAPON.SET_PED_CURRENT_WEAPON_VISIBLE(_ped, true, false, false, false);
+                left = WEAPON.GET_CURRENT_PED_WEAPON_ENTITY_INDEX(_ped, 1);
+            }
+            if (left == 0) return false;
+            _offhandShown = offhand;
+            return true;
+        }
         static bool _clearLogged;
 
         // Online locks onto a friend and shows their name. The stand-in stays in the
@@ -363,7 +400,7 @@ namespace RDR2Coop.Mod
                 if (Drag(s, now)) return;
             }
             else ReleaseDrag();
-            if ((s.Pose & PoseFlags.Reloading) != 0 && ShowReload(s, now)) return;
+            if (KeepReload(s, now)) return;
             if ((s.Pose & PoseFlags.Hogtying) != 0 && ShowHogtie(s, now)) return;
             if ((s.Pose & PoseFlags.Lassoing) != 0 && ShowLasso(s, now)) return;
             if ((s.Pose & PoseFlags.Tackling) != 0 && ShowTackle(s, now)) return;
@@ -582,19 +619,66 @@ namespace RDR2Coop.Mod
 
         bool _reloading;
         long _reloadMs;
+        int _reloadHold;
 
-        // Their reload, on this screen. Not during a hold: that tick does not take a new native.
+        bool ReloadQuiet() =>
+            MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet
+            || MissionProbe.InMissionScene || MissionProbe.ReleaseTick;
+
+        bool ReloadPlaying(long now) => _reloading && now - _reloadMs < _reloadHold;
+
+        // True while their reload should own the ped, so a steer or an aim does not cut it off.
+        bool KeepReload(PlayerState s, long now)
+        {
+            if ((s.Pose & PoseFlags.Reloading) != 0) return ShowReload(s, now);
+            if (ReloadPlaying(now)) return true;
+            if (_reloading) FinishReload();
+            return false;
+        }
+
+        // Their reload, on this screen. Infinite ammo made the task a no-op, so the
+        // clip is emptied first and the animation is left alone until it finishes.
         bool ShowReload(PlayerState s, long now)
         {
-            if (MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet
-                || MissionProbe.InMissionScene || MissionProbe.ReleaseTick)
-                return _reloading && now - _reloadMs < 900;
-            if (_reloading && now - _reloadMs < 900) return true;
-            if (s.Weapon == 0 || Peds.CurrentWeapon(_ped) != s.Weapon) return false;
-            TASK.TASK_RELOAD_WEAPON(_ped, true);
+            if (ReloadQuiet()) return ReloadPlaying(now);
+            if (ReloadPlaying(now)) return true;
+            uint gun = s.Weapon != 0 ? s.Weapon : Peds.CurrentWeapon(_ped);
+            if (gun == 0 || LassoThrow.IsLasso(gun)) return false;
+            try
+            {
+                if (!WEAPON.IS_WEAPON_A_GUN(gun) || WEAPON.IS_WEAPON_BOW(gun)) return false;
+                PED.SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(_ped, false);
+                EmptyClip(_ped, gun);
+                if (s.Offhand != 0 && s.Offhand != gun) EmptyClip(_ped, s.Offhand);
+                TASK.TASK_RELOAD_WEAPON(_ped, true);
+                WEAPON._MAKE_PED_RELOAD(_ped);
+            }
+            catch (System.Exception) { return false; }
             _reloading = true;
             _reloadMs = now;
+            _reloadHold = DualWield.ReloadMs(s.Offhand != 0);
             return true;
+        }
+
+        static void EmptyClip(int ped, uint gun)
+        {
+            WEAPON.SET_PED_INFINITE_AMMO(ped, false, gun);
+            int clip = WEAPON.GET_MAX_AMMO_IN_CLIP(ped, gun, true);
+            if (clip < 1) clip = 6;
+            WEAPON.SET_PED_AMMO(ped, gun, clip);
+            WEAPON.SET_AMMO_IN_CLIP(ped, gun, 0);
+        }
+
+        void FinishReload()
+        {
+            _reloading = false;
+            uint gun = Peds.CurrentWeapon(_ped);
+            if (gun == 0) return;
+            try { WEAPON.SET_PED_INFINITE_AMMO(_ped, true, gun); }
+            catch (System.Exception) { }
+            if (_offhandShown != 0 && _offhandShown != gun)
+                try { WEAPON.SET_PED_INFINITE_AMMO(_ped, true, _offhandShown); }
+                catch (System.Exception) { }
         }
 
         void FollowMounted(PlayerState s, long now)
@@ -716,6 +800,7 @@ namespace RDR2Coop.Mod
                     if (Drag(s, now)) return;
                 }
                 else ReleaseDrag();
+                if (KeepReload(s, now)) return;
                 if (_aim.Operator(_ped, s, now))
                 {
                     // Aim owns the rider while they stay on the packet. A growing gap
@@ -731,8 +816,8 @@ namespace RDR2Coop.Mod
             bool pulling = (s.Pose & PoseFlags.Dragging) != 0 && Drag(s, now);
             if ((s.Pose & PoseFlags.Dragging) == 0) ReleaseDrag();
             if (pulling) return;
-            if ((s.Pose & PoseFlags.Reloading) != 0) ShowReload(s, now);
-            else if ((s.Pose & PoseFlags.Hogtying) != 0) ShowHogtie(s, now);
+            if (KeepReload(s, now)) return;
+            if ((s.Pose & PoseFlags.Hogtying) != 0) ShowHogtie(s, now);
             else if ((s.Pose & PoseFlags.Lassoing) != 0) ShowLasso(s, now);
             else if (!carrying) _aim.Mounted(_ped, s, now);
             else _aim.Operator(_ped, s, now);

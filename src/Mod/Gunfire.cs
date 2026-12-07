@@ -21,6 +21,7 @@ namespace RDR2Coop.Mod
         const int MaxQueued = 12;
 
         int _pending;
+        int _hand;
         long _nextMs;
         readonly Random _rng = new Random();
 
@@ -45,7 +46,14 @@ namespace RDR2Coop.Mod
                 return;
             _pending--;
             _nextMs = now + IntervalMs;
-            int gun = WEAPON.GET_CURRENT_PED_WEAPON_ENTITY_INDEX(ped, 0);
+            int right = WEAPON.GET_CURRENT_PED_WEAPON_ENTITY_INDEX(ped, 0);
+            int left = WEAPON.GET_CURRENT_PED_WEAPON_ENTITY_INDEX(ped, 1);
+            int gun = right;
+            if (left != 0 && left != right)
+            {
+                _hand++;
+                if ((_hand & 1) == 1) gun = left;
+            }
             int muzzle = Peds.Exists(gun) ? ENTITY.GET_ENTITY_BONE_INDEX_BY_NAME(gun, "Gun_Muzzle") : -1;
             var from = muzzle >= 0 ? ENTITY.GET_WORLD_POSITION_OF_ENTITY_BONE(gun, muzzle)
                                    : Peds.Position(ped) + new Vector3(0f, 0f, 1.4f);
