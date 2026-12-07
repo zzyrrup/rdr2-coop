@@ -150,6 +150,8 @@ namespace RDR2Coop.Mod
                 // or the give replaces the one already in the right hand.
                 WEAPON.GIVE_WEAPON_TO_PED(_ped, offhand, 100, true, false, 3, primary == offhand, 0.5f, 1f, 0, false, 0f, false);
                 WEAPON.SET_PED_INFINITE_AMMO(_ped, true, offhand);
+                if (primary != 0 && primary != offhand && primary != unarmed)
+                    WEAPON.SET_CURRENT_PED_WEAPON(_ped, primary, true, 0, false, false);
                 WEAPON.SET_CURRENT_PED_WEAPON(_ped, offhand, true, 1, false, false);
                 WEAPON.SET_PED_CURRENT_WEAPON_VISIBLE(_ped, true, false, false, false);
                 left = WEAPON.GET_CURRENT_PED_WEAPON_ENTITY_INDEX(_ped, 1);
