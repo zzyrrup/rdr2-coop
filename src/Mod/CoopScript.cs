@@ -2112,26 +2112,44 @@ namespace RDR2Coop.Mod
             catch (Exception e) { Log("drunk: " + e.Message); }
         }
 
-        // A guest whose own game is already in a story mission (a save in chapter 1, which runs as one long
-        // mission, or mid-mission): the block only stops missions starting, so that mission's people appear on top
-        // of the host's copies (bug #4, Zaxxon's log). Said every 30 s while it lasts, logged once per mission.
+        // A guest whose own game is already in a story mission. Starting points are already moved, but a
+        // script that is already running keeps spawning its people on top of the host's (the herbalist camp
+        // over Madi's wagon, 6 Dec). Chapter 1 is the whole save until the snow ends, so that one is left
+        // running. Every other mission is asked to end, and the host's story is taken once the fragile
+        // window has passed. Never while we are already in the host's story: that script is the shared mission.
         bool _honorScaleLogged, _speedCapSaid;
         long _fastSince;
         string _ownMissionWarned;
-        long _ownMissionSaid;
+        long _ownMissionSaid, _ownReleaseMs;
         void OwnMissionWarning(long now)
         {
-            string running = _link != null && _link.State == LinkState.Connected && !_link.IAmHost && !Sync.OwnMissionsAsGuest ? _missionProbe.Running : null;
+            bool guest = _link != null && _link.State == LinkState.Connected && !_link.IAmHost && !Sync.OwnMissionsAsGuest
+                && (_hostWorld == null || !_hostWorld.InHostStory);
+            string running = guest ? _missionProbe.Running : null;
             if (running == null) { _ownMissionWarned = null; return; }
+            bool snow = MissionMap.SnowChapter(running);
             if (running != _ownMissionWarned)
             {
                 _ownMissionWarned = running;
                 _ownMissionSaid = long.MinValue / 2;
-                Log($"own story mission running as a guest: {running}: its people appear on top of the host's (a save in chapter 1 or mid-mission)");
+                _ownReleaseMs = 0;
+                Log(snow
+                    ? $"own story mission running as a guest: {running}: chapter 1 stays until the snow is over"
+                    : $"own story mission running as a guest: {running}: ending it so the host's story can be played");
+            }
+            bool quiet = MissionProbe.InMissionScene || MissionProbe.RestartHold || MissionProbe.HostQuiet
+                || MissionProbe.SceneSettling || MissionProbe.WeaponQuiet || MissionProbe.ReleaseTick;
+            if (!snow && !quiet && now - _ownReleaseMs >= 2000)
+            {
+                _ownReleaseMs = now;
+                SCRIPTS._REQUEST_THREAD_EXIT_FOR_ALL_THREADS_WITH_THIS_NAME(MISC.GET_HASH_KEY(running));
+                Log($"own mission: asking {running} to end");
             }
             if (now - _ownMissionSaid < 30000) return;
             _ownMissionSaid = now;
-            Say($"Co-op: your own save is in a story mission ({running}), so its people appear on top of {_link.NameOf(_link.HostId)}'s. Load a save outside a mission (after chapter 1) and rejoin.");
+            Say(snow
+                ? $"Co-op: chapter 1 is still running on your save. Finish the snow, or load a save after it, to play in {_link.NameOf(_link.HostId)}'s story."
+                : $"Co-op: ending your mission ({running}) so you can play in {_link.NameOf(_link.HostId)}'s story.");
         }
 
         // A speed mod is only noted, and only after the real velocity stays over a stock gallop.

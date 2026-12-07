@@ -3777,6 +3777,11 @@ static class NetTests
         foreach (var n in strands)
             Check(MissionMap.CompanionScript(n) && MissionMap.Slots(n) != null, "playthrough strand " + n);
         Check(companions == 138, "every mapped companion, stranger, bounty and collectible strand: " + companions);
+        Check(MissionMap.SnowChapter("winter1") && MissionMap.SnowChapter("winter2") && MissionMap.SnowChapter("WINTER4"),
+            "chapter 1 snow scripts stay on the guest's save");
+        Check(!MissionMap.SnowChapter("mudtown3b") && !MissionMap.SnowChapter("rcm_herbalist_camp")
+            && !MissionMap.SnowChapter("rcm_mary01") && !MissionMap.SnowChapter("utopia2") && !MissionMap.SnowChapter(null),
+            "a later mission and a companion strand can be left for the host's story");
         Check(!MissionMap.CompanionScript("beat_stranded_rider") && !MissionMap.CompanionScript("ambush_odr_hso")
             && !MissionMap.CompanionScript("winter1") && !MissionMap.CompanionScript(null),
             "a camp ambush, a random beat and a chapter mission are not companion strands");

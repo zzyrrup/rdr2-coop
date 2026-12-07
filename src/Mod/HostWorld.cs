@@ -225,13 +225,24 @@ namespace RDR2Coop.Mod
                 return;
             }
             if (_joinHeld) { _joinHeld = false; CoopScript.Log("host world: the cutscene is over: their story can be taken"); }
-            if (_g == G.Off && !InHostStory && MissionProbe.RunningName != null && !Sync.OwnMissionsAsGuest)
-                return;   // their own mission, including a chapter 1 save that never ends: the 30s warning stands, and this world is not taken
-            if (_g == G.Off && !InHostStory && now - _connectedMs > JoinAfterMs && Idle())
+            // Chapter 1 never ends on its own, and a script under a cutscene or a checkpoint hold is left alone.
+            // Anything else (a companion strand such as the herbalist camp, or a later chapter mission) is asked
+            // to end, and this world is taken so both players are in the host's story.
+            if (_g == G.Off && !InHostStory && MissionProbe.RunningName != null && !Sync.OwnMissionsAsGuest
+                && (MissionMap.SnowChapter(MissionProbe.RunningName)
+                    || MissionProbe.InMissionScene || MissionProbe.RestartHold || MissionProbe.HostQuiet
+                    || MissionProbe.SceneSettling || MissionProbe.WeaponQuiet || MissionProbe.ReleaseTick))
+                return;
+            // Their own mission can still have the "a mission is running" global set. The script has been
+            // asked to end, and the restore is what puts both players in the host's story.
+            bool leaving = LeavingOwnMission();
+            if (_g == G.Off && !InHostStory && now - _connectedMs > JoinAfterMs && Idle(leaving))
             {
                 if (!Ready()) { CoopScript.Log("host world: this game's globals don't match the 1491.50 layout: staying in our own world"); On = false; return; }
                 StartAsking(link.HostId);
-                CoopScript.Log($"host world: asking {link.NameOf(_host)} for their world");
+                CoopScript.Log(leaving
+                    ? $"host world: asking {link.NameOf(_host)} for their world (leaving {MissionProbe.RunningName})"
+                    : $"host world: asking {link.NameOf(_host)} for their world");
             }
             if (_g == G.Asking)
             {
@@ -247,7 +258,9 @@ namespace RDR2Coop.Mod
                 // (a guest pressed Y a minute after joining and got the join-time snapshot instead, 30 Oct; the same
                 // again, 31 Oct). Nor before our own story's autosave: a guest rejoined 1 s after taking it back, so the game
                 // saved the host's story instead and the guard threw that away.
-                if (_pending != null && Idle() && _askRecoverMs < 0 && _autosaveAt < 0) BeginSwap(link, now);
+                bool fragile = MissionProbe.InMissionScene || MissionProbe.RestartHold || MissionProbe.HostQuiet
+                    || MissionProbe.SceneSettling || MissionProbe.WeaponQuiet || MissionProbe.ReleaseTick;
+                if (_pending != null && Idle(leaving) && !fragile && _askRecoverMs < 0 && _autosaveAt < 0) BeginSwap(link, now);
             }
         }
 
@@ -601,8 +614,16 @@ namespace RDR2Coop.Mod
 
         // ---- helpers -------------------------------------------------------------------------------------------
 
-        static bool Idle() =>
-            MissionProbe.GInt(MissionRunning) == -1 && !JoinGuard.Wait(MissionProbe.InMissionScene, CutsceneGate.GameCutscene())
+        // Chapter 1 stays. Any other mission the guest brought in is on its way out, outside a cutscene
+        // and outside the checkpoint hold, so the host's story can be taken while that global is still set.
+        bool LeavingOwnMission() =>
+            !InHostStory && !Sync.OwnMissionsAsGuest && MissionProbe.RunningName != null
+            && !MissionMap.SnowChapter(MissionProbe.RunningName)
+            && !MissionProbe.InMissionScene && !MissionProbe.RestartHold && !MissionProbe.HostQuiet
+            && !MissionProbe.SceneSettling && !MissionProbe.WeaponQuiet && !MissionProbe.ReleaseTick;
+
+        static bool Idle(bool missionMayRun = false) =>
+            (missionMayRun || MissionProbe.GInt(MissionRunning) == -1) && !JoinGuard.Wait(MissionProbe.InMissionScene, CutsceneGate.GameCutscene())
             && !CAM.IS_SCREEN_FADED_OUT() && !CAM.IS_SCREEN_FADING_OUT()
             && (MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet || MissionProbe.InMissionScene || !CAM.IS_SCREEN_FADING_IN())
             && Game.Player.Character.Exists() && !ENTITY.IS_ENTITY_DEAD(Game.Player.Character.Handle)

@@ -3,6 +3,10 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.20 - protocol 13
+
+- A guest whose own save is mid-mission no longer has to reload a clean one. The herbalist camp, Mary's mission, and any other strand that is already running is asked to end, and the host's story is the one both players play. Chapter 1 in the snow is the one that stays, until Colter is over. The "load a save outside a mission" line is gone.
+
 ## 0.9.1-beta.19 - protocol 13
 
 - A mission train is on the guest's screen too. Pouring Forth Oil moved the checkpoint as the train was boarded, and that hold stopped the world scan, so only the host saw the train. The train keeps streaming through the hold, and the people on it follow once the first twenty seconds have passed. A consist the mod cannot name, such as the flatcars, is still sent as the closest train, and anyone in a carriage is on that car.

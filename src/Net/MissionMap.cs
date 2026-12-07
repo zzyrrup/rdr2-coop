@@ -47,6 +47,16 @@ namespace RDR2Coop.Net
         public static bool CompanionScript(string script) =>
             script != null && script.StartsWith("rcm_", StringComparison.OrdinalIgnoreCase);
 
+        /// <summary>
+        /// Chapter 1 in the snow. Those scripts are the whole save until Colter ends, so a guest
+        /// stays in them. A later chapter, and every companion strand, can be left so the host's
+        /// story is the one both players play.
+        /// </summary>
+        public static bool SnowChapter(string script) =>
+            script != null && (script.Equals("winter1", StringComparison.OrdinalIgnoreCase)
+                || script.Equals("winter2", StringComparison.OrdinalIgnoreCase)
+                || script.Equals("winter4", StringComparison.OrdinalIgnoreCase));
+
         public static Dictionary<string, List<MissionSlot>> Parse(IEnumerable<string> lines)
         {
             var all = new Dictionary<string, List<MissionSlot>>(StringComparer.OrdinalIgnoreCase);
