@@ -5,6 +5,7 @@ the server's relay.py together with the mod.
 
 ## Unreleased
 
+- Dual wield shows on both screens: the left-hand gun travels with the player, and a second copy of the same revolver stays in the left hand. A reload empties the clip and plays through, on foot and on a horse, so the other screen sees the animation. An older packet with no left-hand gun still reads.
 - The version reads 0.9.0-beta.8.8 and the protocol stays 13. A short cutscene read stays inside the buffer. An NPC that leaves and comes back within two minutes keeps its id. Companion play stays off unless CompanionPlay=Yes. Real bullets, adoption, and the brawl defence are in the tree (Gunfire, Melee, Adoption, Companion) and are not on the tick yet.
 - A lasso wind-up plays through on the other screen, and the catch plays once on that same person. The rope is not restarted every frame, and the person is not pinned to the stand-in. A stand-in that has fallen behind still walks to the packet, and on foot a long gap is a catch-up. The rear rider's lasso stays in the weapon list. A quiet hold does not start it.
 - A lasso spin and the throw that follows it show on the other screen, on foot and on horseback. Either rider on a shared horse can throw, and that throw shows on the other screen. A quiet hold does not start it.

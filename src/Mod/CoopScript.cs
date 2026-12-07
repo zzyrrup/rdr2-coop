@@ -39,6 +39,7 @@ namespace RDR2Coop.Mod
             public bool HasLook;
             public uint AppliedLook;
             public uint AppliedWeapon;     // the weapon their puppet holds
+            public uint AppliedOffhand;    // the left-hand gun, 0 = one gun
             public long WeaponTryMs, WeaponWaitSince = -1;
             public uint LoggedWeapon;      // diagnostics (0.9.0): said once per weapon and once for aiming
             public bool LoggedAim;
@@ -1224,6 +1225,7 @@ namespace RDR2Coop.Mod
                     r.Puppet = Puppet.Spawn(st.PedModel, ENTITY.GET_ENTITY_MODEL(me.Handle), ToGame(st.Position), st.Heading, _link.NameOf(kv.Key));
                     r.AppliedLook = 0;
                     r.AppliedWeapon = 0;
+                    r.AppliedOffhand = 0;
                     if (r.Puppet == null) continue;   // model still streaming; try next tick
                 }
                 // Their clothes, once we have them (only for the same model).
@@ -1249,10 +1251,19 @@ namespace RDR2Coop.Mod
                 r.Puppet.Tackling = (st.Pose & PoseFlags.Tackling) != 0;
                 r.Puppet.Lassoing = LassoThrow.IsLasso(st.Weapon)
                     && (st.Pose & (PoseFlags.Aiming | PoseFlags.Lassoing | PoseFlags.Hogtying | PoseFlags.Dragging)) != 0;
-                if (r.Last.Weapon != r.AppliedWeapon && now - r.WeaponTryMs > 300)
+                if ((r.Last.Weapon != r.AppliedWeapon || r.Last.Offhand != r.AppliedOffhand) && now - r.WeaponTryMs > 300)
                 {
                     r.WeaponTryMs = now;
-                    if (r.Puppet.ShowWeapon(r.Last.Weapon)) { r.AppliedWeapon = r.Last.Weapon; r.WeaponWaitSince = -1; }
+                    bool main = r.Last.Weapon == r.AppliedWeapon || r.Puppet.ShowWeapon(r.Last.Weapon);
+                    bool off = main && r.Puppet.ShowOffhand(r.Last.Weapon, r.Last.Offhand);
+                    if (main && off)
+                    {
+                        if (r.Last.Offhand != 0 && r.Last.Offhand != r.AppliedOffhand)
+                            Log($"{_link.NameOf(kv.Key)} dual wields {r.Last.Offhand:X8} with {r.Last.Weapon:X8}");
+                        r.AppliedWeapon = r.Last.Weapon;
+                        r.AppliedOffhand = r.Last.Offhand;
+                        r.WeaponWaitSince = -1;
+                    }
                     else if (r.WeaponWaitSince < 0) r.WeaponWaitSince = now;
                     else if (now - r.WeaponWaitSince > 5000) { Log($"weapon {r.Last.Weapon:X8} for {_link.NameOf(kv.Key)} not shown in 5 s (asset loaded {WEAPON._HAS_WEAPON_ASSET_LOADED(r.Last.Weapon)}, their stand-in holds {Peds.CurrentWeapon(r.Puppet.Handle):X8}); still trying"); r.WeaponWaitSince = now; }
                 }
@@ -1829,6 +1840,7 @@ namespace RDR2Coop.Mod
                 s.HorseStamina = _sentState.HorseStamina;
                 s.Wanted = _sentState.Wanted;
                 s.Weapon = _sentState.Weapon;
+                s.Offhand = _sentState.Offhand;
                 s.Shots = _sentState.Shots;
                 s.AimAt = _sentState.AimAt;
                 s.Pose = (s.Pose & ~(PoseFlags.Aiming | PoseFlags.Tackling | PoseFlags.Lassoing | PoseFlags.Hogtying | PoseFlags.Reloading | PoseFlags.Skinning | PoseFlags.Dragging)) | (_sentState.Pose & (PoseFlags.Aiming | PoseFlags.Tackling | PoseFlags.Lassoing | PoseFlags.Hogtying | PoseFlags.Reloading | PoseFlags.Skinning | PoseFlags.Dragging));
@@ -1895,6 +1907,7 @@ namespace RDR2Coop.Mod
                     }
                 }
                 catch (Exception) { }
+                s.Offhand = LassoThrow.IsLasso(s.Weapon) ? 0 : OffhandInHand(me.Handle, s.Weapon);
                 try
                 {
                     if (ReloadCue.Send(PED.IS_PED_RELOADING(me.Handle), s.Weapon))
@@ -2204,6 +2217,24 @@ namespace RDR2Coop.Mod
             uint w = 0;
             if (!WEAPON.GET_CURRENT_PED_WEAPON(ped, &w, true, 0, false)) return 0;
             return w == unarmed ? 0 : w;
+        }
+
+        // The gun in the left hand. A holstered second revolver stays on the hip
+        // (attach point 3) and is not this. Two of the same gun still count.
+        static unsafe uint OffhandInHand(int ped, uint primary)
+        {
+            try
+            {
+                bool twoHanded = primary != 0 && WEAPON._IS_WEAPON_TWO_HANDED(primary);
+                int right = WEAPON.GET_CURRENT_PED_WEAPON_ENTITY_INDEX(ped, 0);
+                int left = WEAPON.GET_CURRENT_PED_WEAPON_ENTITY_INDEX(ped, 1);
+                uint off = 0;
+                bool read = WEAPON.GET_CURRENT_PED_WEAPON(ped, &off, true, 1, false);
+                bool sidearm = read && off != 0 && WEAPON.IS_WEAPON_A_GUN(off) && WEAPON._IS_WEAPON_ONE_HANDED(off)
+                    && !WEAPON._IS_WEAPON_TWO_HANDED(off) && !WEAPON.IS_WEAPON_BOW(off);
+                return DualWield.Pick(primary, off, left != 0 && left != right, twoHanded, sidearm);
+            }
+            catch (Exception) { return 0; }
         }
 
         static bool Lunging(int ped)

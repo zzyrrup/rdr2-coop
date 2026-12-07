@@ -171,4 +171,21 @@ namespace RDR2Coop.Net
         public static bool Send(bool reloading, uint weapon) =>
             reloading && weapon != 0 && weapon != LassoThrow.Lasso && weapon != LassoThrow.Reinforced;
     }
+
+    // Two guns out at once. The left-hand gun is its own object, even when both are the same revolver.
+    public static class DualWield
+    {
+        public static uint Pick(uint primary, uint offhand, bool leftGun, bool primaryTwoHanded, bool offhandSidearm)
+        {
+            if (!leftGun || primaryTwoHanded || !offhandSidearm) return 0;
+            if (primary == 0 || offhand == 0) return 0;
+            if (primary == LassoThrow.Lasso || primary == LassoThrow.Reinforced) return 0;
+            if (offhand == LassoThrow.Lasso || offhand == LassoThrow.Reinforced) return 0;
+            return offhand;
+        }
+
+        // How long the other screen holds the reload so a steer does not cut the animation off.
+        // A pair takes longer than one gun.
+        public static int ReloadMs(bool dual) => dual ? 3600 : 2600;
+    }
 }

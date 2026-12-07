@@ -193,6 +193,8 @@ namespace RDR2Coop.Net
         // Sent after the horse cores. 0 = not wanted, or an older packet that stopped before this byte.
         public byte Wanted;
         public bool WantedKnown;
+        // Sent after Wanted. 0 = one gun, or an older packet. The left-hand gun when they dual wield.
+        public uint Offhand;
 
         public bool Mounted => (Flags & StateFlags.Mounted) != 0;
         public bool Dead => (Flags & StateFlags.Dead) != 0;
@@ -623,6 +625,7 @@ namespace RDR2Coop.Net
             w.Write(s.HorseHealth);
             w.Write(s.HorseStamina);
             w.Write(s.Wanted);
+            w.Write(s.Offhand);
         }
 
         static PlayerState ReadState(BinaryReader r)
@@ -662,6 +665,7 @@ namespace RDR2Coop.Net
                 if (r.BaseStream.Length - r.BaseStream.Position >= 1) s.HorseHealth = r.ReadByte();  // absent before the horse cores
                 if (r.BaseStream.Length - r.BaseStream.Position >= 1) s.HorseStamina = r.ReadByte();
                 if (r.BaseStream.Length - r.BaseStream.Position >= 1) { s.Wanted = r.ReadByte(); s.WantedKnown = true; }
+                if (r.BaseStream.Length - r.BaseStream.Position >= 4) s.Offhand = r.ReadUInt32();   // absent before the offhand gun
             }
             return s;
         }

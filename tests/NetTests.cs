@@ -2204,6 +2204,7 @@ static class NetTests
             HorseHealth = PossePlay.HorseVitals.Pack(0.5f),
             HorseStamina = PossePlay.HorseVitals.Pack(1f),
             Wanted = 40,
+            Offhand = 0x169F59F7,
         };
         var bytes = Protocol.State(s);
         var p = Protocol.Read(bytes, bytes.Length);
@@ -2223,31 +2224,34 @@ static class NetTests
         Check(r.HorseHealth == PossePlay.HorseVitals.Pack(0.5f) && r.HorseStamina == PossePlay.HorseVitals.Pack(1f)
               && PossePlay.HorseVitals.Core(r.HorseHealth) > 0 && PossePlay.HorseVitals.Core(r.HorseStamina) == 100, "horse health and stamina");
         Check(r.Wanted == 40 && r.WantedKnown, "wanted score");
+        Check(r.Offhand == 0x169F59F7, "left-hand gun");
         Check(PossePlay.HorseVitals.Pack(0f) == 1 && PossePlay.HorseVitals.Core(0) == 0, "an empty bar is sent, an old packet is not");
-        var noWanted = Protocol.Read(bytes, bytes.Length - 1);
-        Check(noWanted != null && noWanted.State.HorseStamina == PossePlay.HorseVitals.Pack(1f) && noWanted.State.Wanted == 0 && !noWanted.State.WantedKnown, "a state without the wanted byte leaves it clear");
-        var noHorse = Protocol.Read(bytes, bytes.Length - 3);
+        var noOffhand = Protocol.Read(bytes, bytes.Length - 4);
+        Check(noOffhand != null && noOffhand.State.Wanted == 40 && noOffhand.State.WantedKnown && noOffhand.State.Offhand == 0, "a state without the offhand gun leaves it empty");
+        var noWanted = Protocol.Read(bytes, bytes.Length - 5);
+        Check(noWanted != null && noWanted.State.HorseStamina == PossePlay.HorseVitals.Pack(1f) && noWanted.State.Wanted == 0 && !noWanted.State.WantedKnown && noWanted.State.Offhand == 0, "a state without the wanted byte leaves it clear");
+        var noHorse = Protocol.Read(bytes, bytes.Length - 7);
         Check(noHorse != null && noHorse.State.Drunk == 128 && noHorse.State.HorseHealth == 0 && noHorse.State.HorseStamina == 0 && noHorse.State.Wanted == 0, "a state without the horse cores reads them as 0");
-        var noDrunk = Protocol.Read(bytes, bytes.Length - 4);   // the packet from before the drunk byte
+        var noDrunk = Protocol.Read(bytes, bytes.Length - 8);   // the packet from before the drunk byte
         Check(noDrunk != null && noDrunk.State.Honor == HonorTag.Pack(6) && noDrunk.State.Drunk == 0, "a state without drunk reads it as 0");
-        var noHonor = Protocol.Read(bytes, bytes.Length - 5);   // the packet from before the honor byte
+        var noHonor = Protocol.Read(bytes, bytes.Length - 9);   // the packet from before the honor byte
         Check(noHonor != null && noHonor.State.VehicleOwner == 2 && noHonor.State.Honor == 0, "a state without honor reads it as 0");
-        var v080 = Protocol.Read(bytes, bytes.Length - 6);   // a 0.8.0 - 0.9.0-beta.8 state: no vehicle owner on the end
+        var v080 = Protocol.Read(bytes, bytes.Length - 10);   // a 0.8.0 - 0.9.0-beta.8 state: no vehicle owner on the end
         Check(v080 != null && v080.State.RidingWith == 3 && v080.State.VehicleOwner == 0, "a state without the vehicle owner reads it as 0");
         Near(r.AimAt.Z, 120.5f, "aim point");
         // A state from 0.7.1 (weapon, no pose block) reads with default poses.
-        var v071 = Protocol.Read(bytes, bytes.Length - 34);
-        Check(v071 != null && v071.State.Weapon == 0x169F59F7 && v071.State.Pose == PoseFlags.None && v071.State.Carrying == 0, "0.7.1 state");
+        var v071 = Protocol.Read(bytes, bytes.Length - 38);
+        Check(v071 != null && v071.State.Weapon == 0x169F59F7 && v071.State.Pose == PoseFlags.None && v071.State.Carrying == 0 && v071.State.Offhand == 0, "0.7.1 state");
         // A state from before 0.7.1 (no weapon on the end) still reads, with empty hands.
-        var old = Protocol.Read(bytes, bytes.Length - 34 - 4);
-        Check(old != null && old.State.Seq == 42 && old.State.Weapon == 0, "old state without the weapon");
+        var old = Protocol.Read(bytes, bytes.Length - 38 - 4);
+        Check(old != null && old.State.Seq == 42 && old.State.Weapon == 0 && old.State.Offhand == 0, "old state without the weapon");
     }
 
     static void RejectsGarbage()
     {
         Check(Protocol.Read(new byte[] { 1, 2, 3, 4, 5, 6 }, 6) == null, "bad magic");
         var bytes = Protocol.State(At(1, 5));
-        Check(Protocol.Read(bytes, bytes.Length - 30 - 4 - 3 - 2 - 1) == null, "truncated state");   // into the fields every version sends (the weapon on the end is optional)
+        Check(Protocol.Read(bytes, bytes.Length - 4 - 30 - 4 - 3 - 2 - 1) == null, "truncated state");   // into the fields every version sends (the weapon and the offhand on the end are optional)
         var hello = Protocol.Hello("Alice", false);
         Check(Protocol.Read(hello, hello.Length - 2) == null, "truncated name");
         var bad = (byte[])hello.Clone();
@@ -2485,6 +2489,11 @@ static class NetTests
         Check(!HogtieBind.Send(LassoThrow.Lasso, false) && !HogtieBind.Send(1, true), "a loose rope or another weapon is not a hogtie");
         Check(ReloadCue.Send(true, 0x169F59F7) && !ReloadCue.Send(false, 0x169F59F7), "a gun that is reloading is sent");
         Check(!ReloadCue.Send(true, 0) && !ReloadCue.Send(true, LassoThrow.Lasso) && !ReloadCue.Send(true, LassoThrow.Reinforced), "empty hands and a lasso are not a reload");
+        Check(DualWield.Pick(0x169F59F7, 0x169F59F7, true, false, true) == 0x169F59F7, "two of the same revolver are still dual wield");
+        Check(DualWield.Pick(0x169F59F7, 0x0797FBF5, true, false, true) == 0x0797FBF5, "a different left-hand gun is sent");
+        Check(DualWield.Pick(0x169F59F7, 0x169F59F7, false, false, true) == 0 && DualWield.Pick(0x169F59F7, 0x169F59F7, true, true, true) == 0, "no left gun, or a rifle, is not dual wield");
+        Check(DualWield.Pick(LassoThrow.Lasso, 0x169F59F7, true, false, true) == 0 && DualWield.Pick(0x169F59F7, LassoThrow.Lasso, true, false, false) == 0, "a lasso is not a second gun");
+        Check(DualWield.ReloadMs(false) == 2600 && DualWield.ReloadMs(true) == 3600, "a pair reloads longer than one gun");
         Check(BrawlStrike.Again(1000, 0) && BrawlStrike.Again(1000, 200) && !BrawlStrike.Again(1000, 500), "the hold is sent again while it lasts");
         Check(PossePlay.IsLabelKey("SAL1_RIDE_LN1") && !PossePlay.IsLabelKey("You sure about this?"), "a dialogue key is not the sentence");
         Check(PossePlay.Spoken("SAL1_RIDE_LN1", "You sure about this, Arthur?") == "cap You sure about this, Arthur?", "the key becomes the spoken line");

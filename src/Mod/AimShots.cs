@@ -400,18 +400,26 @@ namespace RDR2Coop.Mod
             uint held = Peds.CurrentWeapon(ped);
             if (held == 0 || !WEAPON.IS_WEAPON_A_GUN(held) || WEAPON.IS_WEAPON_BOW(held)) return;
 
-            int gun = WEAPON.GET_CURRENT_PED_WEAPON_ENTITY_INDEX(ped, 0);
-            int muzzle = Peds.Exists(gun) ? ENTITY.GET_ENTITY_BONE_INDEX_BY_NAME(gun, "Gun_Muzzle") : -1;
-            if (muzzle >= 0)
-            {
-                // On the gun, unturned: it points the way the barrel does (the gun's X axis).
-                var at = ENTITY.GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS(gun, ENTITY.GET_WORLD_POSITION_OF_ENTITY_BONE(gun, muzzle));
-                GRAPHICS.USE_PARTICLE_FX_ASSET("core");
-                GRAPHICS.START_PARTICLE_FX_NON_LOOPED_ON_ENTITY(Flash(held), gun, at, new Vector3(), 1f, false, false, false);
-            }
+            int gun = FlashGun(ped, 0, held);
+            int left = WEAPON.GET_CURRENT_PED_WEAPON_ENTITY_INDEX(ped, 1);
+            if (s.Offhand != 0 && left != 0 && left != gun)
+                FlashGun(ped, 1, s.Offhand);
             _soundsAsked = true;
             // shortcut: one sound per name plays at a time, so fast fire drops some; play them by sound id if testers notice.
-            if (AUDIO.PREPARE_SOUNDSET(ShotSounds, false)) AUDIO.PLAY_SOUND_FROM_ENTITY(ShotSound, muzzle >= 0 ? gun : ped, ShotSounds, false, 0, 0);
+            if (AUDIO.PREPARE_SOUNDSET(ShotSounds, false)) AUDIO.PLAY_SOUND_FROM_ENTITY(ShotSound, gun != 0 ? gun : ped, ShotSounds, false, 0, 0);
+        }
+
+        // A muzzle flash on that hand's gun. Returns the gun entity, or 0.
+        static int FlashGun(int ped, int attachPoint, uint weapon)
+        {
+            int gun = WEAPON.GET_CURRENT_PED_WEAPON_ENTITY_INDEX(ped, attachPoint);
+            int muzzle = Peds.Exists(gun) ? ENTITY.GET_ENTITY_BONE_INDEX_BY_NAME(gun, "Gun_Muzzle") : -1;
+            if (muzzle < 0 || weapon == 0) return gun;
+            // On the gun, unturned: it points the way the barrel does (the gun's X axis).
+            var at = ENTITY.GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS(gun, ENTITY.GET_WORLD_POSITION_OF_ENTITY_BONE(gun, muzzle));
+            GRAPHICS.USE_PARTICLE_FX_ASSET("core");
+            GRAPHICS.START_PARTICLE_FX_NON_LOOPED_ON_ENTITY(Flash(weapon), gun, at, new Vector3(), 1f, false, false, false);
+            return gun;
         }
 
         // The game's own muzzle flashes ("core" effects).
