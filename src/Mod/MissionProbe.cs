@@ -15,7 +15,11 @@ namespace RDR2Coop.Mod
         internal static readonly string[] Names =
         {
             "winter1", "winter2", "winter4", "mudtown1", "mudtown2", "mudtown3", "mudtown3b", "mudtown4", "mudtown5",
-            "mary1", "mary3", "saloon1", "utopia1", "utopia2", "sean1", "bounty1", "reverend1", "hunting1", "feud1",
+            "mary1", "mary3", "saloon1", "utopia1", "utopia2", "sean1", "bounty1", "reverend1", "hunting1",
+            // A Fisher of Men. Jack's ride starts fishing_core, and that script is also the
+            // free-roam fishing activity. Named here, the mission stays one shared story
+            // instead of each game keeping its own world for the whole trip.
+            "rcm_abigail11", "feud1",
             "grays1", "grays2", "grays3", "braithwaites1", "braithwaites2", "braithwaites3", "trelawny1",
             "mob1", "mob2", "mob3", "mob4", "mob5", "odriscolls1", "odriscolls3", "odriscolls4", "odriscolls5",
             "industry1", "industry3", "saint_denis1", "susan1", "guama1", "guama2", "guama3", "fussar1", "fussar2",

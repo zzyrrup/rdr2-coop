@@ -3,6 +3,10 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.10 - protocol 13
+
+- A Fisher of Men (the Jack Marston mission, script rcm_abigail11) is a story mission. The objective, the dialogue, and the score stay with the host, and the fishing rod no longer splits the two games into separate worlds.
+
 ## 0.9.1-beta.9 - protocol 13
 
 - Dual wield shows on both screens: the left-hand gun travels with the player, and a second copy of the same revolver stays in the left hand. Shots alternate between the two guns. A reload empties the clip and plays through, on foot and on a horse. An older packet with no left-hand gun still reads.
