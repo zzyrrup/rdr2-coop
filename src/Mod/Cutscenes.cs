@@ -317,12 +317,12 @@ namespace RDR2Coop.Mod
             bool atStart = begun <= 3f;
             // Time back at the opening, after she was already past it, is a new start
             // of this label only. A resend, a reconnect, or a late packet past 3s is not.
-            bool restart = atStart && _wasLate && _played == _last.Label;
+            bool restart = _scene == 0 && atStart && _wasLate && _played == _last.Label;
             if (restart) { _played = null; _failedLabel = null; _saidReplay = false; }
             _wasLate = !atStart;
             _sawStart = atStart;
             if (_failedLabel == _last.Label && !restart) return;
-            if (_scene == 0 && begun > 3f)
+            if (_scene == 0 && !JoinLate(_last.Label, begun))
             {
                 if (_played != _last.Label)
                 {
@@ -377,9 +377,29 @@ namespace RDR2Coop.Mod
             // says "NormalStart", 5.7 s, from 1 s on); only when ours ends first do we go on to the host's current one.
             foreach (var n in _last.Next.Concat(new[] { _last.List }))
                 if (n != _playing && _requested.Add(n)) ANIMSCENE.REQUEST_ANIM_SCENE_PLAY_LIST(_scene, n);
+            // The settle notice says NormalStart. Once the real list arrives, take it.
+            // A later list is the host's choice. NormalStart after the opening is the slot
+            // being rewritten. Switching lists early was cutting the guest's audio.
+            if (_playing != _last.List && !string.IsNullOrEmpty(_last.List)
+                && _last.List != "NormalStart"
+                && ANIMSCENE._IS_ANIM_SCENE_PLAYBACK_LIST_PHASE_LOADED(_scene, _last.List))
+            {
+                ANIMSCENE.SET_ANIM_SCENE_PLAY_LIST(_scene, _last.List, true);
+                _playing = _last.List;
+                _endedMs = -1;
+                CoopScript.Log($"cutscene: {_label} onto '{_playing}' (the host's choice)");
+            }
+            else if (_playing != _last.List && !string.IsNullOrEmpty(_last.List)
+                && ANIMSCENE._GET_ANIM_SCENE_TIME(_scene) < 2f
+                && ANIMSCENE._IS_ANIM_SCENE_PLAYBACK_LIST_PHASE_LOADED(_scene, _last.List))
+            {
+                ANIMSCENE.SET_ANIM_SCENE_PLAY_LIST(_scene, _last.List, true);
+                _playing = _last.List;
+                CoopScript.Log($"cutscene: {_label} onto '{_playing}' (the list from the settle was a placeholder)");
+            }
             if (ANIMSCENE.IS_ANIM_SCENE_FINISHED(_scene, false) || ANIMSCENE.HAS_ANIM_SCENE_EXITED(_scene, false))
             {
-                string next = _last.Next.Concat(new[] { _last.List }).FirstOrDefault(n => n != _playing && ANIMSCENE._IS_ANIM_SCENE_PLAYBACK_LIST_PHASE_LOADED(_scene, n));
+                string next = _last.Next.Concat(new[] { _last.List }).FirstOrDefault(n => n != _playing && n != "NormalStart" && ANIMSCENE._IS_ANIM_SCENE_PLAYBACK_LIST_PHASE_LOADED(_scene, n));
                 if (next != null && _endedMs < 0)
                 {
                     ANIMSCENE.SET_ANIM_SCENE_PLAY_LIST(_scene, next, true);
@@ -390,7 +410,13 @@ namespace RDR2Coop.Mod
                 }
                 if (_endedMs < 0) _endedMs = now;   // the host's next list may still be on its way
                 if (now - _endedMs > 3000)
-                    Release($"it ended at {ANIMSCENE._GET_ANIM_SCENE_TIME(_scene):0.0} s ('{_playing}'), the host's is at {hostTime:0.0} s ('{_last.List}')");
+                {
+                    float our = ANIMSCENE._GET_ANIM_SCENE_TIME(_scene);
+                    // The host is still in the next beat. Don't cut the audio yet.
+                    if (now - _lastAtMs < 4000 && hostTime > our + 1.5f && now - _endedMs < 20000)
+                        return;
+                    Release($"it ended at {our:0.0} s ('{_playing}'), the host's is at {hostTime:0.0} s ('{_last.List}')");
+                }
                 return;
             }
             float rate = CutsceneMsg.Rate(hostTime, ANIMSCENE._GET_ANIM_SCENE_TIME(_scene));
@@ -515,7 +541,7 @@ namespace RDR2Coop.Mod
             try
             {
                 if (!ANIMSCENE.DOES_ANIM_SCENE_EXIST(scene) || !_droppedScenes.Add(scene)) return;
-                ANIMSCENE.FADE_ANIM_SCENE_AUDIO_OUT(scene, 0f);
+                // Abort the extra scene. Fading its audio at 0 also ducked the scene the guest is watching.
                 ANIMSCENE.ABORT_ANIM_SCENE(scene, false);
                 ANIMSCENE._DELETE_ANIM_SCENE(scene);
                 CoopScript.Log("cutscene: stopped the guest's own scene");
@@ -583,6 +609,16 @@ namespace RDR2Coop.Mod
             _parked = false;
             KeepPlace = false;
             _saidPark = false;
+        }
+
+        // A story scene joined a few seconds in still plays. Past 12 s is one we were not there for,
+        // except a short debt scene, which is still worth starting.
+        static bool JoinLate(string label, float begun)
+        {
+            if (begun <= 12f) return true;
+            if (begun > 80f || string.IsNullOrEmpty(label)) return false;
+            string s = label.ToLowerInvariant();
+            return s.Contains("down") || s.Contains("debt") || s.Contains("lend");
         }
 
         public void Stop(string why)

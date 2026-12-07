@@ -91,7 +91,7 @@ namespace RDR2Coop.Mod
         bool _menuLater, _menuWaitSaid, _notSendingSaid, _shopOpen, _atDoor, _wasDrinking, _wasEating, _wasSmoke, _wasGuitar;
         Vector3 _doorPos;
         float _doorHeading;
-        uint _drink, _eat, _smoke, _guitar;
+        uint _drink, _eat, _smoke, _guitar, _crouchInspect;
         string _status = "";
         int _callAt;
         string _callWhere = "";
@@ -1391,7 +1391,10 @@ namespace RDR2Coop.Mod
                 // Their horse's saddle is the look already on the horse packet. The outfit
                 // is the one already on their horse in the world snapshot, and only that.
                 int horse = r.Puppet.HorseHandle;
-                bool scene = hold || Cutscenes.Playing || MissionProbe.ReleaseTick;
+                bool quietScene = MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet
+                    || MissionProbe.ReleaseTick || Cutscenes.Playing;
+                bool horseInScene = horse != 0 && Cutscenes.Scripted.Contains(horse);
+                bool scene = quietScene || horseInScene;
                 if (!scene && horse != 0)
                 {
                     var world = _bubbleMode ? (_bubbleMirrors.TryGetValue(kv.Key, out var bm) ? bm : null)
@@ -1863,12 +1866,20 @@ namespace RDR2Coop.Mod
             if (float.IsNaN(drunk) || drunk < 0f) drunk = 0f;
             if (drunk > 1f) drunk = 1f;
             s.Drunk = (byte)(drunk * 255f);
-            bool horseHeld = MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet
-                || MissionProbe.InMissionScene || MissionProbe.ReleaseTick;
+            bool quietHorse = MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet || MissionProbe.ReleaseTick;
+            bool horseHeld = quietHorse || MissionProbe.InMissionScene;
             if (horseHeld)
             {
-                s.HorseHealth = _sentState.HorseHealth;
-                s.HorseStamina = _sentState.HorseStamina;
+                if (!quietHorse && (s.Flags & StateFlags.Mounted) != 0 && horse != null && horse.Exists())
+                {
+                    s.HorseHealth = HorseByte(horse.Handle, true);
+                    s.HorseStamina = HorseByte(horse.Handle, false);
+                }
+                else
+                {
+                    s.HorseHealth = _sentState.HorseHealth;
+                    s.HorseStamina = _sentState.HorseStamina;
+                }
                 s.Wanted = _sentState.Wanted;
                 s.Weapon = _sentState.Weapon;
                 s.Offhand = _sentState.Offhand;
@@ -1934,9 +1945,17 @@ namespace RDR2Coop.Mod
                     int loot = PED.GET_PED_LOOT_STATUS_MP(me.Handle);
                     if (loot >= 1 && loot <= 3)
                     {
-                        s.Pose |= PoseFlags.Skinning;
                         int target = PED.GET_LOOTING_PICKUP_TARGET_ENTITY(me.Handle);
-                        if (target != 0 && Peds.Exists(target)) s.AimAt = ToNet(Peds.Position(target));
+                        if (target != 0 && ENTITY.IS_ENTITY_A_PED(target))
+                        {
+                            s.Pose |= PoseFlags.Skinning;
+                            if (Peds.Exists(target)) s.AimAt = ToNet(Peds.Position(target));
+                        }
+                        else if (s.Scenario == 0)
+                        {
+                            if (_crouchInspect == 0) _crouchInspect = MISC.GET_HASH_KEY("WORLD_HUMAN_CROUCH_INSPECT");
+                            s.Scenario = _crouchInspect;
+                        }
                     }
                 }
                 catch (Exception) { }

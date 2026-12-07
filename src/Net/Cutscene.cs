@@ -72,12 +72,14 @@ namespace RDR2Coop.Net
 
         static bool Name(string s, int max) => s.Length > 0 && s.Length <= max && s.All(c => c == '_' || c == '-' || c == '^' || c < 128 && char.IsLetterOrDigit(c));   // Horse_01^1
 
-        /// <summary>How fast our copy plays to catch the host's up: a second behind runs 1.5x, ahead runs slower;
-        /// within 0.15 s it's 1. hostTime is the host's time now (its last report plus the time since).</summary>
+        /// <summary>How fast our copy plays. Slowing it, or running it at 3x, is what chops the guest's
+        /// audio. Close or ahead stays at 1. A little behind is barely faster. Far behind is still a voice.</summary>
         public static float Rate(float hostTime, float ourTime)
         {
             float d = hostTime - ourTime;
-            return Math.Abs(d) < 0.15f ? 1f : Math.Max(0.25f, Math.Min(3f, 1f + d * 0.5f));
+            if (d <= 0.4f) return 1f;
+            if (d < 2f) return 1.05f;
+            return 1.12f;
         }
     }
 }

@@ -3,6 +3,14 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.14 - protocol 13
+
+- A guest cutscene keeps a steady voice. The playback no longer slows down or runs at triple speed to chase the host, and stopping the guest's extra scene no longer ducks the scene they are watching. A scene joined a few seconds in still plays. The host's next list is taken when it is loaded, and a placeholder list does not cut the audio.
+- A player's horse keeps sending its cores through a mission, and the other screen keeps writing them. A quiet restart still waits.
+- Picking a plant plays the crouch on the other screen. Searching a body still plays the loot on that body.
+- A stand-in that kept the default Cattleman drops it and shows the gun that player is holding.
+- An ambush or a random encounter still has a slot beside a story mission, so its people are not dropped to make room.
+
 ## 0.9.1-beta.13 - protocol 13
 
 - A mission ped's scenario is the same scenario on the other screen, at the same spot. Fishing, a chair, a chore, a piano: the hash the owner is playing is the one the copy plays. A stopped mission ped is put on the owner's mark instead of being given a new walk. A ped the seat list says is in a wagon is sitting on the owner's screen as well as the guest's.

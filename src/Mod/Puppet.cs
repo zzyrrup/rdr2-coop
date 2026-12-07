@@ -116,6 +116,14 @@ namespace RDR2Coop.Mod
             WEAPON.SET_PED_INFINITE_AMMO(_ped, true, weapon);
             WEAPON.SET_CURRENT_PED_WEAPON(_ped, weapon, force, 0, false, false);
             WEAPON.SET_PED_CURRENT_WEAPON_VISIBLE(_ped, true, false, false, false);
+            // The stand-in keeps the game's Cattleman when the gun we asked for did not take the hand.
+            uint stuck = Peds.CurrentWeapon(_ped);
+            if (stuck != weapon && stuck != 0 && stuck != unarmed)
+            {
+                WEAPON.REMOVE_WEAPON_FROM_PED(_ped, stuck, true, 0);
+                WEAPON.SET_CURRENT_PED_WEAPON(_ped, weapon, true, 0, false, false);
+                WEAPON.SET_PED_CURRENT_WEAPON_VISIBLE(_ped, true, false, false, false);
+            }
             if (Peds.CurrentWeapon(_ped) == weapon)
             {
                 if (_equipMisses > 0) CoopScript.Log($"stand-in weapons: {weapon:X8} in hand after {_equipMisses} miss(es)");
@@ -797,7 +805,7 @@ namespace RDR2Coop.Mod
             }
             else _mounting = false;
             int me = PLAYER.PLAYER_PED_ID();
-            if (!hold) ApplyHorse(s);
+            if (!MissionProbe.ReleaseTick && !MissionProbe.HostQuiet) ApplyHorse(s);
             bool carrying = PED.IS_PED_ON_MOUNT(me) && PED.GET_MOUNT(me) == _horse;
             if (carrying != _carrying)
             {

@@ -14,7 +14,7 @@ namespace RDR2Coop.Mod
 {
     sealed class MissionRoles
     {
-        const int EveryMs = 1000, Piece = 16384, MaxSlots = 32768, MaxScripts = 6;
+        const int EveryMs = 1000, Piece = 16384, MaxSlots = 32768, MaxScripts = 8;
         static readonly Dictionary<int, MissionRole> _roles = new Dictionary<int, MissionRole>();
         static readonly Dictionary<int, string[]> _names = new Dictionary<int, string[]>();   // handle -> its slot's cutscene part names
         Dictionary<uint, string> _mapped;   // script name hash -> name, for every script the map knows
