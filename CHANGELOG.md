@@ -3,6 +3,10 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.17 - protocol 13
+
+- The host no longer gives a stand-in a new weapon in the twenty seconds after a story cutscene. That give, a knife just after MUD3B_INT, closed her game at 8:35 PM. The aim read on the owned-area tick waits out the same window.
+
 ## 0.9.1-beta.16 - protocol 13
 
 - The person in your sights is shared, out along the aim, including a partner who is aiming. A story ally stands with every player and still fights the mission's enemies. A partner who is down stays on the ground instead of being stood up and dropped again.

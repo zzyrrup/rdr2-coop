@@ -91,7 +91,8 @@ namespace RDR2Coop.Mod
             var focus = new List<Vec3>();
             try
             {
-                if (PLAYER.IS_PLAYER_FREE_AIMING(PLAYER.PLAYER_ID()) || PED.IS_PED_SHOOTING(meH))
+                if (!MissionProbe.QuietNatives && !MissionProbe.WeaponQuiet
+                    && (PLAYER.IS_PLAYER_FREE_AIMING(PLAYER.PLAYER_ID()) || PED.IS_PED_SHOOTING(meH)))
                 {
                     var look = Aim.Along(CoopScript.ToNet(CAM.GET_GAMEPLAY_CAM_COORD()), CoopScript.ToNet(CAM.GET_GAMEPLAY_CAM_ROT(2)), 90f);
                     if (Vec3.Distance(look, CoopScript.ToNet(me.Position)) > 8f) focus.Add(look);

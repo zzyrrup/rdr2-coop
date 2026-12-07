@@ -54,6 +54,15 @@ namespace RDR2Coop.Mod
         // A few seconds after a story scene: handles in the mission script are still
         // being torn down. Asking the game about them is the access violation.
         public static bool SceneSettling => _settleUntil != 0 && unchecked(Environment.TickCount - _settleUntil) < 0;
+        // Giving a stand-in a weapon in the seconds after a story scene closed the host
+        // (MUD3B_INT, the knife in Cruzzy's hand, 8:35 PM). The give waits this out.
+        public static bool WeaponQuiet => _weaponQuietUntil != 0 && unchecked(Environment.TickCount - _weaponQuietUntil) < 0;
+        static int _weaponQuietUntil;
+        static void HoldWeapons()
+        {
+            int until = Environment.TickCount + 20000;
+            if (_weaponQuietUntil == 0 || unchecked(until - _weaponQuietUntil) > 0) _weaponQuietUntil = until;
+        }
         // The frame a story script starts or stops. A checkpoint retry is that frame,
         // and the rest of the tick on it closed both games.
         public static bool RestartHold => _restartUntil != 0 && unchecked(Environment.TickCount - _restartUntil) < 0;
@@ -179,6 +188,7 @@ namespace RDR2Coop.Mod
                 Scene = 0;
                 SceneLabel = null;
                 _settleUntil = Environment.TickCount + 5000;
+                HoldWeapons();
                 if (_lastScene != null) CoopScript.Log($"story cutscene over: {_lastScene}");
                 _lastScene = null;
                 CoopScript.StartTrace();
@@ -273,6 +283,7 @@ namespace RDR2Coop.Mod
             SceneLabel = label;
             if (label != _lastScene)
             {
+                if (label == null && _lastScene != null) HoldWeapons();
                 CoopScript.Log(label != null ? $"story cutscene playing: {label}" : $"story cutscene over: {_lastScene}");
                 CoopScript.StartTrace();   // missions start and end around cutscenes: trace those moments too
                 _lastScene = label;

@@ -1306,12 +1306,13 @@ namespace RDR2Coop.Mod
                     Log($"{_link.NameOf(kv.Key)}'s look applied ({r.Look.Tags.Count} pieces)");
                 }
                 // The weapon in their hand (the author: "add the showing of the weapons").
+                bool weaponQuiet = MissionProbe.QuietNatives || MissionProbe.WeaponQuiet;
                 if (r.Last.Weapon != 0 && r.Last.Weapon != r.LoggedWeapon) { r.LoggedWeapon = r.Last.Weapon; Log($"{_link.NameOf(kv.Key)} holds weapon {r.Last.Weapon:X8}"); }
-                if ((r.Last.Pose & PoseFlags.Aiming) != 0 && !r.LoggedAim) { r.LoggedAim = true; Log($"{_link.NameOf(kv.Key)} aims (weapon {r.Last.Weapon:X8}; their stand-in holds {Peds.CurrentWeapon(r.Puppet.Handle):X8})"); }
+                if (!weaponQuiet && (r.Last.Pose & PoseFlags.Aiming) != 0 && !r.LoggedAim) { r.LoggedAim = true; Log($"{_link.NameOf(kv.Key)} aims (weapon {r.Last.Weapon:X8}; their stand-in holds {Peds.CurrentWeapon(r.Puppet.Handle):X8})"); }
                 r.Puppet.Tackling = (st.Pose & PoseFlags.Tackling) != 0;
                 r.Puppet.Lassoing = LassoThrow.IsLasso(st.Weapon)
                     && (st.Pose & (PoseFlags.Aiming | PoseFlags.Lassoing | PoseFlags.Hogtying | PoseFlags.Dragging)) != 0;
-                if ((r.Last.Weapon != r.AppliedWeapon || r.Last.Offhand != r.AppliedOffhand) && now - r.WeaponTryMs > 300)
+                if (!weaponQuiet && (r.Last.Weapon != r.AppliedWeapon || r.Last.Offhand != r.AppliedOffhand) && now - r.WeaponTryMs > 300)
                 {
                     r.WeaponTryMs = now;
                     bool main = r.Last.Weapon == r.AppliedWeapon || r.Puppet.ShowWeapon(r.Last.Weapon);
