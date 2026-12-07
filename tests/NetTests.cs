@@ -107,6 +107,7 @@ static class NetTests
         Run("cutscene notice: round trip, the host as @, odd lines and names dropped, end, catch-up rate", CutsceneNotice);
         Run("mission map: entries, ranges, roles and cutscene names parsed, odd entries dropped; the table has mudtown3", MissionMapParsed);
         Run("a playthrough: every companion strand is a shared mission, camp ambushes are not", PlaythroughScripts);
+        Run("move networks: a mission performance is named, locomotion is not, a state index round trips", MoveNetPerformances);
         Run("relay: a dropped host who prefers hosting gets the role back on rejoin, not on a first join", RelayPreferHostRejoin);
         Run("tables: our game goes out at the start, every 5 s, and as \"\" once at the end", TableNotices);
         Run("tables: the house's card players sit, play, settle and make room for a partner", TableHouseBots);
@@ -3778,6 +3779,36 @@ static class NetTests
         Check(!MissionMap.CompanionScript("beat_stranded_rider") && !MissionMap.CompanionScript("ambush_odr_hso")
             && !MissionMap.CompanionScript("winter1") && !MissionMap.CompanionScript(null),
             "a camp ambush, a random beat and a chapter mission are not companion strands");
+    }
+
+    static void MoveNetPerformances()
+    {
+        Check((byte)EntityAction.Fighting == 10 && (byte)EntityAction.Scripted == 11, "a script performance is not a fistfight");
+        Check(MoveNets.IsPerformance(CampPlay.Hash("Script_SALOON1_Drown"))
+            && MoveNets.IsPerformance(CampPlay.Hash("Script_JACK2_SuckDogVenom"))
+            && MoveNets.IsPerformance(CampPlay.Hash("script_mar5_milkcow_john"))
+            && MoveNets.IsPerformance(CampPlay.Hash("YawSweepFishing_3Dir3LeanFwdLean"))
+            && MoveNets.IsPerformance(CampPlay.Hash("TaskScriptedAnimation"))
+            && MoveNets.IsPerformance(CampPlay.Hash("TaskMotionPlaySingleAnimClip")),
+            "mission performances are named");
+        Check(!MoveNets.IsPerformance(CampPlay.Hash("LocoMotion"))
+            && !MoveNets.IsPerformance(CampPlay.Hash("PedMotion"))
+            && !MoveNets.IsPerformance(CampPlay.Hash("TaskMotionHumanLocoIdle"))
+            && !MoveNets.IsPerformance(CampPlay.Hash("TaskMotionWeaponAiming"))
+            && !MoveNets.IsPerformance(0),
+            "walking, riding and aiming stay on the movement path");
+        Check(MoveNets.Name(CampPlay.Hash("Script_SALOON1_Drown")) == "Script_SALOON1_Drown", "the hash names the network");
+        Check(MoveNets.StateIndex("Loop") == 2 && MoveNets.StateName(2) == "Loop"
+            && MoveNets.StateIndex("nope") == 0 && MoveNets.StateName(0) == null, "a state index round trips");
+        var posed = Ent(8, 8);
+        posed.Action = EntityAction.Scripted;
+        posed.Scenario = CampPlay.Hash("Script_SALOON1_Drown");
+        posed.Lassoer = MoveNets.StateIndex("Intro");
+        var w = Wire(new WorldSnapshot { Seq = 3, Entities = new System.Collections.Generic.List<EntityState> { posed } }, out var packets);
+        Check(packets.Count == 1, "one packet");
+        var back = w.Entities[0];
+        Check(back.Action == EntityAction.Scripted && back.Scenario == posed.Scenario && back.Lassoer == 1
+            && MoveNets.StateName(back.Lassoer) == "Intro", "the performance and its state survive the wire");
     }
 
     static void MissionTapeRecords()

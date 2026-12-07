@@ -45,6 +45,9 @@ namespace RDR2Coop.Mod
             public bool? Guarded;        // can't be hurt here (the owner's horse, a mission ally); null: not set yet
             public EntityAction Action;
             public uint Scenario;
+            public bool Frozen;          // the copy is held where the owner's script froze it
+            public byte NetState;        // the move-network state last asked for
+            public bool ActionReady;     // combat-ready stance, the owner's action mode
             public bool Bound;           // migration: our own real ped, driven after the stream's copy — never deleted here
             public int OldMaxHealth;     // ... its real health pool, back on it when the loan ends
             public readonly Gunfire Fire = new Gunfire();   // its shots as real 0-damage bullets
@@ -668,6 +671,13 @@ namespace RDR2Coop.Mod
             if (fighting && Peds.Position(m.Ped).DistanceTo(CoopScript.ToGame(snap.Position)) > Peds.TeleportDistance)
                 ENTITY._SET_ENTITY_COORDS_AND_HEADING(m.Ped, CoopScript.ToGame(snap.Position), snap.Heading, false, false, false);
             if (now < m.BusyUntilMs) return;   // let the shots finish; a seated ped already returned
+            bool combatReady = (e.Flags & (EntityFlags.Hostile | EntityFlags.Shooting)) != 0 || e.Aim != 0;
+            if (combatReady != m.ActionReady)
+            {
+                m.ActionReady = combatReady;
+                try { PED.SET_PED_USING_ACTION_MODE(m.Ped, combatReady, -1, combatReady ? "DEFAULT_ACTION" : ""); }
+                catch { }
+            }
             if (ActOut(m, e, puppets, now)) return;
 
             // A fistfight in the owner's game: swing here too, without hurting this player.
@@ -986,17 +996,63 @@ namespace RDR2Coop.Mod
         // off the ground: our own seat or prop of any kind right there if there is one, else standing on the ground.
         internal static void PlayScenario(int ped, uint scenario, Vector3 at, float heading)
         {
-            // A chair or a tent floor sits above the terrain probe. Dropping the ped to the
-            // ground and skipping the scene left the camp standing in a pile while the host's
-            // people were still sitting. Use the seat if one is here; otherwise play it where she is.
+            // The same scenario the owner is in, at the same spot. Every mission uses this
+            // path: fishing, a chair, a piano, a camp chore. The hash is the owner's.
+            if (scenario != 0)
+            {
+                ENTITY._SET_ENTITY_COORDS_AND_HEADING(ped, at, heading, false, false, false);
+                TASK.TASK_START_SCENARIO_AT_POSITION(ped, scenario, at, heading, -1, false, true, null, 0f, false);
+                return;
+            }
             if (TASK.DOES_SCENARIO_EXIST_IN_AREA(at, 1.5f, true, 0, false))
             {
                 TASK.TASK_USE_NEAREST_SCENARIO_TO_COORD_WARP(ped, at, 1.5f, -1, true, false, false, false);
                 return;
             }
-            bool hold = MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet || MissionProbe.InMissionScene;
-            ENTITY._SET_ENTITY_COORDS_AND_HEADING(ped, hold ? at : OnGround(at), heading, false, false, false);
+            ENTITY._SET_ENTITY_COORDS_AND_HEADING(ped, at, heading, false, false, false);
             TASK.TASK_STAND_STILL(ped, -1);
+        }
+
+        // The owner's script performance. A named move network is started as that network,
+        // then moved into the same state. A frozen ped, or a clip the game will not name,
+        // is held on the owner's mark so a walk task cannot replace it.
+        static void ShowScripted(Mirror m, EntityState e, Vector3 at, bool changed)
+        {
+            string name = e.Scenario != 0 ? MoveNets.Name(e.Scenario) : null;
+            if (name != null)
+            {
+                bool live = false;
+                try { live = TASK.IS_TASK_MOVE_NETWORK_ACTIVE(m.Ped); } catch { }
+                if (changed || !live)
+                {
+                    STREAMING.REQUEST_MOVE_NETWORK_DEF(name);
+                    if (STREAMING.HAS_MOVE_NETWORK_DEF_LOADED(name))
+                        TASK.TASK_MOVE_NETWORK_BY_NAME(m.Ped, name, 1f, false, "", 0);
+                }
+                if (e.Lassoer != 0 && e.Lassoer != m.NetState)
+                {
+                    string state = MoveNets.StateName(e.Lassoer);
+                    try
+                    {
+                        if (state != null && TASK.IS_TASK_MOVE_NETWORK_READY_FOR_TRANSITION(m.Ped))
+                        {
+                            TASK.REQUEST_TASK_MOVE_NETWORK_STATE_TRANSITION(m.Ped, state);
+                            m.NetState = e.Lassoer;
+                        }
+                    }
+                    catch { }
+                }
+                if (Peds.Position(m.Ped).DistanceTo(at) > 1.5f)
+                    ENTITY._SET_ENTITY_COORDS_AND_HEADING(m.Ped, at, e.Heading, false, false, false);
+                return;
+            }
+            try
+            {
+                if (!m.Frozen) { ENTITY.FREEZE_ENTITY_POSITION(m.Ped, true); m.Frozen = true; }
+            }
+            catch { }
+            if (Peds.Position(m.Ped).DistanceTo(at) > 0.35f)
+                ENTITY._SET_ENTITY_COORDS_AND_HEADING(m.Ped, at, e.Heading, false, false, false);
         }
 
         // The ground under a point (searching from a little above it), else the point.
@@ -1150,7 +1206,7 @@ namespace RDR2Coop.Mod
             if (action == EntityAction.Lassoed && !Sync.Lasso) action = EntityAction.None;
             // Some scenarios walk about (carrying, patrolling): just follow those.
             if (action == EntityAction.Scenario && e.Velocity.Length > 0.6f) action = EntityAction.None;
-            uint scenario = action == EntityAction.Scenario ? e.Scenario : 0;
+            uint scenario = (action == EntityAction.Scenario || action == EntityAction.Scripted) ? e.Scenario : 0;
             bool changed = action != m.Action || scenario != m.Scenario;
             if (changed)
             {
@@ -1160,7 +1216,17 @@ namespace RDR2Coop.Mod
                 if (m.Action == EntityAction.Lassoed && m.LassoHolder != 0 && Peds.Exists(m.LassoHolder)
                     && m.LassoHolder != PLAYER.PLAYER_PED_ID())
                     TASK.CLEAR_PED_TASKS(m.LassoHolder, false, false);
+                if (m.Frozen)
+                {
+                    try { ENTITY.FREEZE_ENTITY_POSITION(m.Ped, false); } catch { }
+                    m.Frozen = false;
+                }
+                if (m.Action == EntityAction.Crouching && action != EntityAction.Crouching)
+                    PED._SET_PED_CROUCH_MOVEMENT(m.Ped, false, 0, false);
+                if (m.Action == EntityAction.InCover && action != EntityAction.InCover)
+                    AICOVERPOINT.TASK_EXIT_COVER(m.Ped);
                 m.LassoHolder = 0;
+                m.NetState = 0;
                 m.Action = action;
                 m.Scenario = scenario;
                 m.LastTaskMs = 0;
@@ -1176,6 +1242,43 @@ namespace RDR2Coop.Mod
                     if (drifted) TASK.CLEAR_PED_TASKS(m.Ped, false, false);
                     PlayScenario(m.Ped, scenario, at, e.Heading);
                     m.LastTaskMs = now;
+                    break;
+                case EntityAction.Scripted:
+                    ShowScripted(m, e, at, changed);
+                    break;
+                case EntityAction.Climbing:
+                    if (changed)
+                    {
+                        if (e.Lassoer == 1) TASK.TASK_CLIMB_LADDER(m.Ped, 1f, 0UL, 0UL);
+                        else TASK.TASK_CLIMB(m.Ped, true);
+                    }
+                    if (Peds.Position(m.Ped).DistanceTo(at) > 2f)
+                        ENTITY._SET_ENTITY_COORDS_AND_HEADING(m.Ped, at, e.Heading, false, false, false);
+                    break;
+                case EntityAction.Swimming:
+                    PED.SET_PED_CONFIG_FLAG(m.Ped, 265, false);
+                    PED.SET_PED_CONFIG_FLAG(m.Ped, 266, false);
+                    if (Peds.Position(m.Ped).DistanceTo(at) > 2f)
+                        ENTITY._SET_ENTITY_COORDS_AND_HEADING(m.Ped, at, e.Heading, false, false, false);
+                    else
+                        ENTITY.SET_ENTITY_VELOCITY(m.Ped, CoopScript.ToGame(e.Velocity));
+                    break;
+                case EntityAction.InCover:
+                    if (changed || Peds.Position(m.Ped).DistanceTo(at) > 2f)
+                        TASK.TASK_PUT_PED_DIRECTLY_INTO_COVER(m.Ped, at, -1, false, 0.5f, 1UL, e.Lassoer == 1 ? 1UL : 0UL, 0, false, false, 0UL);
+                    break;
+                case EntityAction.Reloading:
+                    if (changed) TASK.TASK_RELOAD_WEAPON(m.Ped, true);
+                    break;
+                case EntityAction.Crouching:
+                    PED._SET_PED_CROUCH_MOVEMENT(m.Ped, true, 0, false);
+                    if (e.Velocity.Length > 0.4f) return false;
+                    if (changed) TASK.TASK_STAND_STILL(m.Ped, -1);
+                    break;
+                case EntityAction.Jumping:
+                    if (changed) TASK.TASK_JUMP(m.Ped, true);
+                    if (Peds.Position(m.Ped).DistanceTo(at) > 2f)
+                        ENTITY._SET_ENTITY_COORDS_AND_HEADING(m.Ped, at, e.Heading, false, false, false);
                     break;
                 case EntityAction.HandsUp:
                     if (changed) TASK.TASK_HANDS_UP(m.Ped, -1, 0, -1, false);

@@ -3,6 +3,13 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.13 - protocol 13
+
+- A mission ped's scenario is the same scenario on the other screen, at the same spot. Fishing, a chair, a chore, a piano: the hash the owner is playing is the one the copy plays. A stopped mission ped is put on the owner's mark instead of being given a new walk. A ped the seat list says is in a wagon is sitting on the owner's screen as well as the guest's.
+- A script performance uses the same move network on the other screen: the mission networks (a drown, a milk, a cliff lift, a safecrack, a fish cast) and a single scripted clip. The copy is moved into the same state when that state is one the network names. A ped the script froze is held on the owner's mark. RDO declared that freeze and never sent it.
+- Cover, a climb, a ladder, a swim, a jump, a dive, a crouch and a reload are the same action on the copy. A crouch still walks. Writhe and prone stay down, the way RDO keeps them. A wagon rider is put in the seat and kept there over bumps. A ped in a fight stands in the combat-ready stance.
+- Looting a dead person plays on the other screen, for the host and for each player. The search starts when they bend down, not only when an animal is skinned. The stand-in searches the body they are over.
+
 ## 0.9.1-beta.12 - protocol 13
 
 - Every mission outside the main chapter table is a shared story while its script runs. That is the companion requests, the stranger strands, the bounties, and the collectible lines: 138 scripts, including A Fisher of Men, Money Lending, The Course of True Love, the gunslingers, the epilogue chores at Beecher's, and the rare fish. The objective, the dialogue, the score, and the mission's own people stay with the host. A fishing rod, a cow, the stalls, or a card table during one of those missions no longer splits the two games into separate worlds. Camp ambushes and random events stay free roam.

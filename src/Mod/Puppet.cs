@@ -557,7 +557,8 @@ namespace RDR2Coop.Mod
         long _dragMs;
         bool _dragSaid;
 
-        // The skinning animation, on the dead animal nearest the stand-in. Not during a hold.
+        // Skinning an animal, or searching a dead person. The same loot task, on the body
+        // they are actually over. People were skipped before, so a corpse search never played.
         bool ShowSkin(PlayerState s, long now)
         {
             if (MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet
@@ -565,18 +566,26 @@ namespace RDR2Coop.Mod
                 return _skinning && now - _skinMs < 4000;
             if (_skinning && now - _skinMs < 4000) return true;
             int body = 0;
-            float best = 3.5f;
+            float best = 4.5f;
             int me = PLAYER.PLAYER_PED_ID();
             var at = CoopScript.ToGame(s.Position);
+            var mark = CoopScript.ToGame(s.AimAt);
+            bool marked = mark.DistanceTo(at) > 0.4f && mark.DistanceTo(at) < 8f;
             foreach (int h in EntityScan.Peds(new[] { at }, best))
             {
-                if (h == _ped || h == me || !Peds.Exists(h) || !ENTITY.IS_ENTITY_DEAD(h) || PED.IS_PED_HUMAN(h)) continue;
-                float d = Peds.Position(h).DistanceTo(at);
+                if (h == _ped || h == me || !Peds.Exists(h) || !ENTITY.IS_ENTITY_DEAD(h)) continue;
+                float d = Peds.Position(h).DistanceTo(marked ? mark : at);
                 if (d >= best) continue;
                 best = d;
                 body = h;
             }
             if (body == 0) return false;
+            try { ENTITY._SET_ENTITY_FULLY_LOOTED(body, false); } catch { }
+            try { PED.SET_LOOTING_FLAG(body, 7, true); } catch { }
+            var spot = Peds.Position(body);
+            if (Peds.Position(_ped).DistanceTo(spot) > 1.8f)
+                ENTITY._SET_ENTITY_COORDS_AND_HEADING(_ped, new RDR2.Math.Vector3(spot.X + 0.7f, spot.Y, spot.Z), s.Heading, false, false, false);
+            PED.SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(_ped, false);
             TASK.TASK_LOOT_ENTITY(_ped, body);
             _skinning = true;
             _skinMs = now;

@@ -34,6 +34,13 @@ namespace RDR2Coop.Net
         Struck = 8,       // the owner just punched this ped: the copy flinches
         Lassoed = 9,      // the rope is on them; older builds treat an unknown action as down
         Fighting = 10,    // unarmed or melee brawling with the player Aim names
+        Scripted = 11,    // a mission move-network, or the script froze the ped (RDO's Frozen, which that line never sent)
+        Climbing = 12,    // a climb, a vault, or a ladder. Lassoer 1 = the ladder
+        Swimming = 13,
+        InCover = 14,     // Lassoer 1 = facing left
+        Reloading = 15,
+        Crouching = 16,   // still steers while they move
+        Jumping = 17,     // a jump or a dive
     }
 
     public struct EntityState

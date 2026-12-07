@@ -1931,7 +1931,13 @@ namespace RDR2Coop.Mod
                 catch (Exception) { }
                 try
                 {
-                    if (PED.GET_PED_LOOT_STATUS_MP(me.Handle) == 3) s.Pose |= PoseFlags.Skinning;
+                    int loot = PED.GET_PED_LOOT_STATUS_MP(me.Handle);
+                    if (loot >= 1 && loot <= 3)
+                    {
+                        s.Pose |= PoseFlags.Skinning;
+                        int target = PED.GET_LOOTING_PICKUP_TARGET_ENTITY(me.Handle);
+                        if (target != 0 && Peds.Exists(target)) s.AimAt = ToNet(Peds.Position(target));
+                    }
                 }
                 catch (Exception) { }
                 try

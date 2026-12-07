@@ -354,7 +354,15 @@ namespace RDR2Coop.Mod
             if (veh != 0 && (_vehicles.Contains(veh) || (Sync.Trains && _trainIds.Contains(veh))))   // a wagon we send, or a train's engine
             {
                 sbyte seat = Peds.SeatOf(veh, h);
-                if (seat != sbyte.MinValue) { e.VehicleId = _ids.IdFor(veh, now); e.Seat = seat; }
+                if (seat != sbyte.MinValue)
+                {
+                    e.VehicleId = _ids.IdFor(veh, now);
+                    e.Seat = seat;
+                    // The guest copy is put in this seat. The owner's ped is in the seat
+                    // data and still standing: put the sit on them too. Every wagon, every mission.
+                    if ((MissionProbe.StoryMission || MissionRoles.Known(h)) && !PED.IS_PED_SITTING_IN_VEHICLE(h, veh))
+                        Peds.SeatPose(h, veh, seat);
+                }
             }
 
             // Who it fights (players only): for animals too, so a wolf's attack shows (v15).
@@ -390,6 +398,22 @@ namespace RDR2Coop.Mod
                         || WEAPON.IS_WEAPON_MELEE_WEAPON(e.Weapon) || WEAPON._IS_WEAPON_KNIFE(e.Weapon)))
                     e.Action = EntityAction.Fighting;
             }
+            if (!c.Dead && (e.Flags & EntityFlags.Fleeing) != 0
+                && (e.Action == EntityAction.Scenario || e.Action == EntityAction.Cower
+                    || e.Action == EntityAction.Scripted || e.Action == EntityAction.Crouching))
+            {
+                e.Action = EntityAction.None;
+                e.Lassoer = 0;
+            }
+            else if (!c.Dead && e.Action == EntityAction.Scripted && e.Scenario != 0)
+            {
+                try { e.Lassoer = MoveNets.StateIndex(TASK.GET_TASK_MOVE_NETWORK_STATE(h)); }
+                catch { }
+            }
+            else if (!c.Dead && e.Action == EntityAction.InCover)
+                e.Lassoer = PED.IS_PED_IN_COVER_FACING_LEFT(h) ? (byte)1 : (byte)0;
+            else if (!c.Dead && e.Action == EntityAction.Climbing && PED._IS_PED_CLIMBING_LADDER(h))
+                e.Lassoer = 1;
 
             return e;
         }
@@ -413,14 +437,61 @@ namespace RDR2Coop.Mod
             if (PED.IS_PED_LASSOED(h)) return EntityAction.Lassoed;
             if (PED.IS_PED_INCAPACITATED(h)) return EntityAction.KnockedOut;
             if (PED.GET_PED_IS_BEING_GRAPPLED(h)) return EntityAction.Grappled;
-            if (PED.IS_PED_RAGDOLL(h)) return EntityAction.Ragdoll;
+            if (PED.IS_PED_RAGDOLL(h) || TASK.IS_PED_IN_WRITHE(h) || PED.IS_PED_PRONE(h)) return EntityAction.Ragdoll;
             if (PED._IS_PED_COWERING(h)) return EntityAction.Cower;
             if (TASK.GET_IS_TASK_ACTIVE(h, HandsUpTask)) return EntityAction.HandsUp;
-            if (!PED.IS_PED_USING_ANY_SCENARIO(h)) return EntityAction.None;
-            // Benches, rails and counters are scenario points; the rest run in place.
-            scenario = (uint)TASK._GET_SCENARIO_POINT_TYPE_PED_IS_USING(h);
-            if (scenario == 0) scenario = PED._GET_ACTIVE_DYNAMIC_SCENARIO(h);
-            return scenario != 0 ? EntityAction.Scenario : EntityAction.None;
+            if (PED.IS_PED_RELOADING(h)) return EntityAction.Reloading;
+            if (PED.IS_PED_IN_COVER(h, false, false) || PED.IS_PED_GOING_INTO_COVER(h)) return EntityAction.InCover;
+            if (PED.IS_PED_CLIMBING(h) || PED.IS_PED_VAULTING(h) || PED._IS_PED_CLIMBING_LADDER(h)) return EntityAction.Climbing;
+            if (PED.IS_PED_SWIMMING(h) || PED.IS_PED_SWIMMING_UNDER_WATER(h)) return EntityAction.Swimming;
+            if (PED.IS_PED_JUMPING(h) || PED.IS_PED_DIVING(h)) return EntityAction.Jumping;
+            if (PED.IS_PED_USING_ANY_SCENARIO(h))
+            {
+                // Benches, rails and counters are scenario points; the rest run in place.
+                // A scenario with no hash still counts: the copy stays on the mark instead of walking.
+                scenario = (uint)TASK._GET_SCENARIO_POINT_TYPE_PED_IS_USING(h);
+                if (scenario == 0) scenario = PED._GET_ACTIVE_DYNAMIC_SCENARIO(h);
+                return EntityAction.Scenario;
+            }
+            try
+            {
+                if (TASK.IS_TASK_MOVE_NETWORK_ACTIVE(h))
+                {
+                    uint id = TASK._GET_TASK_MOVE_NETWORK_ID(h);
+                    if (MoveNets.IsPerformance(id)) { scenario = id; return EntityAction.Scripted; }
+                }
+            }
+            catch { }
+            try
+            {
+                if (Peds.VehicleOf(h) == 0 && ENTITY._IS_ENTITY_FROZEN(h)) return EntityAction.Scripted;
+            }
+            catch { }
+            if (ScriptClip(h)) return EntityAction.Scripted;
+            if (PED.GET_PED_CROUCH_MOVEMENT(h) && !TASK.IS_PED_RUNNING(h) && !TASK.IS_PED_SPRINTING(h))
+                return EntityAction.Crouching;
+            return EntityAction.None;
+        }
+
+        static uint _playAnim, _playAdv, _syncScene;
+
+        // A scripted clip the game will not name back. The copy is held on the owner's mark
+        // (EntityAction.Scripted with no network hash) instead of being given a new walk.
+        static bool ScriptClip(int h)
+        {
+            if (_playAnim == 0)
+            {
+                _playAnim = MISC.GET_HASH_KEY("SCRIPT_TASK_PLAY_ANIM");
+                _playAdv = MISC.GET_HASH_KEY("SCRIPT_TASK_PLAY_ANIM_ADVANCED");
+                _syncScene = MISC.GET_HASH_KEY("SCRIPT_TASK_SYNCHRONIZED_SCENE");
+            }
+            return TaskOn(h, _playAnim) || TaskOn(h, _playAdv) || TaskOn(h, _syncScene);
+        }
+
+        static bool TaskOn(int h, uint task)
+        {
+            try { return TASK.GET_SCRIPT_TASK_STATUS(h, task, false) == 1; }
+            catch { return false; }
         }
 
         VehicleState DescribeVehicle(int v, long now)

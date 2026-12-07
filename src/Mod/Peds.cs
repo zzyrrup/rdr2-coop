@@ -205,6 +205,13 @@ namespace RDR2Coop.Mod
                 ENTITY.SET_ENTITY_VELOCITY(ped, new Vector3(v.X + pull.X * 2f, v.Y + pull.Y * 2f, v.Z));
                 return lastTaskMs;
             }
+            if (!horse && speed < 0.3f && MissionProbe.StoryMission && gap >= 0.6f && gap < 8f)
+            {
+                ENTITY._SET_ENTITY_COORDS_AND_HEADING(ped, target, heading, false, false, false);
+                if (!standing) TASK.TASK_STAND_STILL(ped, -1);
+                standing = true;
+                return now;
+            }
             if (speed < 0.3f && gap < (horse ? 1f : 0.6f))
             {
                 float turn = ((heading - ENTITY.GET_ENTITY_HEADING(ped)) % 360f + 540f) % 360f - 180f;
@@ -339,6 +346,20 @@ namespace RDR2Coop.Mod
             return sbyte.MinValue;
         }
 
+        static readonly Dictionary<int, int> _seatPose = new Dictionary<int, int>();
+
+        // The sit, on the owner's own ped, when the seat says they are in it and the body is still standing.
+        public static void SeatPose(int ped, int vehicle, int seat)
+        {
+            if (!Exists(ped) || !Exists(vehicle)) return;
+            int now = System.Environment.TickCount;
+            if (_seatPose.TryGetValue(ped, out int at) && unchecked(now - at) < 2000) return;
+            _seatPose[ped] = now;
+            if (_seatPose.Count > 400) _seatPose.Clear();
+            if (PED.IS_PED_SITTING_IN_VEHICLE(ped, vehicle)) return;
+            PED.SET_PED_INTO_VEHICLE(ped, vehicle, seat);
+        }
+
         static readonly Dictionary<int, long> _boarding = new Dictionary<int, long>();
 
         // True while the get-in animation is still playing. The caller does not warp them beside the wagon then.
@@ -351,15 +372,26 @@ namespace RDR2Coop.Mod
             if (!Exists(ped) || !Exists(vehicle)) return false;
             if (seat < -1 || seat >= VEHICLE.GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS(vehicle)) return false;   // a seat from the network it hasn't got
             int there = VEHICLE.GET_PED_IN_VEHICLE_SEAT(vehicle, seat);
-            if (there == ped) { _boarding.Remove(ped); return true; }
-            if (there != 0) return false;
-            // The owner already has them in this seat. The get-in clip on a moving
-            // wagon leaves them walking in place on the bench.
-            bool held = MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet
-                || MissionProbe.InMissionScene || MissionProbe.ReleaseTick;
-            if (!held) TASK.TASK_WARP_PED_INTO_VEHICLE(ped, vehicle, seat);
-            else PED.SET_PED_INTO_VEHICLE(ped, vehicle, seat);
+            if (there == ped)
+            {
+                _boarding.Remove(ped);
+                PED.SET_PED_CAN_BE_KNOCKED_OFF_VEHICLE(ped, 1);
+                if (!PED.IS_PED_SITTING_IN_VEHICLE(ped, vehicle)) SeatPose(ped, vehicle, seat);
+                return true;
+            }
+            if (there != 0)
+            {
+                if (there == PLAYER.PLAYER_PED_ID() || ENTITY.IS_ENTITY_VISIBLE(there)) return false;
+                Delete(there);
+            }
+            // The owner already has them in this seat. Put the sit on them. A walk up
+            // onto a moving wagon leaves them stepping in place on the bench.
             _boarding.Remove(ped);
+            PED.SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(ped, true);
+            PED.SET_PED_INTO_VEHICLE(ped, vehicle, seat);
+            if (VEHICLE.GET_PED_IN_VEHICLE_SEAT(vehicle, seat) != ped)
+                TASK.TASK_WARP_PED_INTO_VEHICLE(ped, vehicle, seat);
+            PED.SET_PED_CAN_BE_KNOCKED_OFF_VEHICLE(ped, 1);
             return VEHICLE.GET_PED_IN_VEHICLE_SEAT(vehicle, seat) == ped
                 || PED.IS_PED_IN_VEHICLE(ped, vehicle, false);
         }
