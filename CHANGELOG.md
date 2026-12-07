@@ -6,7 +6,7 @@ the server's relay.py together with the mod.
 ## 0.9.1-beta.14 - protocol 13
 
 - A guest cutscene keeps a steady voice. The playback no longer slows down or runs at triple speed to chase the host, and stopping the guest's extra scene no longer ducks the scene they are watching. A scene joined a few seconds in still plays. The host's next list is taken when it is loaded, and a placeholder list does not cut the audio.
-- A player's horse keeps sending its cores through a mission, and the other screen keeps writing them. A quiet restart still waits.
+- A player's horse keeps sending its cores through a mission, and the other screen keeps writing them. Saddle and tack keep updating on a mission ride. A horse that is inside the cutscene, and a quiet restart, still wait.
 - Picking a plant plays the crouch on the other screen. Searching a body still plays the loot on that body.
 - A stand-in that kept the default Cattleman drops it and shows the gun that player is holding.
 - An ambush or a random encounter still has a slot beside a story mission, so its people are not dropped to make room.
