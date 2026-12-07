@@ -176,7 +176,17 @@ namespace RDR2Coop.Net
             return offhand;
         }
 
+        public const int Sidearm = 0, Longarm = 1, Shotgun = 2;
+
         // How long the other screen holds the reload so a steer does not cut the animation off.
-        public static int ReloadMs(bool dual) => dual ? 3600 : 2600;
+        // A rifle or a repeater is longer than a revolver. A shotgun is longer again.
+        // A second gun plays after the first.
+        public static int ReloadMs(int kind, bool dual)
+        {
+            int one = kind == Shotgun ? 4200 : kind == Longarm ? 3600 : 2600;
+            return dual ? one + 1600 : one;
+        }
+
+        public static int ReloadMs(bool dual) => ReloadMs(Sidearm, dual);
     }
 }

@@ -308,6 +308,47 @@ namespace RDR2Coop.Mod
             return true;
         }
 
+        // A reload the other screen can see. Infinite ammo makes the task do nothing,
+        // so the clip is emptied first and the game's own reload is started once.
+        public static void StartReload(int ped, uint gun)
+        {
+            if (ped == 0 || gun == 0 || LassoThrow.IsLasso(gun)) return;
+            try
+            {
+                if (!WEAPON.IS_WEAPON_VALID(gun) || !WEAPON.IS_WEAPON_A_GUN(gun) || WEAPON.IS_WEAPON_BOW(gun)) return;
+                if (!WEAPON.HAS_PED_GOT_WEAPON(ped, gun, 0, false))
+                    WEAPON.GIVE_WEAPON_TO_PED(ped, gun, 12, false, true, 0, false, 0.5f, 1f, 0, false, 0f, false);
+                WEAPON.SET_CURRENT_PED_WEAPON(ped, gun, false, 0, false, false);
+                EmptyClip(ped, gun);
+                PED.SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(ped, false);
+                TASK.TASK_RELOAD_WEAPON(ped, true);
+                WEAPON._MAKE_PED_RELOAD(ped);
+            }
+            catch (System.Exception) { }
+        }
+
+        public static void EmptyClip(int ped, uint gun)
+        {
+            WEAPON.SET_PED_INFINITE_AMMO(ped, false, gun);
+            int clip = WEAPON.GET_MAX_AMMO_IN_CLIP(ped, gun, true);
+            if (clip < 1) clip = 6;
+            WEAPON.SET_PED_AMMO(ped, gun, clip);
+            WEAPON.SET_AMMO_IN_CLIP(ped, gun, 0);
+        }
+
+        public static int ReloadKind(uint gun)
+        {
+            try
+            {
+                if (gun == 0 || !WEAPON.IS_WEAPON_VALID(gun)) return DualWield.Sidearm;
+                if (WEAPON.IS_WEAPON_SHOTGUN(gun)) return DualWield.Shotgun;
+                if (WEAPON.IS_WEAPON_REPEATER(gun) || WEAPON.IS_WEAPON_RIFLE(gun) || WEAPON._IS_WEAPON_SNIPER(gun))
+                    return DualWield.Longarm;
+            }
+            catch (System.Exception) { }
+            return DualWield.Sidearm;
+        }
+
         public static long SteerRider(int rider, Vec3 position, Vec3 velocity, float heading, long lastTaskMs, ref bool standing, long now)
         {
             if (LocalRide(rider)) return lastTaskMs;

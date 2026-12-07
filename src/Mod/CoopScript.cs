@@ -92,6 +92,8 @@ namespace RDR2Coop.Mod
         Vector3 _doorPos;
         float _doorHeading;
         uint _drink, _eat, _smoke, _guitar, _crouchInspect;
+        long _reloadFrom;
+        int _reloadFor;
         string _status = "";
         int _callAt;
         string _callWhere = "";
@@ -1936,8 +1938,17 @@ namespace RDR2Coop.Mod
                 s.Offhand = LassoThrow.IsLasso(s.Weapon) ? 0 : OffhandInHand(me.Handle, s.Weapon);
                 try
                 {
-                    if (ReloadCue.Send(PED.IS_PED_RELOADING(me.Handle), s.Weapon))
+                    bool going = PED.IS_PED_RELOADING(me.Handle);
+                    if (going && ReloadCue.Send(true, s.Weapon)
+                        && (_reloadFrom == 0 || now - _reloadFrom > _reloadFor + 400))
+                    {
+                        _reloadFrom = now;
+                        _reloadFor = DualWield.ReloadMs(Peds.ReloadKind(s.Weapon), s.Offhand != 0);
+                    }
+                    if (_reloadFrom != 0 && now - _reloadFrom < _reloadFor && ReloadCue.Send(true, s.Weapon))
                         s.Pose |= PoseFlags.Reloading;
+                    else if (!going)
+                        _reloadFrom = 0;
                 }
                 catch (Exception) { }
                 try

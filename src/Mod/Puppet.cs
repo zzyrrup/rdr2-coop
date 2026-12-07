@@ -86,6 +86,8 @@ namespace RDR2Coop.Mod
                 return true;
             }
             if (!WEAPON._HAS_WEAPON_ASSET_LOADED(weapon)) { WEAPON._REQUEST_WEAPON_ASSET(weapon, 31, false); return false; }
+            // A reload already has this gun out. Giving it again, or filling the clip, stops the animation.
+            if (_reloading && Peds.CurrentWeapon(_ped) == weapon) return true;
             if (LassoThrow.IsLasso(weapon))
             {
                 if (Peds.DrawLasso(_ped, weapon)) { _equipMisses = 0; return true; }
@@ -153,6 +155,7 @@ namespace RDR2Coop.Mod
                 return true;
             }
             if (!WEAPON._HAS_WEAPON_ASSET_LOADED(offhand)) { WEAPON._REQUEST_WEAPON_ASSET(offhand, 31, false); return false; }
+            if (_reloading && _offhandShown == offhand) return true;
             WEAPON._SET_ALLOW_DUAL_WIELD(_ped, true);
             int left = WEAPON.GET_CURRENT_PED_WEAPON_ENTITY_INDEX(_ped, 1);
             if (_offhandShown != offhand || left == 0)
@@ -642,7 +645,7 @@ namespace RDR2Coop.Mod
             ENTITY.SET_ENTITY_COLLISION(v, true, true);
         }
 
-        bool _reloading;
+        bool _reloading, _reloadRetried;
         long _reloadMs;
         int _reloadHold;
 
@@ -650,48 +653,68 @@ namespace RDR2Coop.Mod
             MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet
             || MissionProbe.InMissionScene || MissionProbe.ReleaseTick;
 
-        bool ReloadPlaying(long now) => _reloading && now - _reloadMs < _reloadHold;
-
         // True while their reload should own the ped, so a steer or an aim does not cut it off.
         bool KeepReload(PlayerState s, long now)
         {
-            if ((s.Pose & PoseFlags.Reloading) != 0) return ShowReload(s, now);
-            if (ReloadPlaying(now)) return true;
-            if (_reloading) FinishReload();
+            if ((s.Pose & PoseFlags.Reloading) != 0 || _reloading) return ShowReload(s, now);
             return false;
         }
 
-        // Their reload, on this screen. Infinite ammo made the task a no-op, so the
-        // clip is emptied first and the animation is left alone until it finishes.
+        // Their reload, on this screen. The clip is emptied so the game plays the whole
+        // animation. A walk keeps the body's pace. A new path task would cut the hands off.
         bool ShowReload(PlayerState s, long now)
         {
-            if (ReloadQuiet()) return ReloadPlaying(now);
-            if (ReloadPlaying(now)) return true;
+            if (ReloadQuiet()) return _reloading && now - _reloadMs < _reloadHold;
             uint gun = s.Weapon != 0 ? s.Weapon : Peds.CurrentWeapon(_ped);
+            if (_reloading)
+            {
+                bool told = (s.Pose & PoseFlags.Reloading) != 0;
+                bool inWindow = now - _reloadMs < _reloadHold;
+                bool stillTheirs = told && now - _reloadMs < _reloadHold + 800;
+                if (inWindow || stillTheirs)
+                {
+                    if (!_reloadRetried && now - _reloadMs > 280 && !PED.IS_PED_RELOADING(_ped))
+                    {
+                        _reloadRetried = true;
+                        Peds.StartReload(_ped, gun);
+                        if (s.Offhand != 0 && s.Offhand != gun) Peds.EmptyClip(_ped, s.Offhand);
+                    }
+                    GlideReload(s);
+                    return true;
+                }
+                FinishReload();
+            }
+            if ((s.Pose & PoseFlags.Reloading) == 0) return false;
             if (gun == 0 || LassoThrow.IsLasso(gun)) return false;
             try
             {
                 if (!WEAPON.IS_WEAPON_A_GUN(gun) || WEAPON.IS_WEAPON_BOW(gun)) return false;
-                PED.SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(_ped, false);
-                EmptyClip(_ped, gun);
-                if (s.Offhand != 0 && s.Offhand != gun) EmptyClip(_ped, s.Offhand);
-                TASK.TASK_RELOAD_WEAPON(_ped, true);
-                WEAPON._MAKE_PED_RELOAD(_ped);
+                Peds.StartReload(_ped, gun);
+                if (s.Offhand != 0 && s.Offhand != gun) Peds.EmptyClip(_ped, s.Offhand);
             }
             catch (System.Exception) { return false; }
             _reloading = true;
+            _reloadRetried = false;
             _reloadMs = now;
-            _reloadHold = DualWield.ReloadMs(s.Offhand != 0);
+            _reloadHold = DualWield.ReloadMs(Peds.ReloadKind(gun), s.Offhand != 0);
+            GlideReload(s);
             return true;
         }
 
-        static void EmptyClip(int ped, uint gun)
+        // The reload stays on the hands. The body keeps their pace, without a new walk task.
+        void GlideReload(PlayerState s)
         {
-            WEAPON.SET_PED_INFINITE_AMMO(ped, false, gun);
-            int clip = WEAPON.GET_MAX_AMMO_IN_CLIP(ped, gun, true);
-            if (clip < 1) clip = 6;
-            WEAPON.SET_PED_AMMO(ped, gun, clip);
-            WEAPON.SET_AMMO_IN_CLIP(ped, gun, 0);
+            if (s.Mounted || PED.IS_PED_ON_MOUNT(_ped) || s.Velocity.Length < 0.5f) return;
+            var at = CoopScript.ToGame(s.Position);
+            float gap = Peds.Position(_ped).DistanceTo(at);
+            if (gap > 4f)
+                ENTITY._SET_ENTITY_COORDS_AND_HEADING(_ped, at, s.Heading, false, false, false);
+            else
+            {
+                var v = CoopScript.ToGame(s.Velocity);
+                ENTITY.SET_ENTITY_VELOCITY(_ped, v);
+                ENTITY.SET_ENTITY_HEADING(_ped, s.Heading);
+            }
         }
 
         void FinishReload()

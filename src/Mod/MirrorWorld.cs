@@ -1268,7 +1268,19 @@ namespace RDR2Coop.Mod
                         TASK.TASK_PUT_PED_DIRECTLY_INTO_COVER(m.Ped, at, -1, false, 0.5f, 1UL, e.Lassoer == 1 ? 1UL : 0UL, 0, false, false, 0UL);
                     break;
                 case EntityAction.Reloading:
-                    if (changed) TASK.TASK_RELOAD_WEAPON(m.Ped, true);
+                    if (changed)
+                    {
+                        Peds.StartReload(m.Ped, e.Weapon);
+                        m.LastTaskMs = now;
+                    }
+                    else if (m.LastTaskMs != 0 && now - m.LastTaskMs > 350 && now - m.LastTaskMs < 900
+                        && !PED.IS_PED_RELOADING(m.Ped))
+                    {
+                        Peds.StartReload(m.Ped, e.Weapon);
+                        m.LastTaskMs = now - 10000;
+                    }
+                    if (e.Velocity.Length > 0.4f && Peds.Position(m.Ped).DistanceTo(at) < 4f)
+                        ENTITY.SET_ENTITY_VELOCITY(m.Ped, CoopScript.ToGame(e.Velocity));
                     break;
                 case EntityAction.Crouching:
                     PED._SET_PED_CROUCH_MOVEMENT(m.Ped, true, 0, false);

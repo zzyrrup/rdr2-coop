@@ -3,6 +3,10 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.15 - protocol 13
+
+- A reload plays all the way through on the other screen. The pose stays up for the whole clip, a revolver, a rifle, a repeater, and a shotgun each keep their own length, and a second gun plays after the first. Filling the clip again does not cut the hands off. Walking or riding keeps the body's pace while the reload finishes. A person in the world reloads the same way.
+
 ## 0.9.1-beta.14 - protocol 13
 
 - A guest cutscene keeps a steady voice. The playback no longer slows down or runs at triple speed to chase the host, and stopping the guest's extra scene no longer ducks the scene they are watching. A scene joined a few seconds in still plays. The host's next list is taken when it is loaded, and a placeholder list does not cut the audio.
