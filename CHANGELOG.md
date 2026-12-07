@@ -3,6 +3,10 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.18 - protocol 13
+
+- Pouring Forth Oil no longer asks a mission ped if it can see the guest in the twenty seconds after MUD3B_INT. That sight check, the line after Sean, closed the host at 8:53 PM. The oil wagon, its seats, and the ride still stream. Forcing a standing rider down into the seat waits out the same window, so the mission can sit them itself.
+
 ## 0.9.1-beta.17 - protocol 13
 
 - The host no longer gives a stand-in a new weapon in the twenty seconds after a story cutscene. That give, a knife just after MUD3B_INT, closed her game at 8:35 PM. The aim read on the owned-area tick waits out the same window.

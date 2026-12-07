@@ -182,7 +182,8 @@ namespace RDR2Coop.Mod
         {
             if (!Sync.Law || puppets == null || stateOf == null) return;
             if (MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet
-                || MissionProbe.InMissionScene || MissionProbe.ReleaseTick)
+                || MissionProbe.InMissionScene || MissionProbe.ReleaseTick
+                || MissionProbe.SceneSettling || MissionProbe.WeaponQuiet)
                 return;
             if (now - _pursuitMs < 2000) return;
             _pursuitMs = now;

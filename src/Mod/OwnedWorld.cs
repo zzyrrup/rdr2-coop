@@ -71,7 +71,11 @@ namespace RDR2Coop.Mod
             CoopScript.Trace("owned: shots");
             CountShots(now);
             CoopScript.Trace("owned: stealth");
-            if (MissionProbe.StoryMission) WatchForGuests(followers.Values, now);
+            // Asking whether a mission ped can see a guest, the moment a story scene
+            // lets them go, closed the host. Sean was the last line after MUD3B_INT
+            // (8:53 PM); the next ped's sight check was the access violation. The
+            // wagon still streams. Sight waits out the same twenty seconds as a new weapon.
+            if (MissionProbe.StoryMission && !MissionProbe.WeaponQuiet) WatchForGuests(followers.Values, now);
             CoopScript.Trace("owned: scan");
             if (now - _lastSendMs < _intervalMs || followers.Count == 0) return;
             _lastSendMs = now;
@@ -372,7 +376,10 @@ namespace RDR2Coop.Mod
                     e.Seat = seat;
                     // The guest copy is put in this seat. The owner's ped is in the seat
                     // data and still standing: put the sit on them too. Every wagon, every mission.
-                    if ((MissionProbe.StoryMission || MissionRoles.Known(h)) && !PED.IS_PED_SITTING_IN_VEHICLE(h, veh))
+                    // Not in the twenty seconds after a story scene: the mission is seating
+                    // them itself (the oil wagon after MUD3B_INT), and a second sit closed her.
+                    if ((MissionProbe.StoryMission || MissionRoles.Known(h)) && !MissionProbe.WeaponQuiet
+                        && !PED.IS_PED_SITTING_IN_VEHICLE(h, veh))
                         Peds.SeatPose(h, veh, seat);
                 }
             }
