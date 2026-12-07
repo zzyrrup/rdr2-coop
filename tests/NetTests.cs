@@ -2573,6 +2573,9 @@ static class NetTests
         Check(DualWield.Pick(0x169F59F7, 0x169F59F7, false, false, true) == 0 && DualWield.Pick(0x169F59F7, 0x169F59F7, true, true, true) == 0, "no left gun, or a rifle, is not dual wield");
         Check(DualWield.Pick(LassoThrow.Lasso, 0x169F59F7, true, false, true) == 0 && DualWield.Pick(0x169F59F7, LassoThrow.Lasso, true, false, false) == 0, "a lasso is not a second gun");
         Check(DualWield.ReloadMs(false) == 2600 && DualWield.ReloadMs(true) == 3600, "a pair reloads longer than one gun");
+        Check(HitPlay.Choose(true, true, true) == HitPlay.Kind.Melee, "a knife is the knife scene");
+        Check(HitPlay.Choose(false, true, true) == HitPlay.Kind.HeadPop, "a killing head shot pops");
+        Check(HitPlay.Choose(false, false, true) == HitPlay.Kind.Shot && HitPlay.Choose(false, true, false) == HitPlay.Kind.Shot, "any other hit is the shot's flinch");
         Check(BrawlStrike.Again(1000, 0) && BrawlStrike.Again(1000, 200) && !BrawlStrike.Again(1000, 500), "the hold is sent again while it lasts");
         Check(PossePlay.IsLabelKey("SAL1_RIDE_LN1") && !PossePlay.IsLabelKey("You sure about this?"), "a dialogue key is not the sentence");
         Check(PossePlay.Spoken("SAL1_RIDE_LN1", "You sure about this, Arthur?") == "cap You sure about this, Arthur?", "the key becomes the spoken line");

@@ -268,7 +268,7 @@ namespace RDR2Coop.Mod
                 return now < _lassoUntil;
             }
             if (tying || !lasso) { StopLasso(ped, onHorse); return false; }
-            if (Peds.CurrentWeapon(ped) != s.Weapon) return false;
+            if (!Peds.DrawLasso(ped, s.Weapon)) return false;
             bool toss = LassoThrow.Throw(_lassoWas, winding, true);
             _lassoWas = winding;
             // A stand-in that is off the packet keeps walking. The spin waits until they are here,

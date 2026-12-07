@@ -3,6 +3,12 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.11 - protocol 13
+
+- Remote people move the way RAGE does. The walk they already have keeps playing, and the gait is corrected on that same task instead of starting a new one every packet. On foot they follow the navmesh. A close gap matches the packet's velocity. A stuck walk still gets moved through a door that exists only on this screen.
+- The lines the RDO scripts name play on the other screen: a cheer, a fright, a thanks, a shop thanks, a camp flag. An ally's copy says the net_fetch line for a rope, a rescue, a wound, or a wagon. A hotel night and a studied plant are shared. Each game keeps its own shop clerk. A knife plays as a knife, and a killing head shot pops.
+- A lasso shows as a coil on attach point 5, the point RDO uses. If that object never appears, one coil is attached to the hand and left there. Giving it again every tick was restarting the draw and leaving a pile on the ground.
+
 ## 0.9.1-beta.10 - protocol 13
 
 - A Fisher of Men (the Jack Marston mission, script rcm_abigail11) is a story mission. The objective, the dialogue, and the score stay with the host, and the fishing rod no longer splits the two games into separate worlds.

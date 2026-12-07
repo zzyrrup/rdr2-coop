@@ -80,11 +80,19 @@ namespace RDR2Coop.Mod
             uint unarmed = MISC.GET_HASH_KEY("WEAPON_UNARMED");
             if (weapon == 0 || weapon == unarmed || !WEAPON.IS_WEAPON_VALID(weapon))
             {
+                Peds.StowCoil(_ped);
                 if (_clearedFor != unarmed) { WEAPON.REMOVE_ALL_PED_WEAPONS(_ped, true, true); _clearedFor = unarmed; }   // empty hands: no default revolver to fall back on (#97)
                 WEAPON.SET_CURRENT_PED_WEAPON(_ped, unarmed, true, 0, false, false);
                 return true;
             }
             if (!WEAPON._HAS_WEAPON_ASSET_LOADED(weapon)) { WEAPON._REQUEST_WEAPON_ASSET(weapon, 31, false); return false; }
+            if (LassoThrow.IsLasso(weapon))
+            {
+                if (Peds.DrawLasso(_ped, weapon)) { _equipMisses = 0; return true; }
+                _equipMisses++;
+                return false;
+            }
+            Peds.StowCoil(_ped);
             // A thrown weapon left in the hand (dynamite, a knife) blocks the hatchet
             // or the pistol they actually hold. Guns and melee stay; the throw is taken off.
             uint held = Peds.CurrentWeapon(_ped);

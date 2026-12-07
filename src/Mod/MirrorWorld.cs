@@ -615,7 +615,14 @@ namespace RDR2Coop.Mod
                 WEAPON.SET_CURRENT_PED_WEAPON(m.Ped, e.Weapon, true, 0, false, false);
                 m.Weapon = e.Weapon;
             }
+            byte heardHp = m.HealthPct;
+            var heardAct = m.Action;
             m.HealthPct = e.HealthPct;
+            bool quietBrain = MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet
+                || MissionProbe.InMissionScene || MissionProbe.ReleaseTick;
+            RdoBrain.Note(e);
+            if (!quietBrain && !e.Dead && (e.Flags & EntityFlags.Protected) != 0)
+                RdoBrain.Ally(m.Ped, e, heardHp, heardAct, now);
 
             int newShots = Shots.NewShots(m.LastShots, e.Shots);
             m.LastShots = e.Shots;
@@ -1231,9 +1238,16 @@ namespace RDR2Coop.Mod
                     roper = RoperFor(puppets, roper, at);
                     if (roper != 0)
                     {
-                        if (!WEAPON.HAS_PED_GOT_WEAPON(roper, LassoThrow.Lasso, 0, false))
-                            WEAPON.GIVE_WEAPON_TO_PED(roper, LassoThrow.Lasso, 1, true, false, 0, false, 0.5f, 1f, 0, false, 0f, false);
-                        WEAPON.SET_CURRENT_PED_WEAPON(roper, LassoThrow.Lasso, true, 0, false, false);
+                        if (roper != PLAYER.PLAYER_PED_ID())
+                        {
+                            var body = Peds.Position(m.Ped);
+                            if (Peds.Position(roper).DistanceTo(body) > 2.4f)
+                                ENTITY.SET_ENTITY_COORDS(roper, new Vector3(body.X + 1.2f, body.Y, body.Z), false, false, false, false);
+                        }
+                        Peds.DrawLasso(roper, LassoThrow.Lasso);
+                        PED.SET_PED_CAN_RAGDOLL(m.Ped, true);
+                        PED._SET_PED_CAN_BE_LASSOED(m.Ped, true);
+                        PED.SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(m.Ped, false);
                         TASK.TASK_LASSO_PED(roper, m.Ped);
                     }
                     else if (Peds.Position(m.Ped).DistanceTo(at) > 4f)
@@ -1422,6 +1436,18 @@ namespace RDR2Coop.Mod
                 // The cutscene we started for the host's scene owns these people. Hiding them left Strauss
                 // (and anyone else the scene spawned) standing in the idle pose, or invisible.
                 if (Cutscenes.Playing && Cutscenes.Scene != 0 && ANIMSCENE.IS_ENTITY_PLAYING_ANIM_SCENE(h, Cutscenes.Scene)) continue;
+                if (ShopStaff.Is(h))
+                {
+                    if (_hidden.Remove(h))
+                    {
+                        ENTITY.FREEZE_ENTITY_POSITION(h, false);
+                        ENTITY.SET_ENTITY_COLLISION(h, true, true);
+                        ENTITY.SET_ENTITY_VISIBLE(h, true);
+                        ENTITY.RESET_ENTITY_ALPHA(h);
+                    }
+                    ShopStaff.Note();
+                    continue;
+                }
                 if (IsCopyGroup(h)) orphans++;   // a copy we lost track of: a mission entity, but ours to delete
                 else
                 {

@@ -89,6 +89,15 @@ namespace RDR2Coop.Mod
             if (head && round) Cue(ped, weapon);
         }
 
+        // The pop itself, for a head shot that already killed them on the other screen.
+        public static void Pop(int ped, uint weapon)
+        {
+            if (ped == 0 || Quiet() || !PED.IS_PED_HUMAN(ped)) return;
+            if (weapon == 0) weapon = 0x169F59F7;
+            Cue(ped, weapon);
+            try { PED.EXPLODE_PED_HEAD(ped, weapon); } catch (System.Exception) { }
+        }
+
         // HeadBleed V2 only builds its gore when this game sees a projectile hit.
         // A synced head wound is a script hit, so this fires a 0-damage round
         // into the head the other game already counted. No owner, so it is not

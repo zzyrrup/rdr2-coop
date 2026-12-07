@@ -150,6 +150,20 @@ namespace RDR2Coop.Net
             reloading && weapon != 0 && weapon != LassoThrow.Lasso && weapon != LassoThrow.Reinforced;
     }
 
+    // What the other screen plays for a hit. A knife is the knife scene. A killing
+    // head shot is the pop. Anything else is the shot's own flinch.
+    public static class HitPlay
+    {
+        public enum Kind { Shot, Melee, HeadPop }
+
+        public static Kind Choose(bool melee, bool head, bool killed)
+        {
+            if (melee) return Kind.Melee;
+            if (head && killed) return Kind.HeadPop;
+            return Kind.Shot;
+        }
+    }
+
     // Two guns out at once. The left-hand gun is its own object, even when both are the same revolver.
     public static class DualWield
     {

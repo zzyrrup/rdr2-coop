@@ -106,6 +106,7 @@ namespace RDR2Coop.Mod
         readonly MissionParty _party = new MissionParty();
         readonly DownState _down = new DownState();
         readonly RideDouble _ride = new RideDouble();   // sitting behind a partner on their horse
+        readonly RdoFeel _feel = new RdoFeel();          // lines the RDO scripts name, on the other screen
         readonly TableGames _tables = new TableGames();   // poker, blackjack...: co-op stands back while we play
         Keys _reviveKey, _travelKey, _nemesisKey;
         readonly CutsceneTest _cutsceneTest = new CutsceneTest();
@@ -538,6 +539,8 @@ namespace RDR2Coop.Mod
                 if (n.Kind == NoticeKind.Chat && n.Text == "could not bring them in") { Say("Co-op: could not bring them in"); return; }
                 if (n.Kind == NoticeKind.Chat) { _chat.OnNotice(from, n, _link, _clock.ElapsedMilliseconds); return; }
                 if (n.Kind == NoticeKind.Atmosphere && n.Text == "parley") { PlayerTruce.Start(); Say("Co-op: hold fire for 60 seconds"); return; }
+                if (n.Kind == NoticeKind.Atmosphere && SessionLife.Take(n.Text, _clock.ElapsedMilliseconds)) return;
+                if (n.Kind == NoticeKind.Atmosphere && n.Text != null && n.Text.StartsWith("rdo ")) { _feel.OnNotice(from, n.Text, _link); return; }
                 if (n.Kind == NoticeKind.Clock) { if (from == _link.HostId && !_link.IAmHost) _env.OnClock(n.Text, _owner == _link.HostId); return; }
                 if (n.Kind == NoticeKind.Waypoint) { _waypoints.OnNotice(from, n.Text, _link); return; }
                 if (n.Kind == NoticeKind.Explosion) { _explosions.OnNotice(from, n.Text, _clock.ElapsedMilliseconds); return; }
@@ -672,6 +675,7 @@ namespace RDR2Coop.Mod
             _contests.Clear(_link);
             _spectate.Stop();
             _pings.Clear(); _gifts.Clear();   // gifts nobody answered come back
+            SessionLife.Clear();
             _emotes.Clear();
             _modTables.Clear(_link);
             _gamePoker.Clear();
@@ -1541,6 +1545,13 @@ namespace RDR2Coop.Mod
             InviteBanner.Tick(_browser.IsOpen || PickList.IsOpen);
             HitMarker.Draw();
             _posse.Tick(_link, me.Handle, puppets, _speech, now, partnerUp);
+            if (!MissionProbe.QuietNatives && !Cutscenes.Playing)
+            {
+                _feel.Tick(_link, me.Handle, puppets, now);
+                _feel.Play(puppets);
+                Reactions.Finish();
+                SessionLife.Tick(_link, me.Handle, me.Position, now);
+            }
             if (!MissionProbe.QuietNatives)
             {
                 Func<byte, PlayerState?> stateOf = id => _remotes.TryGetValue(id, out var pr) && pr.HasLast ? pr.Last : (PlayerState?)null;
@@ -1770,7 +1781,12 @@ namespace RDR2Coop.Mod
                 {
                     int body = _bubbleMode && _bubbleMirrors.TryGetValue(from, out var woundMirror)
                         ? woundMirror.BodyOf(hit.EntityId) : _mirror.BodyOf(hit.EntityId);
-                    if (body != 0) Blood.Spray(body, hit.Bone == Hit.HeadBone, hit.Weapon, true);
+                    if (body != 0)
+                    {
+                        int attacker = _remotes.TryGetValue(from, out var ownerHit) && ownerHit.Puppet != null && ownerHit.Puppet.Exists ? ownerHit.Puppet.Handle : 0;
+                        int scene = Reactions.Play(body, attacker, hit.Damage, hit.Bone, hit.Weapon);
+                        if (scene == 0) Blood.Spray(body, hit.Bone == Hit.HeadBone, hit.Weapon, true);
+                    }
                 }
                 // Only players in our area can shoot our NPCs.
                 if (_remotes.TryGetValue(from, out var r) && r.HasLast && (_bubbleMode ? _linked.Contains(from) : _owner == _link.MyId && r.Last.Following == _link.MyId))
@@ -2283,6 +2299,7 @@ namespace RDR2Coop.Mod
             _contests.Clear(_link);   // the contest we host is called off; its blips and markers go
             _spectate.Stop();   // the game's own camera back
             _pings.Clear(); _gifts.Clear();   // gifts nobody answered come back
+            SessionLife.Clear();
             _emotes.Clear();
             EntityScan.Release();
             _campfires.Clear();
@@ -2355,7 +2372,7 @@ namespace RDR2Coop.Mod
 
         // Barber, tailor, gunsmith, or the stable. The other screen keeps its camera
         // and sees a stand-in where we walked in. Not asked during a hold.
-        static bool DoorShop()
+        internal static bool DoorShop()
         {
             if (MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet
                 || MissionProbe.InMissionScene || MissionProbe.ReleaseTick) return false;

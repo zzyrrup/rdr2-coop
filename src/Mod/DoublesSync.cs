@@ -118,7 +118,7 @@ namespace RDR2Coop.Mod
             int meH = me.Handle, veh = Peds.VehicleOf(meH);
             if (h == (Game.Player.ActiveHorse?.Handle ?? 0) || h == PED._GET_LAST_MOUNT(meH) || (me.IsOnMount && me.CurrentMount != null && h == me.CurrentMount.Handle)) return true;
             if (veh != 0 && Peds.VehicleOf(h) == veh) return true;
-            if (PED._GET_CARRIER_AS_PED(h) == meH || MissionRoles.Known(h)) return true;
+            if (PED._GET_CARRIER_AS_PED(h) == meH || MissionRoles.Known(h) || ShopStaff.Is(h)) return true;
             return PED.IS_PED_GROUP_MEMBER(h, PLAYER.GET_PLAYER_GROUP(PLAYER.PLAYER_ID()), false);
         }
 

@@ -99,6 +99,7 @@ namespace RDR2Coop.Mod
                 if (PED._GET_VEHICLE_DRAFT_HORSE_IS_ATTACHED_TO(h) != 0) continue;
                 // A card table's players stay in our game (each game seats its own; copies would sit on theirs), unless they fight.
                 if (TableGames.CardPlayer(h) && !PED.IS_PED_IN_COMBAT(h, 0)) continue;
+                if (ShopStaff.Is(h)) continue;   // each game keeps its own clerk; a copy cannot open the shop
                 bool fighting = IsHostile(h, meH, followers.Values);
                 candidates.Add(new Candidate
                 {
@@ -564,6 +565,7 @@ namespace RDR2Coop.Mod
             }
             if (ENTITY.IS_ENTITY_DEAD(ped)) return;
             if (ped == (Game.Player.ActiveHorse?.Handle ?? 0)) return;   // never our own horse
+            if (ShopStaff.Is(ped)) return;   // the clerk's own script: damaging them closed the gunsmith
             int damage = hit.Bone == Hit.HeadBone ? Math.Max((int)hit.Damage, 1000) : hit.Damage;
             int me = Game.Player.Character.Handle;
             int inflictor = shooter?.Handle ?? 0;
@@ -582,20 +584,22 @@ namespace RDR2Coop.Mod
             }
             HitWeapons[ped] = hit.Weapon;   // enRage's damage event has no weapon for script damage
             bool fists = BrawlStrike.Fists(hit.Weapon, Unarmed);
-            if (fists)
+            // The knife, the punch, or the bullet's own flinch. A ragdoll here was cancelling that scene.
+            int scene = Reactions.Play(ped, inflictor, hit.Damage, hit.Bone, hit.Weapon);
+            if (fists) AUDIO.PLAY_PAIN(ped, 8, 1f, false, false);
+            bool meleeScene = scene >= Reactions.MeleeMs;
+            if (fists && !meleeScene)
             {
-                AUDIO.PLAY_PAIN(ped, 8, 1f, false, false);
-                // A tackle's ragdoll was landing before the grapple task, so the
-                // hold logged and never played. The task owns that ped.
                 bool holding = PED.GET_PED_IS_BEING_GRAPPLED(ped) || (ped == _grapplePed && unchecked(Environment.TickCount - _grappleMs) < 1800);
                 if (!holding) PED.SET_PED_TO_RAGDOLL(ped, 500, 500, 0, false, false, null);
             }
-            PED.APPLY_DAMAGE_TO_PED(ped, damage, 0, hit.Bone, inflictor);
+            PED.APPLY_DAMAGE_TO_PED(ped, meleeScene ? System.Math.Min(damage, 80) : damage, 0, hit.Bone, inflictor);
             bool head = hit.Bone == Hit.HeadBone;
             bool person = PED.IS_PED_HUMAN(ped);
             if (hit.Damage == Hit.Kill)
             {
-                ENTITY.SET_ENTITY_HEALTH(ped, 0, inflictor);
+                if (meleeScene) Reactions.QueueKill(ped, inflictor);
+                else ENTITY.SET_ENTITY_HEALTH(ped, 0, inflictor);
                 if (person) { Blood.Spray(ped, head, hit.Weapon, true); Blood.Pool(ped); }
             }
             else if (person) Blood.Spray(ped, head, hit.Weapon, true);
@@ -678,7 +682,18 @@ namespace RDR2Coop.Mod
                 int caught = _ids.HandleFor(a.EntityId);
                 if (!Peds.Exists(caught) || ENTITY.IS_ENTITY_DEAD(caught) || PED.IS_PED_LASSOED(caught) || PED.IS_PED_HOGTIED(caught)) return;
                 int who = actor != null && actor.Exists ? actor.Handle : 0;
-                if (Peds.Exists(who)) TASK.TASK_LASSO_PED(who, caught);
+                PED._SET_PED_CAN_BE_LASSOED(caught, true);
+                PED.SET_PED_CAN_RAGDOLL(caught, true);
+                if (Peds.Exists(who))
+                {
+                    var at = Peds.Position(caught);
+                    if (who != Game.Player.Character.Handle && Peds.Position(who).DistanceTo(at) > 2.4f)
+                        ENTITY.SET_ENTITY_COORDS(who, new RDR2.Math.Vector3(at.X + 1.2f, at.Y, at.Z), false, false, false, false);
+                    Peds.DrawLasso(who, LassoThrow.Lasso);
+                    PED.SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(who, false);
+                    PED.SET_PED_KEEP_TASK(who, true);
+                    TASK.TASK_LASSO_PED(who, caught);
+                }
                 CoopScript.Log($"lassoed {ENTITY.GET_ENTITY_MODEL(caught):X8} for a guest");
                 return;
             }
@@ -724,7 +739,20 @@ namespace RDR2Coop.Mod
                     CoopScript.Log($"mission: ignored a guest hogtie on non-hostile {ENTITY.GET_ENTITY_MODEL(ped):X8}");
                     return;
                 }
-                TASK.TASK_KNOCKED_OUT_AND_HOGTIED(ped, 0f, 1);
+                PED._SET_PED_CAN_BE_LASSOED(ped, true);
+                PED.SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(ped, false);
+                int tier = actor != null && actor.Exists ? actor.Handle : 0;
+                if (Peds.Exists(tier) && tier != me)
+                {
+                    var at = Peds.Position(ped);
+                    if (Peds.Position(tier).DistanceTo(at) > 2.4f)
+                        ENTITY.SET_ENTITY_COORDS(tier, new RDR2.Math.Vector3(at.X + 1.2f, at.Y, at.Z), false, false, false, false);
+                    Peds.DrawLasso(tier, LassoThrow.Lasso);
+                    TASK.TASK_HOGTIEABLE(ped);
+                    TASK.TASK_HOGTIE_TARGET_PED(tier, ped);
+                }
+                if (!PED.IS_PED_HOGTIED(ped) && !PED.IS_PED_BEING_HOGTIED(ped))
+                    TASK.TASK_KNOCKED_OUT_AND_HOGTIED(ped, 0f, 1);
                 CoopScript.Log($"hogtied {ENTITY.GET_ENTITY_MODEL(ped):X8} for a guest");
                 return;
             }
