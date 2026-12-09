@@ -126,6 +126,9 @@ namespace RDR2Coop.Net
             return -1;
         }
 
+        // A story gun store (John in Valentine) sends the real spot inside. A barber, tailor, or stable still waits at the door.
+        public static bool ParkOutside(bool story, bool gunsmith) => !(story && gunsmith);
+
         public static string Line(long cell) => "till " + cell.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
         public static bool Read(string text, out long cell)

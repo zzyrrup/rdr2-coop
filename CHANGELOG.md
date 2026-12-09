@@ -3,6 +3,10 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.28-zzyrrup.2 - protocol 13
+
+- Sodom? Back to the Mud?: the gun store sends where you actually stand, so the other screen sees you inside with John. The catalogue fade still does not black their screen. While that mission (or any host story) is running and the host is still sending, their game keeps the town even if a script moves them past 300 m.
+
 ## 0.9.1-beta.28-zzyrrup.1 - protocol 13
 
 BigCheese 0.9.1-beta.28, with this fork's fixes still in. Protocol stays 13. A stock 0.9.1-beta.28 client does not speak this build.

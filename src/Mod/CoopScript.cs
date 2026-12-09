@@ -1089,6 +1089,9 @@ namespace RDR2Coop.Mod
             // Bubbles: our own world always runs; linked players' worlds show next to it. The old area owner stays only
             // as the lead (trains, doors, law, respawn) and for the host's story missions (strict follow, as before).
             bool hostInMission = _remotes.TryGetValue(_link.HostId, out var hm) && hm.HasLast && (hm.Last.Flags & StateFlags.InMission) != 0;
+            bool hostAway = !_remotes.TryGetValue(_link.HostId, out var missionHost) || !missionHost.HasLast
+                || now - missionHost.HeardMs > Authority.AwayMs;
+            owner = Authority.HoldMission(owner, myId, _link.HostId, hostInMission, hostAway);
             bool nearHost = owner == _link.HostId;   // the host's game runs our area (Authority's own distance), as strict follow always meant
             // Every player in the session has to have it on (StateFlags.Bubbles), or the old shared area runs for everyone
             // (someone still joining, with no state yet, doesn't flip it off for a frame).
@@ -1140,7 +1143,7 @@ namespace RDR2Coop.Mod
                     _doorPos = me.Position;
                     _doorHeading = me.Heading;
                     _atDoor = true;
-                    Log("shop: waiting at the door");
+                    Log(ShopTill.ParkOutside(InStory(), GunsmithOpen()) ? "shop: waiting at the door" : "shop: gun store, the other screen sees inside");
                     var here = me.Position;
                     long cell = SessionBoard.Cell(here.X, here.Y, here.Z);
                     int till = SessionLife.Till(cell, false);
@@ -1216,13 +1219,17 @@ namespace RDR2Coop.Mod
                 Activities.Outgoing(ref s);
                 if (_atDoor)
                 {
-                    s.Position = ToNet(_doorPos);
-                    s.Heading = _doorHeading;
-                    s.Velocity = default(Vec3);
-                    s.Flags &= ~(StateFlags.ScreenFaded | StateFlags.InCutscene | StateFlags.Mounted | StateFlags.Driving);
-                    s.MountModel = 0;
-                    s.VehicleId = 0;
-                    s.Seat = 0;
+                    if (ShopTill.ParkOutside(InStory(), GunsmithOpen()))
+                    {
+                        s.Position = ToNet(_doorPos);
+                        s.Heading = _doorHeading;
+                        s.Velocity = default(Vec3);
+                        s.Flags &= ~(StateFlags.ScreenFaded | StateFlags.InCutscene | StateFlags.Mounted | StateFlags.Driving);
+                        s.MountModel = 0;
+                        s.VehicleId = 0;
+                        s.Seat = 0;
+                    }
+                    else s.Flags &= ~(StateFlags.ScreenFaded | StateFlags.InCutscene);
                 }
                 if (HUD.IS_PAUSE_MENU_ACTIVE() && _haveState)
                 {
@@ -2915,6 +2922,18 @@ namespace RDR2Coop.Mod
         }
 
         static uint[] _doorShops, _otherShops;
+        static uint _gunsmith;
+
+        bool InStory() => MissionProbe.StoryMission || (_hostWorld != null && _hostWorld.InHostStory);
+
+        // The Valentine gun store script. A story visit (John, the catalogue) is not parked at the door.
+        bool GunsmithOpen()
+        {
+            if (MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet
+                || MissionProbe.InMissionScene || MissionProbe.ReleaseTick) return false;
+            if (_gunsmith == 0) _gunsmith = MISC.GET_HASH_KEY("shop_gunsmith");
+            return SCRIPTS.GET_NUMBER_OF_THREADS_RUNNING_THE_SCRIPT_WITH_THIS_HASH(_gunsmith) > 0;
+        }
 
         // A lockbox, a general store, a doctor, a butcher, a fence, the trapper, or a catalogue.
         // Not the four door shops. One take, said once. The stand-in is not parked at the door.

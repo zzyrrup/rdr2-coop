@@ -46,6 +46,13 @@ namespace RDR2Coop.Net
 
         public static bool Better(byte a, byte b, byte host) => a == host || (b != host && a < b);
 
+        // The host's story stays one town when a script moves them past LeaveRadius. A silent host is left to Pick.
+        public static byte HoldMission(byte picked, byte me, byte host, bool hostInMission, bool hostAway)
+        {
+            if (me != host && hostInMission && !hostAway) return host;
+            return picked;
+        }
+
         /// <summary>Why Pick left us running our own area although the host is on the server, for the log (bug #4: guests'
         /// games switching to their own world for seconds at a time, spawning their own people).</summary>
         public static string WhyOwn(Vec3 myPos, byte host, IDictionary<byte, OtherPlayer> others, byte current)

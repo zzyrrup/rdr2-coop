@@ -2327,6 +2327,8 @@ static class NetTests
         Check(ClipSync.Rounds(4, 6) == 4 && ClipSync.Rounds(255, 6) == 0 && ClipSync.Rounds(9, 6) == 6, "the clip shows the rounds that were sent");
         Check(LookPace.WaitMs(12, 11) == 400 && LookPace.WaitMs(12, 12) == 5000, "a hat that comes off is put on the copy sooner than a whole outfit");
         Check(ShopTill.Claim(false, false, false) == 1 && ShopTill.Claim(false, true, true) == 0 && ShopTill.Claim(false, true, false) == -1, "a register is one take");
+        Check(!ShopTill.ParkOutside(true, true) && ShopTill.ParkOutside(true, false) && ShopTill.ParkOutside(false, true), "a story gun store is seen inside; other shops wait at the door");
+        Check(Authority.HoldMission(2, 2, 1, true, false) == 1 && Authority.HoldMission(2, 2, 1, true, true) == 2 && Authority.HoldMission(1, 1, 1, true, false) == 1, "the host's mission stays the shared town while they are still sending");
         Check(ShopTill.Read(ShopTill.Line(42), out long tillCell) && tillCell == 42 && !ShopTill.Read("till", out _), "a register claim is the cell");
         Check(DropStay.HatFell(12, 11) && !DropStay.HatFell(0, 0) && DropStay.GunFell(true, true, true, false) && !DropStay.GunFell(true, true, false, false), "a hat or a gun falls, a holster does not");
         Check(DropStay.Read(DropStay.Line('g', 10f, 20f, 30f), out char fellKind, out Vec3 fellAt) && fellKind == 'g' && fellAt.Y == 20f && DropStay.Picked(fellAt, new Vec3(10f, 20.5f, 30f)) && !DropStay.Read("fell x 1 2 3", out _, out _), "a drop stays at that spot until someone stands on it");
