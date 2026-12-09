@@ -12,6 +12,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using RDR2;
+using RDR2.Math;
 using RDR2.Native;
 using RDR2Coop.Net;
 
@@ -35,7 +36,7 @@ namespace RDR2Coop.Mod
         readonly Dictionary<int, Victim> _victims = new Dictionary<int, Victim>();
         readonly LawGate _gate = new LawGate();
         IDictionary<byte, Puppet> _followers = new Dictionary<byte, Puppet>();
-        long _lastGuestHitMs = -60000, _lastOwnMs = -60000, _lastCheckMs, _lastRefusedMs = -60000, _lastHeldLogMs = -60000, _pursuitMs, _pursuitLogMs = -60000, _ownHeatUntil, _askMs = -20000;
+        long _lastGuestHitMs = -60000, _lastOwnMs = -60000, _lastCheckMs, _lastRefusedMs = -60000, _lastHeldLogMs = -60000, _pursuitMs, _pursuitLogMs = -60000, _ownHeatUntil, _askMs = -20000, _rideMs, _watchMs;
         bool _asking;
         readonly Dictionary<byte, List<int>> _after = new Dictionary<byte, List<int>>();
         bool _holding;
@@ -210,6 +211,80 @@ namespace RDR2Coop.Mod
             SessionLife.RememberHeat(LawRules.Name(crime));
             CoopScript.Log($"law: {who}'s world saw us {LawRules.Name(crime)}: reported to our game (bounty before {bounty})");
             Say($"Co-op: you were seen {LawRules.Name(crime)} in {who}'s world: the bounty is yours");
+            if (me != null && me.Exists()) AskRiders(crime, me.Position, now);
+        }
+
+        // While this game is wanted in free roam, the law's own riders stay. The guest clear
+        // otherwise deletes them as soon as they spawn, which is why a wanted guest saw nobody.
+        public static bool KeepingRiders { get; private set; }
+
+        public void WatchLocal(long now)
+        {
+            if (!Sync.Law) return;
+            if (MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet
+                || MissionProbe.InMissionScene || MissionProbe.ReleaseTick
+                || MissionProbe.SceneSettling || MissionProbe.WeaponQuiet)
+                return;
+            if (MissionProbe.StoryMission) { KeepingRiders = false; return; }
+            if (now - _watchMs < 2000) return;
+            _watchMs = now;
+            int score = 0;
+            try { score = LAW.GET_WANTED_SCORE(PLAYER.PLAYER_ID()); } catch (Exception) { return; }
+            if (score <= 0 && !OwnHeat(now))
+            {
+                if (KeepingRiders) ReleaseDistances();
+                KeepingRiders = false;
+                return;
+            }
+            KeepingRiders = true;
+            var me = Game.Player.Character;
+            if (me == null || !me.Exists() || me.IsDead) return;
+            AskRiders(score >= 80 ? LawRules.MurderLaw : LawRules.Murder, me.Position, now);
+        }
+
+        void AskRiders(uint crime, Vector3 at, long now)
+        {
+            if (MissionProbe.StoryMission || MissionProbe.WeaponQuiet || MissionProbe.EntityHold
+                || MissionProbe.HostQuiet || MissionProbe.InMissionScene || MissionProbe.ReleaseTick)
+                return;
+            uint response = LawDispatch.Response(crime);
+            if (response == 0) return;
+            KeepingRiders = true;
+            bool incident = false;
+            try { incident = LAW.IS_LAW_INCIDENT_ACTIVE(PLAYER.PLAYER_ID()); } catch (Exception) { }
+            if (!LawDispatch.Due(now, _rideMs, incident)) return;
+            _rideMs = now;
+            try
+            {
+                int player = PLAYER.PLAYER_ID();
+                LAW._ENABLE_DISPATCH_LAW(true);
+                LAW._ENABLE_DISPATCH_LAW_2(true);
+                LAW._SET_ALLOW_DISABLED_LAW_RESPONSES(true);
+                MISC.SET_DISPATCH_IDEAL_SPAWN_DISTANCE(LawDispatch.Ideal);
+                MISC._SET_DISPATCH_MIN_SPAWN_DISTANCE(LawDispatch.Near);
+                MISC._SET_DISPATCH_MAX_SPAWN_DISTANCE(LawDispatch.Far);
+                LAW._REPORT_PLAYER_LAW_DISPATCH_RESPONSE_OVERRIDE(player, response);
+                ulong id = LAW._CREATE_LAW_DISPATCH_RESPONSE_FOR_COORDS(at.X, at.Y, at.Z, response);
+                PLAYER.REPORT_POLICE_SPOTTED_PLAYER(player);
+                PLAYER.UPDATE_WANTED_POSITION_THIS_FRAME(player);
+                CoopScript.Log($"law: asked the game for riders at {at.X:0} {at.Y:0} ({id:X})");
+                Say("Co-op: the law is riding out.");
+            }
+            catch (Exception ex)
+            {
+                CoopScript.Log("law: riders were not called: " + ex.Message);
+            }
+        }
+
+        static void ReleaseDistances()
+        {
+            try
+            {
+                MISC.RESET_DISPATCH_IDEAL_SPAWN_DISTANCE();
+                MISC._RESET_DISPATCH_MIN_SPAWN_DISTANCE();
+                MISC._RESET_DISPATCH_MAX_SPAWN_DISTANCE();
+            }
+            catch (Exception) { }
         }
 
         // Their wanted byte is already on the state packet. Lawmen here go after
@@ -302,6 +377,10 @@ namespace RDR2Coop.Mod
             _ownHeatUntil = 0;
             _asking = false;
             _askMs = -20000;
+            _rideMs = 0;
+            _watchMs = 0;
+            if (KeepingRiders) ReleaseDistances();
+            KeepingRiders = false;
         }
 
         internal static bool IsLawman(int ped)

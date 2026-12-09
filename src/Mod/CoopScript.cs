@@ -1465,6 +1465,7 @@ namespace RDR2Coop.Mod
                 puppets[kv.Key] = r.Puppet;
             }
             _law.ShowPursuit(puppets, id => _remotes.TryGetValue(id, out var wr) && wr.HasLast ? wr.Last : (PlayerState?)null, now);
+            _law.WatchLocal(now);
             // The browser has the keys. In a mini-game or activity (a card table, fishing, the bath...) no ride starts
             // (and F stays the game's): it counts as being down.
             if (!_browser.IsOpen) _ride.Tick(me.Handle, _down.IsDown || Activities.Busy, puppets, id => _remotes[id].Last, _link, now);

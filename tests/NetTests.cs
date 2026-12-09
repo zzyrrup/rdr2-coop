@@ -4628,6 +4628,9 @@ static class NetTests
         Check(LawRules.For(true, true, false, false, false) == 0, "a lawman already fighting us, wounded");
         Check(LawRules.For(false, false, true, true, false) == 0, "animals and horses: nothing");
         Check(LawRules.For(true, true, true, true, true) == 0, "story missions keep their own law");
+        Check(LawDispatch.Response(LawRules.Murder) == LawRules.Joaat("LAW_CUSTOM_COMBAT") && LawDispatch.Response(LawRules.MurderLaw) == LawDispatch.Combat && LawDispatch.Response(LawRules.AssaultLaw) == LawDispatch.Combat && LawDispatch.Response(0) == 0, "a killing asks the game for its combat riders");
+        Check(LawDispatch.Due(100000, 0, false) && !LawDispatch.Due(100000, 80000, false) && LawDispatch.Due(100000, 100000 - LawDispatch.AgainMs, false) && !LawDispatch.Due(100000, 0, true), "riders go out once, then after the gap, and not while a posse is already out");
+        Check(LawDispatch.Near < LawDispatch.Ideal && LawDispatch.Ideal < LawDispatch.Far, "riders spawn out of arm's reach and inside a short ride");
         Check(LawRules.Name(LawRules.Murder) != null && LawRules.Name(Joaat("CRIME_ASSAULT")) == null, "only the passed-on crimes have names");
     }
 

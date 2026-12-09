@@ -44,6 +44,27 @@ namespace RDR2Coop.Net
         }
     }
 
+    // The story game's own law response. Riders are the game's peds, not ones we create.
+    // A killing or a shot at a lawman asks for the combat response. Anything else asks for none.
+    public static class LawDispatch
+    {
+        public const float Near = 45f, Ideal = 80f, Far = 140f;
+        public const int AgainMs = 45000;
+
+        public static uint Combat => LawRules.Joaat("LAW_CUSTOM_COMBAT");
+
+        public static uint Response(uint crime) =>
+            crime == LawRules.Murder || crime == LawRules.MurderLaw || crime == LawRules.AssaultLaw ? Combat : 0;
+
+        // One request while nobody is already riding out, then again after the gap.
+        public static bool Due(long now, long last, bool incidentActive)
+        {
+            if (incidentActive) return false;
+            if (last <= 0) return true;
+            return now >= last && now - last >= AgainMs;
+        }
+    }
+
     // NoticeKind.Law text: "<crime hex> <x> <y> <z>" (where it happened), from the
     // game that runs the area to the player who did it.
     public static class LawNotice

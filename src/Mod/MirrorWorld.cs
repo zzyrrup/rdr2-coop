@@ -1634,6 +1634,7 @@ namespace RDR2Coop.Mod
             foreach (int h in EntityScan.Peds(new[] { mePos }, ClearRadius))
             {
                 if (keep.Contains(h) || Peds.Ours.Contains(h) || !Peds.Exists(h) || PED.IS_PED_A_PLAYER(h)) continue;
+                if (LawSync.KeepingRiders && !MissionProbe.StoryMission && LawSync.IsLawman(h)) continue;
                 // The cutscene we started for the host's scene owns these people. Hiding them left Strauss
                 // (and anyone else the scene spawned) standing in the idle pose, or invisible.
                 if (Cutscenes.Playing && Cutscenes.Scene != 0 && ANIMSCENE.IS_ENTITY_PLAYING_ANIM_SCENE(h, Cutscenes.Scene)) continue;
@@ -1655,6 +1656,9 @@ namespace RDR2Coop.Mod
                     uint model = ENTITY.GET_ENTITY_MODEL(h);
                         if (PED._IS_THIS_MODEL_A_HORSE(model))
                         {
+                            int rider = 0;
+                            try { rider = PED._GET_RIDER_OF_MOUNT(h, false); } catch (Exception) { rider = 0; }
+                            if (rider != 0 && LawSync.KeepingRiders && !MissionProbe.StoryMission && LawSync.IsLawman(rider)) continue;
                             if (Peds.Position(h).DistanceTo(mePos) < 3f) continue;   // we may be getting on it
                             // Her story is running in this game too. That horse is the mission's, not a second copy.
                             if (HostWorld.Sharing && MissionProbe.StoryMission && ENTITY.IS_ENTITY_A_MISSION_ENTITY(h)) { keptShared++; continue; }
