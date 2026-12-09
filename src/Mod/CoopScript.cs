@@ -1379,17 +1379,23 @@ namespace RDR2Coop.Mod
                 bool lassoFlicker = rearLasso && LassoThrow.RearFlicker(true, true, true, now - r.LassoSince);
                 r.Puppet.Lassoing = !lassoFlicker && LassoThrow.IsLasso(st.Weapon)
                     && (st.Pose & (PoseFlags.Aiming | PoseFlags.Lassoing | PoseFlags.Hogtying | PoseFlags.Dragging)) != 0;
-                if (!weaponQuiet && !lassoFlicker && (r.Last.Weapon != r.AppliedWeapon || r.Last.Offhand != r.AppliedOffhand) && now - r.WeaponTryMs > 300)
+                if (_dynamite == 0) _dynamite = MISC.GET_HASH_KEY("WEAPON_THROWN_DYNAMITE");
+                bool fuseQuiet = weaponQuiet || MissionProbe.EntityHold || MissionProbe.RestartHold
+                    || MissionProbe.HostQuiet || MissionProbe.InMissionScene || MissionProbe.ReleaseTick;
+                bool fuseLit = !fuseQuiet && FuseHeard.Lit(kv.Key, now);
+                uint hand = FuseHeard.Hand(r.Last.Weapon, _dynamite, fuseLit);
+                uint offhand = fuseLit && hand != r.Last.Weapon ? 0u : r.Last.Offhand;
+                if (!weaponQuiet && !lassoFlicker && (hand != r.AppliedWeapon || offhand != r.AppliedOffhand) && now - r.WeaponTryMs > 300)
                 {
                     r.WeaponTryMs = now;
-                    bool main = r.Last.Weapon == r.AppliedWeapon || r.Puppet.ShowWeapon(r.Last.Weapon);
-                    bool off = main && r.Puppet.ShowOffhand(r.Last.Weapon, r.Last.Offhand);
+                    bool main = hand == r.AppliedWeapon || r.Puppet.ShowWeapon(hand);
+                    bool off = main && r.Puppet.ShowOffhand(hand, offhand);
                     if (main && off)
                     {
-                        if (r.Last.Offhand != 0 && r.Last.Offhand != r.AppliedOffhand)
-                            Log($"{_link.NameOf(kv.Key)} dual wields {r.Last.Offhand:X8} with {r.Last.Weapon:X8}");
-                        r.AppliedWeapon = r.Last.Weapon;
-                        r.AppliedOffhand = r.Last.Offhand;
+                        if (offhand != 0 && offhand != r.AppliedOffhand)
+                            Log($"{_link.NameOf(kv.Key)} dual wields {offhand:X8} with {hand:X8}");
+                        r.AppliedWeapon = hand;
+                        r.AppliedOffhand = offhand;
                         r.WeaponWaitSince = -1;
                     }
                     else if (r.WeaponWaitSince < 0) r.WeaponWaitSince = now;

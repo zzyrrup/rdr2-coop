@@ -452,6 +452,13 @@ namespace RDR2Coop.Net
     {
         public static bool In(PoseFlags pose) =>
             (pose & (PoseFlags.Swimming | PoseFlags.Diving)) != 0;
+
+        public static float Stroke(bool horse, float speed)
+        {
+            if (float.IsNaN(speed) || speed < 0f) speed = 0f;
+            if (horse) return speed < 1.2f ? 1.2f : speed > 4f ? 4f : speed;
+            return speed > 3.5f ? 2f : 1f;
+        }
     }
 
     // One person to a seat. The same vehicle and the same seat is already taken.
@@ -495,5 +502,25 @@ namespace RDR2Coop.Net
     public static class CoverReload
     {
         public static bool Stay(bool inCover) => inCover;
+    }
+
+    // The fuse is lit before the weapon packet arrives. The stick is in the hand for those four seconds.
+    public static class FuseHeard
+    {
+        public const int HoldMs = 4000;
+        static byte _who;
+        static long _until;
+
+        public static void Hear(byte who, long now)
+        {
+            if (who == 0) return;
+            _who = who;
+            _until = now + HoldMs;
+        }
+
+        public static bool Lit(byte who, long now) => who != 0 && who == _who && now < _until;
+
+        public static uint Hand(uint packetWeapon, uint dynamite, bool lit) =>
+            lit && dynamite != 0 && packetWeapon != dynamite ? dynamite : packetWeapon;
     }
 }

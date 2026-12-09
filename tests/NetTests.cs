@@ -2326,6 +2326,10 @@ static class NetTests
         Check(HorseKeep.PutBack(true, 20f, 20f) && !HorseKeep.PutBack(false, 20f, 20f) && !HorseKeep.PutBack(true, 4f, 20f), "only the horse that is still the saddle horse is put back");
         Check(StoryFlicker.Still(true, 0, 5000) && StoryFlicker.Still(false, 4000, 5000) && !StoryFlicker.Still(false, 1000, 5000) && !StoryFlicker.Still(false, 0, 5000), "a one-frame drop of the host story share keeps the guest's mission people held");
         Check(CoverReload.Stay(true) && !CoverReload.Stay(false), "a reload in cover stays in cover");
+        Check(DualWield.ShellIn(DualWield.Shotgun, 0) == 0 && DualWield.ShellIn(DualWield.Shotgun, 2100) == 1 && DualWield.ShellIn(DualWield.Shotgun, 4200) == 2 && DualWield.ShellIn(DualWield.Sidearm, 2100) == -1 && DualWield.ReloadMs(DualWield.Shotgun, false) == 4200 && DualWield.ReloadMs(DualWield.Shotgun, true) == 5800, "a shotgun puts the shells in one at a time and the reload times stay");
+        FuseHeard.Hear(2, 1000);
+        Check(FuseHeard.Lit(2, 2000) && !FuseHeard.Lit(2, 5000) && !FuseHeard.Lit(1, 2000) && FuseHeard.Hand(1, 9, true) == 9 && FuseHeard.Hand(9, 9, true) == 9 && FuseHeard.Hand(1, 9, false) == 1, "a lit fuse puts the dynamite in that partner's hand");
+        Check(SwimShare.Stroke(false, 4f) == 2f && SwimShare.Stroke(false, 1f) == 1f && SwimShare.Stroke(true, 0.2f) == 1.2f && SwimShare.Stroke(true, 3f) == 3f && SwimShare.Stroke(true, 9f) == 4f, "a swimming horse keeps a horse pace");
         Check(ThrowShare.Named("WEAPON_THROWN_TOMAHAWK") && ThrowShare.Named("WEAPON_THROWN_THROWING_KNIVES") && !ThrowShare.Named("WEAPON_REVOLVER"), "a knife and a tomahawk are throws");
         Check(PingShare.Read(PingShare.Line("Enemy", 10f, 20f, 1f), out string ping, out float px, out _, out _) && ping == "enemy" && px == 10f && PingShare.Word("nope") == "here" && !PingShare.Read("ping enemy", out _, out _, out _, out _), "a ping is here, an enemy, a downed friend, a horse, or a wagon");
         CoreHeard.Hear(2, "core 80 40 100");

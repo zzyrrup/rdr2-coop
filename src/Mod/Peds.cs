@@ -380,7 +380,7 @@ namespace RDR2Coop.Mod
         }
 
         // In the water the walk task stays on the surface. This one may swim. A hold keeps the walk.
-        public static long SwimTo(int ped, Vec3 position, Vec3 velocity, float heading, long lastTaskMs, ref bool standing, long now)
+        public static long SwimTo(int ped, Vec3 position, Vec3 velocity, float heading, long lastTaskMs, ref bool standing, long now, bool horse = false)
         {
             if (!Exists(ped) || LocalRide(ped)) return lastTaskMs;
             var target = CoopScript.ToGame(position);
@@ -405,7 +405,7 @@ namespace RDR2Coop.Mod
                 return lastTaskMs;
             }
             var ahead = CoopScript.ToGame(position + velocity * 0.35f);
-            float blend = speed > 3.5f ? 2f : 1f;
+            float blend = SwimShare.Stroke(horse, speed);
             TASK.TASK_GO_TO_COORD_ANY_MEANS(ped, ahead, blend, 0, false, 0, 0.5f);
             standing = false;
             return now;

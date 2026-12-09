@@ -740,6 +740,7 @@ namespace RDR2Coop.Mod
                         Peds.StartReload(_ped, gun, s.Clip);
                         if (s.Offhand != 0 && s.Offhand != gun) Peds.EmptyClip(_ped, s.Offhand);
                     }
+                    ShowShell(gun, now);
                     MatchClip(s, gun, now);
                     GlideReload(s);
                     return true;
@@ -757,6 +758,7 @@ namespace RDR2Coop.Mod
             catch (System.Exception) { return false; }
             _reloading = true;
             _reloadRetried = false;
+            _shellShown = -1;
             _clipShown = s.Clip;
             _clipMs = now;
             _reloadMs = now;
@@ -924,6 +926,17 @@ namespace RDR2Coop.Mod
         long _clipMs;
 
         // Shells going in, on the same reload. The task is not started again for the count.
+        int _shellShown = -1;
+
+        void ShowShell(uint gun, long now)
+        {
+            int shell = DualWield.ShellIn(Peds.ReloadKind(gun), now - _reloadMs);
+            if (shell < 0 || shell == _shellShown) return;
+            _shellShown = shell;
+            try { Peds.ShowClip(_ped, gun, shell); }
+            catch (System.Exception) { }
+        }
+
         void MatchClip(PlayerState s, uint gun, long now)
         {
             if (s.Clip == 255 || s.Clip == _clipShown || now - _reloadMs < 500 || now - _clipMs < 800) return;
@@ -1118,7 +1131,7 @@ namespace RDR2Coop.Mod
             bool quietRide = MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet
                 || MissionProbe.InMissionScene || MissionProbe.ReleaseTick;
             if (!quietRide && SwimShare.In(s.Pose))
-                _lastTaskMs = Peds.SwimTo(_horse, s.MountPosition, s.Velocity, s.MountHeading, _lastTaskMs, ref _horseStanding, now);
+                _lastTaskMs = Peds.SwimTo(_horse, s.MountPosition, s.Velocity, s.MountHeading, _lastTaskMs, ref _horseStanding, now, true);
             else
                 _lastTaskMs = Peds.Steer(_horse, s.MountPosition, s.Velocity, s.MountHeading, true, _lastTaskMs, ref _horseStanding, now);
             if ((s.Pose & PoseFlags.Hogtying) != 0) ShowHogtie(s, now);

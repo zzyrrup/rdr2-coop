@@ -3,6 +3,12 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.67 - protocol 13
+
+- A shotgun reload puts the first shell in at 2.1 seconds and the second at 4.2. The reload times stay 4200 and 5800.
+- A lit fuse puts the dynamite in that partner's hand for four seconds, before the weapon packet catches up. A story hold does not.
+- A swimming horse keeps a horse pace. The person on foot still uses the walk or the run.
+
 ## 0.9.1-beta.66 - protocol 13
 
 - The saddle horse, the active horse, and the one being ridden stay themselves when a handle changes during a mount. A horse that is no longer the saddle horse is not moved back to the old spot.

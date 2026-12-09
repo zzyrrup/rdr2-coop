@@ -233,6 +233,17 @@ namespace RDR2Coop.Net
         // A shotgun reload is two shells. A revolver or a rifle is one motion.
         public static int Shells(int kind) => kind == Shotgun ? 2 : 1;
 
+        // A shotgun puts the shells in one at a time across the reload that is already timed.
+        // Anything else returns -1 and the packet's own count stays.
+        public static int ShellIn(int kind, long elapsedMs)
+        {
+            if (kind != Shotgun || elapsedMs < 0) return -1;
+            int shells = Shells(kind);
+            if (elapsedMs < ShellMs) return 0;
+            if (elapsedMs < (long)ShellMs * shells) return 1;
+            return shells;
+        }
+
         public static int ReloadMs(bool dual) => ReloadMs(Sidearm, dual);
     }
 
