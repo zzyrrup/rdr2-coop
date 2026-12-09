@@ -3652,6 +3652,7 @@ static class NetTests
         g.Update(PoseFlags.None, false, 0);
         Check(g.Update(PoseFlags.Ragdoll, false, 100) == StanceStep.None && g.Update(PoseFlags.Ragdoll, true, 200) == StanceStep.None,
               "knocked over out of reach: no ragdoll, not even once back in reach");
+        Check(StanceTracker.KnockedOver(true, false, false) && StanceTracker.KnockedOver(false, true, false) && StanceTracker.KnockedOver(false, false, true) && !StanceTracker.KnockedOver(false, false, false), "a stumble or a ragdoll task is the same limp as a ragdoll");
     }
 
     // ---- protocol v3 + server ----

@@ -29,7 +29,8 @@ namespace RDR2Coop.Mod
             if (PED.IS_PED_CLIMBING(ped) || PED.IS_PED_VAULTING(ped) || PED._IS_PED_CLIMBING_LADDER(ped)) f |= PoseFlags.Climbing;
             if (SwimShare.StrokePose(PED.IS_PED_SWIMMING(ped), PED.IS_PED_SWIMMING_UNDER_WATER(ped))) f |= PoseFlags.Swimming;
             if (PED.IS_PED_FALLING(ped)) f |= PoseFlags.Falling;
-            if (PED.IS_PED_RAGDOLL(ped)) f |= PoseFlags.Ragdoll;
+            if (StanceTracker.KnockedOver(PED.IS_PED_RAGDOLL(ped), PED.IS_PED_FALLING_OVER(ped), PED.IS_PED_RUNNING_RAGDOLL_TASK(ped)))
+                f |= PoseFlags.Ragdoll;
             if (PED.IS_PED_DIVING(ped)) f |= PoseFlags.Diving;
             if (!MissionProbe.EntityHold && !MissionProbe.RestartHold && !MissionProbe.HostQuiet && !MissionProbe.InMissionScene
                 && PED.IS_PED_IN_COVER(ped, false, false)) f |= PoseFlags.Cover;

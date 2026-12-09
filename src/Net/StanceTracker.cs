@@ -24,6 +24,10 @@ namespace RDR2Coop.Net
     public sealed class StanceTracker
     {
         public const int JumpMs = 800, ClimbMs = 1200, RagdollMs = 1500, DiveMs = 1200;   // how long each move plays before steering is back
+
+        // A ragdoll, a stumble, or the ragdoll task. A plain fall still waits out FallMs on its own flag.
+        public static bool KnockedOver(bool ragdoll, bool fallingOver, bool ragdollTask) =>
+            ragdoll || fallingOver || ragdollTask;
         public const int ClimbMaxMs = 8000;   // steering waits while they climb (a ladder), but no longer
         public const int FallMs = 800;        // falling this long (about 3 m) is a real fall, not a step down
         public const int SettleMs = 1000;     // after a move: then see whether it made their level

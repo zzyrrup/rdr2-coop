@@ -3,6 +3,10 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.92 - protocol 13
+
+- A stumble, or the ragdoll task, is the same limp the stand-in already uses for a ragdoll. A short drop still waits. A scene is unchanged.
+
 ## 0.9.1-beta.91 - protocol 13
 
 - A gun pointed at the sky, or a shot from a wagon seat, is an aim. The aim pose already raises the weapon. The sky-aim clear stays out, because that call takes an unknown parameter.
