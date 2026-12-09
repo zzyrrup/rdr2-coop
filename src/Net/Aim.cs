@@ -8,9 +8,10 @@ namespace RDR2Coop.Net
     {
         public const float Reach = 50f;   // free aim at nothing: the point this far along the camera's view
 
-        // A lock, a free aim, a gun raised from cover, or a bow drawn to shoot. Cover aim is not always free aim.
-        public static bool Raised(bool locked, bool freeAim, bool fromCover, bool bowReady = false) =>
-            locked || freeAim || fromCover || bowReady;
+        // A lock, a free aim, a gun raised from cover, a bow drawn to shoot, a gun pointed at the sky,
+        // or a shot from a wagon seat. Cover aim is not always free aim.
+        public static bool Raised(bool locked, bool freeAim, bool fromCover, bool bowReady = false, bool sky = false, bool fromSeat = false) =>
+            locked || freeAim || fromCover || bowReady || sky || fromSeat;
 
         // The point Reach (or reach) metres along a camera's view. rot: the game's camera rotation
         // in degrees (X pitch, Z heading: 0 looks north, 90 west).

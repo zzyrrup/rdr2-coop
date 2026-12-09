@@ -3,6 +3,10 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.91 - protocol 13
+
+- A gun pointed at the sky, or a shot from a wagon seat, is an aim. The aim pose already raises the weapon. The sky-aim clear stays out, because that call takes an unknown parameter.
+
 ## 0.9.1-beta.90 - protocol 13
 
 - Getting up after a fall holds the stand-in so the walk does not cut the get-up. A dead partner and a rider stay on their own paths. A scene leaves them to the scene.

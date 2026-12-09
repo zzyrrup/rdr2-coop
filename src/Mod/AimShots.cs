@@ -37,15 +37,18 @@ namespace RDR2Coop.Mod
             if (s.Weapon == 0) return;   // aiming empty-handed only picks someone to talk to
             int player = Game.Player.Handle;
             bool locked = PLAYER.IS_PLAYER_TARGETTING_ANYTHING(player);
-            bool fromCover = false, bowReady = false;
+            bool fromCover = false, bowReady = false, sky = false, fromSeat = false;
             try
             {
                 int ped = PLAYER.PLAYER_PED_ID();
                 fromCover = PED.IS_PED_AIMING_FROM_COVER(ped);
                 bowReady = WEAPON.IS_WEAPON_BOW(s.Weapon) && WEAPON.IS_PED_WEAPON_READY_TO_SHOOT(ped);
+                sky = TASK.GET_IS_PED_AIMING_IN_THE_AIR(ped);
+                fromSeat = TASK.IS_DRIVEBY_TASK_UNDERNEATH_DRIVING_TASK(ped)
+                    || TASK.IS_MOUNTED_WEAPON_TASK_UNDERNEATH_DRIVING_TASK(ped);
             }
             catch (System.Exception) { }
-            if (!Aim.Raised(locked, PLAYER.IS_PLAYER_FREE_AIMING(player), fromCover, bowReady)) return;
+            if (!Aim.Raised(locked, PLAYER.IS_PLAYER_FREE_AIMING(player), fromCover, bowReady, sky, fromSeat)) return;
             s.Pose |= PoseFlags.Aiming;
             int target = 0;
             bool on = locked ? PLAYER.GET_PLAYER_TARGET_ENTITY(player, &target) : PLAYER.GET_ENTITY_PLAYER_IS_FREE_AIMING_AT(player, &target);
