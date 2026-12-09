@@ -3,6 +3,10 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.84 - protocol 13
+
+- The hide on an animal being skinned is poor, good, or perfect on the copy, using the cleanliness the game already names. A person and a story mission are left alone.
+
 ## 0.9.1-beta.83 - protocol 13
 
 - Swimming under the surface is the swim pose, so the stand-in enters the water instead of running over it.

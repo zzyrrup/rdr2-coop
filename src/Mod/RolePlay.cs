@@ -84,6 +84,7 @@ namespace RDR2Coop.Mod
             WatchGrip(link, ped, now);
             WatchFatal(link, ped, now);
             WatchJack(link, ped, now);
+            WatchHide(link, ped, now);
             WatchChest(link, ped, now);
             WatchKings(link, ped, now);
             if (link == null || _wrestleUntil == 0 || MissionProbe.StoryMission) return;
@@ -1144,6 +1145,35 @@ namespace RDR2Coop.Mod
             if (on == _jacked) return;
             _jacked = on;
             link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, HorseJack.Line(on));
+        }
+
+        static long _hideMs;
+        static int _hide = -1;
+
+        static void WatchHide(ServerLink link, int ped, long now)
+        {
+            if (link == null || ped == 0 || now - _hideMs < 1000) return;
+            _hideMs = now;
+            if (MissionProbe.StoryMission || MissionProbe.InMissionScene || MissionProbe.EntityHold
+                || MissionProbe.HostQuiet || MissionProbe.ReleaseTick) return;
+            int clean = -1;
+            try
+            {
+                int loot = PED.GET_PED_LOOT_STATUS_MP(ped);
+                if (loot >= 1 && loot <= 3)
+                {
+                    int target = PED.GET_LOOTING_PICKUP_TARGET_ENTITY(ped);
+                    if (target != 0 && ENTITY.IS_ENTITY_A_PED(target) && !PED.IS_PED_HUMAN(target))
+                    {
+                        int got = PED._GET_PED_DAMAGE_CLEANLINESS(target);
+                        if (PeltWear.Known(got)) clean = got;
+                    }
+                }
+            }
+            catch (Exception) { return; }
+            if (clean < 0 || clean == _hide) return;
+            _hide = clean;
+            link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, PeltWear.Line(clean));
         }
 
         static void WatchHorse(ServerLink link)

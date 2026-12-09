@@ -696,6 +696,12 @@ namespace RDR2Coop.Mod
                 body = h;
             }
             if (body == 0) return false;
+            int hide = HideHeard.Clean(Who);
+            if (hide >= 0 && !MissionProbe.StoryMission)
+            {
+                try { if (!PED.IS_PED_HUMAN(body)) PED._SET_PED_DAMAGE_CLEANLINESS(body, hide); }
+                catch (System.Exception) { }
+            }
             try { ENTITY._SET_ENTITY_FULLY_LOOTED(body, false); } catch { }
             try { PED.SET_LOOTING_FLAG(body, 7, true); } catch { }
             var spot = Peds.Position(body);

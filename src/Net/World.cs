@@ -878,6 +878,36 @@ namespace RDR2Coop.Net
         public static bool On(byte who) => who != 0 && who == _who && _on;
     }
 
+    // Poor, good, or perfect on the hide. The enum is 0, 1, 2.
+    public static class PeltWear
+    {
+        public static bool Known(int cleanliness) => cleanliness >= 0 && cleanliness <= 2;
+
+        public static string Line(int cleanliness) => "hide " + cleanliness;
+
+        public static bool Read(string text, out int cleanliness)
+        {
+            cleanliness = -1;
+            if (text == null || !text.StartsWith("hide ")) return false;
+            return int.TryParse(text.Substring(5), out cleanliness) && Known(cleanliness);
+        }
+    }
+
+    public static class HideHeard
+    {
+        static byte _who;
+        static int _clean = -1;
+
+        public static void Hear(byte who, int cleanliness)
+        {
+            if (who == 0 || !PeltWear.Known(cleanliness)) return;
+            _who = who;
+            _clean = cleanliness;
+        }
+
+        public static int Clean(byte who) => who != 0 && who == _who ? _clean : -1;
+    }
+
     public static class YieldHeard
     {
         const int HandsBit = 1, CowerBit = 2, DragBit = 4;
