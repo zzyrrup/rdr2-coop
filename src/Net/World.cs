@@ -466,6 +466,18 @@ namespace RDR2Coop.Net
     {
         public static bool Taken(ushort vehicle, int seat, ushort mine, int mySeat) =>
             vehicle != 0 && vehicle == mine && seat == mySeat;
+
+        // A canoe can report no passenger seats and still have the second seat. A wagon uses the count it reports.
+        public static int LastPassenger(bool boat, int maxPassengers)
+        {
+            if (maxPassengers < 0) maxPassengers = 0;
+            int last = maxPassengers - 1;
+            if (boat && last < 0) return 0;
+            return last;
+        }
+
+        public static bool Fits(bool boat, int seat, int maxPassengers) =>
+            seat >= -1 && seat <= LastPassenger(boat, maxPassengers);
     }
 
     // A player horse that is already dead, with no body left here, is not spawned again.

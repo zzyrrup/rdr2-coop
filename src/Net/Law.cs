@@ -33,6 +33,9 @@ namespace RDR2Coop.Net
         public static string Name(uint crime) =>
             crime == Murder ? "killing someone" : crime == MurderLaw ? "killing a lawman" : crime == AssaultLaw ? "attacking a lawman" : null;
 
+        // A pulled-up bandana or the mask chat leaves the face off the report.
+        public static bool FaceCovered(bool chatMask, bool masksCategory) => chatMask || masksCategory;
+
         // The crime a partner committed with their hits on one of our NPCs, if anyone
         // saw it (src/Mod/Law.cs looks), or 0. provoked: it wasn't fighting any of us
         // when their first hit landed.

@@ -887,6 +887,23 @@ namespace RDR2Coop.Mod
             return true;
         }
 
+        long _hopPlayed;
+
+        // The jump they already started, on the horse beside the stand-in. Not a throw.
+        bool ShowHop(long now)
+        {
+            if (!HorseHop.Live(Who, now) || !Peds.Exists(_horse)) return false;
+            if (MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet
+                || MissionProbe.InMissionScene || MissionProbe.ReleaseTick || MissionProbe.WeaponQuiet) return false;
+            if (_hopPlayed != HorseHop.Until)
+            {
+                _hopPlayed = HorseHop.Until;
+                try { TASK.TASK_JUMP(_horse, false); }
+                catch (System.Exception) { }
+            }
+            return true;
+        }
+
         long _calmMs;
 
         // A quick stop on the copy's horse. Not a rear, and not a throw.
@@ -1102,6 +1119,7 @@ namespace RDR2Coop.Mod
                 CoopScript.Log($"ride double: our player {(carrying ? "sits behind" : "left")} a partner's stand-in (steer {CarrySteer}{(CarryGroup ? ", in our group" : "")})");
             }
             if (ShowSpook(now)) { _lastTaskMs = 0; _horseStanding = false; return; }
+            if (ShowHop(now)) { _lastTaskMs = 0; _horseStanding = false; return; }
             if (ShowCalm(now)) { _lastTaskMs = 0; _horseStanding = false; return; }
             ShowFeed(now);
             if (carrying && (CarrySteer == "none" || CarrySteer == "rider"))

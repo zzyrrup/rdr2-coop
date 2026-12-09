@@ -200,7 +200,7 @@ namespace RDR2Coop.Mod
             }
             int bounty = LAW.GET_BOUNTY(PLAYER.PLAYER_ID());
             int player = PLAYER.PLAYER_ID();
-            if (SessionLife.Masked)
+            if (LawRules.FaceCovered(SessionLife.Masked, WearingMask(me.Handle)))
             {
                 try { LAW._REPORT_CRIME(player, crime, 0, 0, false); } catch (Exception) { }
                 SessionLife.RememberHeat(LawRules.Name(crime));
@@ -222,6 +222,23 @@ namespace RDR2Coop.Mod
             CoopScript.Log($"law: {who}'s world saw us {LawRules.Name(crime)}: reported to our game (bounty before {bounty})");
             Say($"Co-op: you were seen {LawRules.Name(crime)} in {who}'s world: the bounty is yours");
             if (me != null && me.Exists()) AskRiders(crime, me.Position, now);
+        }
+
+        // The MASKS category is the game's own name for a bandana that is up.
+        static bool WearingMask(int ped)
+        {
+            if (ped == 0 || !Peds.Exists(ped)) return false;
+            try
+            {
+                uint masks = MISC.GET_HASH_KEY("MASKS");
+                int n = PED._GET_NUM_COMPONENT_CATEGORIES_IN_PED(ped);
+                if (n < 0) n = 0;
+                if (n > 24) n = 24;
+                for (int i = 0; i < n; i++)
+                    if (PED._GET_PED_COMPONENT_CATEGORY_BY_INDEX(ped, i) == masks) return true;
+            }
+            catch (Exception) { return false; }
+            return false;
         }
 
         // While this game is wanted in free roam, the law's own riders stay. The guest clear

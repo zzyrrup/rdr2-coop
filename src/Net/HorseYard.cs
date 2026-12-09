@@ -114,6 +114,19 @@ namespace RDR2Coop.Net
         public static bool Live(byte who, long now) => who != 0 && who == Who && now < Until;
     }
 
+    // The jump the horse they are riding already started. The copy horse takes off too.
+    public static class HorseHop
+    {
+        public static long Until;
+        public static byte Who;
+
+        public static bool Takeoff(bool mounted, bool jumping) => mounted && jumping;
+
+        public static void Hear(byte who, long now) { if (who == 0) return; Who = who; Until = now + 800; }
+
+        public static bool Live(byte who, long now) => who != 0 && who == Who && now < Until;
+    }
+
     // A feed on the horse that is already there. Nothing is spawned.
     public static class HorseFeed
     {

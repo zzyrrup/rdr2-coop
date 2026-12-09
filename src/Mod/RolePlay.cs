@@ -71,6 +71,7 @@ namespace RDR2Coop.Mod
             WatchRide(ped, now);
             WatchHorse(link);
             WatchSpook(link, ped, now);
+            WatchHop(link, ped, now);
             WatchChest(link, ped, now);
             WatchKings(link, ped, now);
             if (link == null || _wrestleUntil == 0 || MissionProbe.StoryMission) return;
@@ -797,6 +798,28 @@ namespace RDR2Coop.Mod
             else if (HorseSpook.Action(rag, writhe, flee) == 0) return;
             _spookMs = now;
             link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, "spook");
+        }
+
+        static long _hopMs;
+
+        static void WatchHop(ServerLink link, int ped, long now)
+        {
+            if (link == null || ped == 0 || now - _hopMs < 1200) return;
+            if (MissionProbe.StoryMission || MissionProbe.InMissionScene || MissionProbe.EntityHold
+                || MissionProbe.HostQuiet || MissionProbe.ReleaseTick) return;
+            bool mounted = false, jumping = false;
+            try
+            {
+                mounted = PED.IS_PED_ON_MOUNT(ped);
+                if (!mounted) return;
+                int horse = PED.GET_MOUNT(ped);
+                if (horse == 0 || ENTITY.IS_ENTITY_DEAD(horse)) return;
+                jumping = PED.IS_PED_JUMPING(horse);
+            }
+            catch (Exception) { return; }
+            if (!HorseHop.Takeoff(mounted, jumping)) return;
+            _hopMs = now;
+            link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, "hop");
         }
 
         static void WatchHorse(ServerLink link)

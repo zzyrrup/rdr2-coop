@@ -3,6 +3,12 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.70 - protocol 13
+
+- A canoe that reports no passenger seats still seats the second person. A wagon uses the seat count it reports.
+- A bandana in the MASKS category leaves the face off a crime report, the same way the mask chat does.
+- A jump the horse they are riding has started plays on the copy horse. A shot from the saddle still does not rear it.
+
 ## 0.9.1-beta.69 - protocol 13
 
 - The watch for the extra horse stays open for twelve seconds, so one the game creates a few seconds after the mount is still removed.

@@ -419,7 +419,11 @@ namespace RDR2Coop.Mod
         public static sbyte SeatOf(int vehicle, int ped)
         {
             int n = VEHICLE.GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS(vehicle);
-            for (int seat = -1; seat < n; seat++)
+            bool boat = false;
+            try { boat = VEHICLE.IS_THIS_MODEL_A_BOAT(ENTITY.GET_ENTITY_MODEL(vehicle)); }
+            catch (System.Exception) { boat = false; }
+            int last = SeatShare.LastPassenger(boat, n);
+            for (int seat = -1; seat <= last; seat++)
                 if (VEHICLE.GET_PED_IN_VEHICLE_SEAT(vehicle, seat) == ped) return (sbyte)seat;
             return sbyte.MinValue;
         }
@@ -454,7 +458,11 @@ namespace RDR2Coop.Mod
         public static bool SitIn(int ped, int vehicle, int seat, long now)
         {
             if (!Exists(ped) || !Exists(vehicle)) return false;
-            if (seat < -1 || seat >= VEHICLE.GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS(vehicle)) return false;
+            int maxSeats = VEHICLE.GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS(vehicle);
+            bool boat = false;
+            try { boat = VEHICLE.IS_THIS_MODEL_A_BOAT(ENTITY.GET_ENTITY_MODEL(vehicle)); }
+            catch (System.Exception) { boat = false; }
+            if (!SeatShare.Fits(boat, seat, maxSeats)) return false;
             int there = VEHICLE.GET_PED_IN_VEHICLE_SEAT(vehicle, seat);
             if (there == ped)
             {
