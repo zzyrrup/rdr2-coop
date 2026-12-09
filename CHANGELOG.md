@@ -3,6 +3,10 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.37 - protocol 13
+
+- A train station and a newsboy are one take, the same as the other counters. /stats also says the minutes in the saddle.
+
 ## 0.9.1-beta.36 - protocol 13
 
 - /camp marks a wilderness camp for both screens for three minutes. Nothing is spawned. /mercy on an animal you are aiming at is one take for the posse. A photo studio is one sitting, the same as the other counters.

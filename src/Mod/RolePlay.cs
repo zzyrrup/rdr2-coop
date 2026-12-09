@@ -12,7 +12,7 @@ namespace RDR2Coop.Mod
     static class RolePlay
     {
         static int _goods, _wagon, _prisoners, _bottles, _collects, _caught, _stars, _insured, _stabled;
-        static int _bank, _jobs, _rank, _poster, _animals, _sprayed, _ridden;
+        static int _bank, _jobs, _rank, _poster, _animals, _sprayed, _ridden, _saddleMs;
         static long _rideMs;
         static Vector3 _rideAt;
         static bool _rideHad;
@@ -499,10 +499,13 @@ namespace RDR2Coop.Mod
             {
                 int animals = Stats.Get("kills.animal");
                 int revives = Stats.Get("revives");
+                int minutes = _saddleMs / 60000;
                 CoopScript.Say("Co-op: " + animals.ToString(CultureInfo.InvariantCulture) + " animals, "
                     + revives.ToString(CultureInfo.InvariantCulture) + " revives, "
-                    + _ridden.ToString(CultureInfo.InvariantCulture) + " m in the saddle.");
-                link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, "rode " + _ridden.ToString(CultureInfo.InvariantCulture));
+                    + _ridden.ToString(CultureInfo.InvariantCulture) + " m in the saddle ("
+                    + minutes.ToString(CultureInfo.InvariantCulture) + " min).");
+                link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, "rode " + _ridden.ToString(CultureInfo.InvariantCulture)
+                    + " " + minutes.ToString(CultureInfo.InvariantCulture));
                 return true;
             }
             if (w == "poster")
@@ -832,8 +835,13 @@ namespace RDR2Coop.Mod
             }
             if (text.StartsWith("rode "))
             {
-                if (int.TryParse(text.Substring(5), NumberStyles.Integer, CultureInfo.InvariantCulture, out int metres) && metres >= 0)
-                    CoopScript.Say("Co-op: they have ridden " + metres.ToString(CultureInfo.InvariantCulture) + " m.");
+                var bits = text.Split(' ');
+                int metres = 0, minutes = 0;
+                if (bits.Length > 1) int.TryParse(bits[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out metres);
+                if (bits.Length > 2) int.TryParse(bits[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out minutes);
+                if (metres >= 0)
+                    CoopScript.Say("Co-op: they have ridden " + metres.ToString(CultureInfo.InvariantCulture) + " m ("
+                        + minutes.ToString(CultureInfo.InvariantCulture) + " min).");
                 return true;
             }
             if (text.StartsWith("poster "))
@@ -885,6 +893,7 @@ namespace RDR2Coop.Mod
             {
                 float dx = pos.X - _rideAt.X, dy = pos.Y - _rideAt.Y;
                 _ridden += FishSchool.Step((float)Math.Sqrt(dx * dx + dy * dy));
+                _saddleMs += 250;
             }
             _rideAt = pos;
             _rideHad = true;
