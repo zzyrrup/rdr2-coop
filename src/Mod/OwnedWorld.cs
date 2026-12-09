@@ -39,6 +39,10 @@ namespace RDR2Coop.Mod
 
         // Migration (bubbles, [Gameplay] EntityMigration): ambient people on loan to a follower,
         // and which of our ids went to whom with which id of theirs (hits on those forward).
+        readonly LawRoster _guestLaw = new LawRoster();
+        uint _lawSeq;
+        long _lawSendMs = -1000, _lawLogMs;
+        bool _lawSent;
         readonly MigrationTable _migration = new MigrationTable();
         readonly Dictionary<ushort, (byte guest, ushort gid)> _migratedTo = new Dictionary<ushort, (byte, ushort)>();
         ServerLink _link;
@@ -801,6 +805,128 @@ namespace RDR2Coop.Mod
             return _combat;
         }
 
+        public bool OwnsGuestLaw(ushort id) => _guestLaw.HandleFor(id) != 0;
+        public int GuestLawPed(ushort id) => _guestLaw.HandleFor(id);
+
+        // This game is following someone else's area and the law is on us. Those riders
+        // go out on the world stream, under ids the area owner's people never use, so
+        // the host (and anyone else here) can fight the same ones. A story hold does
+        // not scan. Nothing is spawned here.
+        public void SendGuestLaw(ServerLink link, IDictionary<byte, Puppet> others, long now)
+        {
+            if (link == null) return;
+            if (MissionProbe.StoryMission || MissionProbe.EntityHold || MissionProbe.RestartHold
+                || MissionProbe.HostQuiet || MissionProbe.InMissionScene || MissionProbe.ReleaseTick
+                || MissionProbe.WeaponQuiet || MissionProbe.SceneSettling)
+                return;
+            if (!LawSync.KeepingRiders)
+            {
+                if (!_lawSent) return;
+                _lawSent = false;
+                _guestLaw.KeepOnly(null);
+                link.SendWorld(new WorldSnapshot { Seq = ++_lawSeq, Entities = new List<EntityState>(), Vehicles = new List<VehicleState>(), Trains = new List<TrainState>() });
+                CoopScript.Log("guest law: the heat is gone, the riders stop");
+                return;
+            }
+            if (now - _lawSendMs < 250) return;
+            _lawSendMs = now;
+            var me = Game.Player.Character;
+            if (me == null || !me.Exists()) return;
+            int meH = me.Handle;
+            var sent = new List<int>();
+            var list = new List<EntityState>();
+            var horses = new List<int>();
+            int riders = 0;
+            foreach (int h in EntityScan.Peds(new[] { me.Position }, 180f))
+            {
+                if (riders >= 16) break;
+                if (h == meH || !Peds.Exists(h) || PED.IS_PED_A_PLAYER(h)) continue;
+                if (Skip.Contains(h) || Peds.Ours.Contains(h) || MirrorWorld.IsCopyGroup(h)) continue;
+                if (!LawSync.IsLawman(h)) continue;
+                bool dead = ENTITY.IS_ENTITY_DEAD(h);
+                float dist = Peds.Position(h).DistanceTo(me.Position);
+                if (dead ? dist > 40f : dist > 180f) continue;
+                ushort id = _guestLaw.IdFor(h);
+                if (id == 0) continue;
+                int mount = 0;
+                try { if (!dead && PED.IS_PED_ON_MOUNT(h)) mount = PED.GET_MOUNT(h); } catch (Exception) { }
+                ushort mountId = 0;
+                if (mount != 0 && Peds.Exists(mount) && !horses.Contains(mount))
+                {
+                    mountId = _guestLaw.IdFor(mount);
+                    if (mountId != 0) horses.Add(mount);
+                }
+                bool hostile = !dead;
+                byte aim = 0;
+                if (!dead)
+                {
+                    try
+                    {
+                        if (PED.IS_PED_IN_COMBAT(h, meH)) aim = link.MyId;
+                        else if (others != null)
+                            foreach (var kv in others)
+                                if (kv.Value != null && kv.Value.Exists && PED.IS_PED_IN_COMBAT(h, kv.Value.Handle)) { aim = kv.Key; break; }
+                    }
+                    catch (Exception) { }
+                    if (aim == 0) aim = link.MyId;
+                }
+                uint weapon = 0;
+                if (!dead && PED.IS_PED_HUMAN(h))
+                    try { weapon = Peds.CurrentWeapon(h); } catch (Exception) { }
+                uint outfit = 0;
+                try { outfit = PED._GET_PED_META_OUTFIT_HASH(h); } catch (Exception) { }
+                var e = new EntityState
+                {
+                    Id = id,
+                    Model = ENTITY.GET_ENTITY_MODEL(h),
+                    Position = CoopScript.ToNet(Peds.Position(h)),
+                    Heading = ENTITY.GET_ENTITY_HEADING(h),
+                    Velocity = CoopScript.ToNet(ENTITY.GET_ENTITY_VELOCITY(h, 0)),
+                    HealthPct = HealthPct(h),
+                    Weapon = weapon,
+                    Aim = aim,
+                    MountId = mountId,
+                    Outfit = outfit,
+                };
+                if (dead) e.Flags |= EntityFlags.Dead;
+                if (hostile) e.Flags |= EntityFlags.Hostile;
+                try { if (MAP._DOES_ENTITY_HAVE_BLIP(h)) e.Flags |= EntityFlags.Blipped; } catch (Exception) { }
+                list.Add(e);
+                sent.Add(h);
+                riders++;
+            }
+            foreach (int horse in horses)
+            {
+                ushort hid = _guestLaw.IdFor(horse);
+                if (hid == 0 || !Peds.Exists(horse)) continue;
+                list.Add(new EntityState
+                {
+                    Id = hid,
+                    Model = ENTITY.GET_ENTITY_MODEL(horse),
+                    Position = CoopScript.ToNet(Peds.Position(horse)),
+                    Heading = ENTITY.GET_ENTITY_HEADING(horse),
+                    Velocity = CoopScript.ToNet(ENTITY.GET_ENTITY_VELOCITY(horse, 0)),
+                    HealthPct = HealthPct(horse),
+                    Flags = EntityFlags.Animal,
+                });
+                sent.Add(horse);
+            }
+            _guestLaw.KeepOnly(sent);
+            _lawSent = true;
+            link.SendWorld(new WorldSnapshot { Seq = ++_lawSeq, Entities = list, Vehicles = new List<VehicleState>(), Trains = new List<TrainState>() });
+            if (riders > 0 && now - _lawLogMs > 10000)
+            {
+                _lawLogMs = now;
+                CoopScript.Log($"guest law: sending {riders} riders");
+            }
+        }
+
+        static byte HealthPct(int h)
+        {
+            int max = Math.Max(1, ENTITY.GET_ENTITY_MAX_HEALTH(h, false));
+            return (byte)Math.Max(0, Math.Min(100, ENTITY.GET_ENTITY_HEALTH(h) * 100 / max));
+        }
+
         public void ApplyHit(Hit hit, Puppet shooter)
         {
             // Out on loan (migration): the holder's game decides; the hit goes there under its own id.
@@ -810,6 +936,7 @@ namespace RDR2Coop.Mod
                 return;
             }
             int ped = _ids.HandleFor(hit.EntityId);
+            if (ped == 0) ped = _guestLaw.HandleFor(hit.EntityId);
             if (ped == 0 || !Peds.Exists(ped))
             {
                 if (_goneHits.Count > 256) _goneHits.Clear();

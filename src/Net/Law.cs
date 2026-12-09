@@ -171,4 +171,53 @@ namespace RDR2Coop.Net
             return true;
         }
     }
+
+    // Riders from a player who is not running the area. Their ids sit above anything
+    // the area owner's stream uses, so a hit on one of them is theirs and a hit on
+    // the owner's people is not.
+    public sealed class LawRoster
+    {
+        public const ushort First = 48000;
+        public const ushort Last = 49023;
+
+        readonly Dictionary<int, ushort> _byHandle = new Dictionary<int, ushort>();
+        readonly Dictionary<ushort, int> _byId = new Dictionary<ushort, int>();
+        ushort _next = First;
+
+        public static bool IsLawId(ushort id) => id >= First && id <= Last;
+
+        public ushort IdFor(int handle)
+        {
+            if (handle == 0) return 0;
+            if (_byHandle.TryGetValue(handle, out var id)) return id;
+            if (_byId.Count >= Last - First) return 0;
+            do
+            {
+                id = _next++;
+                if (_next > Last) _next = First;
+            }
+            while (_byId.ContainsKey(id));
+            _byHandle[handle] = id;
+            _byId[id] = handle;
+            return id;
+        }
+
+        public int HandleFor(ushort id)
+        {
+            if (!IsLawId(id)) return 0;
+            return _byId.TryGetValue(id, out var h) ? h : 0;
+        }
+
+        public void KeepOnly(ICollection<int> handles)
+        {
+            var drop = new List<int>();
+            foreach (var h in _byHandle.Keys)
+                if (handles == null || !handles.Contains(h)) drop.Add(h);
+            foreach (var h in drop)
+            {
+                _byId.Remove(_byHandle[h]);
+                _byHandle.Remove(h);
+            }
+        }
+    }
 }

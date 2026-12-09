@@ -86,6 +86,7 @@ namespace RDR2Coop.Mod
         MirrorWorld _mirror;
         // Bubbles ([Gameplay] Bubbles, src/Net/Bubbles.cs): one mirror per linked player, our own world always on.
         readonly Dictionary<byte, MirrorWorld> _bubbleMirrors = new Dictionary<byte, MirrorWorld>();
+        readonly Dictionary<byte, MirrorWorld> _guestLaw = new Dictionary<byte, MirrorWorld>();
         readonly HashSet<byte> _linked = new HashSet<byte>();
         bool _bubbleMode;
         readonly DoublesSync _doubles = new DoublesSync();
@@ -548,6 +549,7 @@ namespace RDR2Coop.Mod
             {
                 if (_bubbleMode) { if (_linked.Contains(from)) BubbleMirror(from).Push(w, at); }
                 else if (from == _owner && _owner != _link.MyId) _mirror.Push(w, at);
+                else if (from != _link.MyId && from != _owner) GuestLaw(from).Push(w, at);
             };
             _link.HitReceived += OnHit;
             _link.ObjectivesReceived += (from, list) => _assist.OnObjectives(from, list, _link);   // a 0.7.x host's; ours come as a MissionStep notice
@@ -1598,6 +1600,7 @@ namespace RDR2Coop.Mod
                 }
                 Trace("tick: owned area");
                 _owned.Tick(_link, followers, puppets.Values, positions, now);
+                TickGuestLaw(puppets, now);
                 // The owned-area line is the last thing that tick does. Law, doors, and
                 // the hit read are the natives that followed it (9:13:01 PM).
                 if (!_owned.LoggedThisTick)
@@ -1628,6 +1631,8 @@ namespace RDR2Coop.Mod
                     && (coachOwner.Last.VehicleOwner == 0 || coachOwner.Last.VehicleOwner == owner))
                     hostCoach = coachOwner.Last.VehicleId;
                 _mirror.Tick(_link, owner, puppets, now, hostCoach);
+                if (!_bubbleMode) _owned.SendGuestLaw(_link, puppets, now);
+                TickGuestLaw(puppets, now);
                 _doors.Tick(_link, owner, null, now);
             }
             Trace("tick: explosions");
@@ -1824,6 +1829,35 @@ namespace RDR2Coop.Mod
             return m;
         }
 
+        MirrorWorld GuestLaw(byte id)
+        {
+            if (!_guestLaw.TryGetValue(id, out var m)) _guestLaw[id] = m = new MirrorWorld(_smoothingMs);
+            return m;
+        }
+
+        // Riders a player who is not running this area sent. Shown beside our own world.
+        // A story mission and Split up already carry people their own way, so these copies go.
+        void TickGuestLaw(Dictionary<byte, Puppet> puppets, long now)
+        {
+            if (_guestLaw.Count == 0) return;
+            if (_bubbleMode || MissionProbe.StoryMission)
+            {
+                foreach (var m in _guestLaw.Values) m.Clear();
+                _guestLaw.Clear();
+                return;
+            }
+            foreach (var kv in _guestLaw.ToList())
+            {
+                if (now - kv.Value.NewestMs > StaleWorldMs)
+                {
+                    kv.Value.Clear();
+                    _guestLaw.Remove(kv.Key);
+                    continue;
+                }
+                kv.Value.TickLaw(_link, kv.Key, puppets, now);
+            }
+        }
+
         void ClearBubbleMirrors()
         {
             _doubles.ShowAll();
@@ -1839,6 +1873,7 @@ namespace RDR2Coop.Mod
         // own off-screen ambient people there (never one on screen, fighting, fleeing, tied or dead).
         void BubbleTick(Ped me, byte myId, Vec3 myPos, byte lead, Dictionary<byte, Puppet> puppets, Dictionary<byte, OtherPlayer> others, long now)
         {
+            TickGuestLaw(puppets, now);
             var linkedPuppets = puppets.Where(kv => _linked.Contains(kv.Key)).ToDictionary(kv => kv.Key, kv => kv.Value);
             var positions = new List<Vec3>();
             foreach (byte id in linkedPuppets.Keys)
@@ -1941,6 +1976,11 @@ namespace RDR2Coop.Mod
                     // bullet; this puts the blood and the HeadBleed round on it too.
                     if (!woundHeld && !_bubbleMode && Peds.Exists(victim))
                         _link.SendHit(from, hit.EntityId, hit.Damage, hit.Bone, hit.Weapon);
+                }
+                else if (_owned.OwnsGuestLaw(hit.EntityId) && _remotes.TryGetValue(from, out var lawFrom))
+                {
+                    _law.BeforeGuestHit(from, _owned.GuestLawPed(hit.EntityId), _clock.ElapsedMilliseconds);
+                    _owned.ApplyHit(hit, lawFrom.Puppet);
                 }
                 return;
             }

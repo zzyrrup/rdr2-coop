@@ -4799,6 +4799,12 @@ static class NetTests
                            "ASSAULT_ANIMAL", "MURDER_ANIMAL", "ASSAULT_LIVESTOCK", "MURDER_LIVESTOCK" };
         Check(LawRules.FromHits.SequenceEqual(held.Select(n => Joaat("CRIME_" + n))), "held-back crimes");
         Check(LawRules.RelCop == Joaat("rel_cop") && LawRules.RelGuamaLaw == Joaat("rel_guama_law"), "lawmen's groups");
+        var roster = new LawRoster();
+        ushort lawA = roster.IdFor(41), lawB = roster.IdFor(42);
+        Check(LawRoster.IsLawId(lawA) && lawA == roster.IdFor(41) && lawB != lawA && roster.HandleFor(lawA) == 41, "a guest's lawman keeps an id above the area stream");
+        Check(!LawRoster.IsLawId(5) && roster.HandleFor(5) == 0, "an area-owner id is not a guest lawman");
+        roster.KeepOnly(new[] { 41 });
+        Check(roster.HandleFor(lawA) == 41 && roster.HandleFor(lawB) == 0, "a rider who left is forgotten");
     }
 
     static void LawCharges()
