@@ -113,6 +113,8 @@ namespace RDR2Coop.Mod
             if (FatalFall.Read(text, out bool fatal)) { FatalHeard.Hear(from, fatal); return true; }
             if (HorseJack.Read(text, out bool jacked)) { JackHeard.Hear(from, jacked); return true; }
             if (PeltWear.Read(text, out int hide)) { HideHeard.Hear(from, hide); return true; }
+            if (AnimalRank.Read(text, out int rare)) { RareHeard.Hear(from, rare); return true; }
+            if (HorseWild.Read(text, out bool wild)) { WildHeard.Hear(from, wild); return true; }
             if (Holstered.Read(text, out bool sheath)) { SheathHeard.Hear(from, sheath); return true; }
             if (BombPlant.Read(text, out bool plant)) { PlantHeard.Hear(from, plant); return true; }
             if (HorseBreak.Read(text, out bool buck)) { BuckHeard.Hear(from, buck); return true; }

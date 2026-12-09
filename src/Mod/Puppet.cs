@@ -720,9 +720,17 @@ namespace RDR2Coop.Mod
             }
             if (body == 0) return false;
             int hide = HideHeard.Clean(Who);
-            if (hide >= 0 && !MissionProbe.StoryMission)
+            int rare = RareHeard.Rank(Who);
+            if (!MissionProbe.StoryMission)
             {
-                try { if (!PED.IS_PED_HUMAN(body)) PED._SET_PED_DAMAGE_CLEANLINESS(body, hide); }
+                try
+                {
+                    if (!PED.IS_PED_HUMAN(body))
+                    {
+                        if (hide >= 0) PED._SET_PED_DAMAGE_CLEANLINESS(body, hide);
+                        if (rare >= 0) FLOCK._SET_ANIMAL_RARITY(body, rare);
+                    }
+                }
                 catch (System.Exception) { }
             }
             try { ENTITY._SET_ENTITY_FULLY_LOOTED(body, false); } catch { }
@@ -997,6 +1005,21 @@ namespace RDR2Coop.Mod
         // Their horse rears on the one already beside the stand-in. The steer waits out the rear.
         long _buckMs;
         bool _knocked;
+
+        bool _wildSet;
+        bool _wildKnown;
+
+        // The horse already beside the stand-in. Wild until the owner's horse is not.
+        void ShowWild()
+        {
+            if (!Peds.Exists(_horse) || MissionProbe.StoryMission || DragQuiet()) return;
+            bool on = WildHeard.On(Who);
+            if (_wildKnown && on == _wildSet) return;
+            _wildKnown = true;
+            _wildSet = on;
+            try { FLOCK._SET_ANIMAL_IS_WILD(_horse, on); }
+            catch (System.Exception) { }
+        }
 
         // A wild horse they are breaking. The rear is the same action a spook already uses.
         bool ShowBuck(long now)
@@ -1547,6 +1570,7 @@ namespace RDR2Coop.Mod
                 }
                 CoopScript.Log($"ride double: our player {(carrying ? "sits behind" : "left")} a partner's stand-in (steer {CarrySteer}{(CarryGroup ? ", in our group" : "")})");
             }
+            ShowWild();
             if (ShowBuck(now)) { _lastTaskMs = 0; _horseStanding = false; return; }
             if (ShowSpook(now)) { _lastTaskMs = 0; _horseStanding = false; return; }
             if (ShowHop(now)) { _lastTaskMs = 0; _horseStanding = false; return; }

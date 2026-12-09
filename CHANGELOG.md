@@ -3,6 +3,11 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.94 - protocol 13
+
+- An animal being skinned keeps common, rare, or legendary on the copy. A person and a story mission are left alone.
+- A wild horse stays wild on the copy horse, and a broken horse is not. The copy is the horse already there. A story mission leaves it alone.
+
 ## 0.9.1-beta.93 - protocol 13
 
 - A combat roll is the dive the stand-in already uses when someone dives out of the way. Stealth movement is the crouch it already uses. The stealth setter stays out.

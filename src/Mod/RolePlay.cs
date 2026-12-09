@@ -85,6 +85,7 @@ namespace RDR2Coop.Mod
             WatchFatal(link, ped, now);
             WatchJack(link, ped, now);
             WatchHide(link, ped, now);
+            WatchWild(link, ped, now);
             WatchSheath(link, ped, now);
             WatchPlant(link, ped, now);
             WatchBuck(link, ped, now);
@@ -1162,7 +1163,7 @@ namespace RDR2Coop.Mod
             _hideMs = now;
             if (MissionProbe.StoryMission || MissionProbe.InMissionScene || MissionProbe.EntityHold
                 || MissionProbe.HostQuiet || MissionProbe.ReleaseTick) return;
-            int clean = -1;
+            int clean = -1, rank = -1;
             try
             {
                 int loot = PED.GET_PED_LOOT_STATUS_MP(ped);
@@ -1173,13 +1174,43 @@ namespace RDR2Coop.Mod
                     {
                         int got = PED._GET_PED_DAMAGE_CLEANLINESS(target);
                         if (PeltWear.Known(got)) clean = got;
+                        int rarity = FLOCK._GET_ANIMAL_RARITY(target);
+                        if (AnimalRank.Known(rarity)) rank = rarity;
                     }
                 }
             }
             catch (Exception) { return; }
+            if (rank >= 0 && rank != _rare)
+            {
+                _rare = rank;
+                link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, AnimalRank.Line(rank));
+            }
             if (clean < 0 || clean == _hide) return;
             _hide = clean;
             link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, PeltWear.Line(clean));
+        }
+
+        static int _rare = -1;
+
+        static long _wildMs;
+        static bool _wild;
+
+        static void WatchWild(ServerLink link, int ped, long now)
+        {
+            if (link == null || ped == 0 || now - _wildMs < 1000) return;
+            _wildMs = now;
+            if (MissionProbe.StoryMission || MissionProbe.InMissionScene || MissionProbe.EntityHold
+                || MissionProbe.HostQuiet || MissionProbe.ReleaseTick) return;
+            bool on = false;
+            try
+            {
+                int horse = PED.IS_PED_ON_MOUNT(ped) ? PED.GET_MOUNT(ped) : 0;
+                on = HorseWild.Untamed(horse != 0 && FLOCK._GET_ANIMAL_IS_WILD(horse), horse != 0);
+            }
+            catch (Exception) { return; }
+            if (on == _wild) return;
+            _wild = on;
+            link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, HorseWild.Line(on));
         }
 
         static long _sheathMs;

@@ -908,6 +908,67 @@ namespace RDR2Coop.Net
         public static int Clean(byte who) => who != 0 && who == _who ? _clean : -1;
     }
 
+    // Common, rare, or legendary. The enum is 0, 1, 2.
+    public static class AnimalRank
+    {
+        public const int Common = 0, Rare = 1, Legendary = 2;
+
+        public static bool Known(int rank) => rank >= Common && rank <= Legendary;
+
+        public static string Line(int rank) => "rare " + rank;
+
+        public static bool Read(string text, out int rank)
+        {
+            rank = -1;
+            if (text == null || !text.StartsWith("rare ")) return false;
+            return int.TryParse(text.Substring(5), out rank) && Known(rank);
+        }
+    }
+
+    public static class RareHeard
+    {
+        static byte _who;
+        static int _rank = -1;
+
+        public static void Hear(byte who, int rank)
+        {
+            if (who == 0 || !AnimalRank.Known(rank)) return;
+            _who = who;
+            _rank = rank;
+        }
+
+        public static int Rank(byte who) => who != 0 && who == _who ? _rank : -1;
+    }
+
+    // A wild horse runs and bucks until it is no longer wild. The copy is the horse already there.
+    public static class HorseWild
+    {
+        public static bool Untamed(bool wild, bool horse) => wild && horse;
+
+        public static string Line(bool on) => on ? "wild" : "wild 0";
+
+        public static bool Read(string text, out bool on)
+        {
+            on = text == "wild";
+            return on || text == "wild 0";
+        }
+    }
+
+    public static class WildHeard
+    {
+        static byte _who;
+        static bool _on;
+
+        public static void Hear(byte who, bool on)
+        {
+            if (who == 0) return;
+            _who = who;
+            _on = on;
+        }
+
+        public static bool On(byte who) => who != 0 && who == _who && _on;
+    }
+
     // The gun is in the holster. Aiming has it back in the hand.
     public static class Holstered
     {
