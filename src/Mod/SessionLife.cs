@@ -168,7 +168,7 @@ namespace RDR2Coop.Mod
             if (text == "ask") { CoopScript.Say("Co-op: the law is asking around where your partner is."); return true; }
             if (text == "mask") { CoopScript.Say("Co-op: your partner covered their face."); return true; }
             if (text == "face") { CoopScript.Say("Co-op: your partner's face is showing."); return true; }
-            if (text == "bribe") { CoopScript.Say("Co-op: your partner paid off the law."); return true; }
+            if (text == "bribe") { ClearLaw(bounty: true); CoopScript.Say("Co-op: your partner paid off the law."); return true; }
             if (text != null && text.StartsWith("bounty "))
             {
                 var bits = text.Split(' ');
@@ -176,8 +176,14 @@ namespace RDR2Coop.Mod
                     CoopScript.Say("Co-op: their bounty is " + Money.Dollars(dollars * 100) + ".");
                 return true;
             }
-            if (text == "surrender") { CoopScript.Say("Co-op: your partner surrendered."); return true; }
-            if (text == "pay") { CoopScript.Say("Co-op: your partner paid off their bounty."); return true; }
+            if (text == "surrender") { ClearLaw(bounty: false); CoopScript.Say("Co-op: your partner surrendered."); return true; }
+            if (text == "pay") { ClearLaw(bounty: true); CoopScript.Say("Co-op: your partner paid off their bounty."); return true; }
+            if (PingShare.Read(text, out string pingWord, out float px, out float py, out float pz))
+            {
+                MarkAt(new Vector3(px, py, pz), now, 60_000);
+                CoopScript.Say("Co-op: they marked " + pingWord + ".");
+                return true;
+            }
             if (text != null && text.StartsWith("fish "))
             {
                 if (SpotOf(text, out Vector3 water))
@@ -606,6 +612,19 @@ namespace RDR2Coop.Mod
         }
 
         public static void MarkAt(Vector3 at, long now, int lifeMs) => PlaceMark(at, now, lifeMs);
+
+        // The same ending on this screen. A story mission keeps the host's law.
+        static void ClearLaw(bool bounty)
+        {
+            if (MissionProbe.StoryMission) return;
+            try
+            {
+                int player = PLAYER.PLAYER_ID();
+                LAW.CLEAR_WANTED_SCORE(player);
+                if (bounty) LAW.CLEAR_BOUNTY(player);
+            }
+            catch (Exception) { }
+        }
 
         static void PlaceMark(Vector3 at, long now, int lifeMs)
         {

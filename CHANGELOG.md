@@ -3,6 +3,11 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.43 - protocol 13
+
+- /ping marks a spot for both, for a minute. The words are here, enemy, down, horse, and wagon. Aiming marks that body. Otherwise it marks where you stand.
+- When one of you pays the bounty or a bribe, the other screen clears the same heat, outside a story mission. A surrender clears the wanted score on both screens and leaves the bounty.
+
 ## 0.9.1-beta.42 - protocol 13
 
 - The ammo in the gun you are holding is the ammo in the stand-in's gun, when that gun can take it. A story hold does not change it. /pamphlet small is a small-game pamphlet, with express, split, and incendiary.

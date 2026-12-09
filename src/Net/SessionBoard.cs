@@ -142,6 +142,40 @@ namespace RDR2Coop.Net
         }
     }
 
+    // A mark the other screen can ride to. here, enemy, down, horse, or wagon.
+    public static class PingShare
+    {
+        public static readonly string[] Words = { "here", "enemy", "down", "horse", "wagon" };
+
+        public static string Word(string word)
+        {
+            word = (word ?? "").Trim().ToLowerInvariant();
+            for (int i = 0; i < Words.Length; i++)
+                if (Words[i] == word) return word;
+            return "here";
+        }
+
+        public static string Line(string word, float x, float y, float z) =>
+            "ping " + Word(word) + " "
+            + x.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " "
+            + y.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " "
+            + z.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
+
+        public static bool Read(string text, out string word, out float x, out float y, out float z)
+        {
+            word = "here";
+            x = y = z = 0f;
+            if (string.IsNullOrEmpty(text) || !text.StartsWith("ping ")) return false;
+            var f = text.Split(' ');
+            if (f.Length < 5) return false;
+            word = Word(f[1]);
+            return float.TryParse(f[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out x)
+                && float.TryParse(f[3], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out y)
+                && float.TryParse(f[4], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out z)
+                && Math.Abs(x) < 20000f && Math.Abs(y) < 20000f;
+        }
+    }
+
     // The ammo in the gun, as the game names it. 0 is not a type.
     public static class AmmoShare
     {

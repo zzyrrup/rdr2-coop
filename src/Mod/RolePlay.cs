@@ -471,6 +471,18 @@ namespace RDR2Coop.Mod
                 CoopScript.Say("Co-op: the posse learned " + name + ".");
                 return true;
             }
+            if (w == "ping" || w.StartsWith("ping "))
+            {
+                string word = w == "ping" ? "here" : PingShare.Word(w.Substring(5).Trim());
+                var aim = AimMark();
+                int ped = PLAYER.PLAYER_PED_ID();
+                if (aim == null && ped == 0) { CoopScript.Say("Co-op: nothing to mark."); return true; }
+                var pos = aim ?? Peds.Position(ped);
+                SessionLife.MarkAt(pos, now, 60_000);
+                link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, PingShare.Line(word, pos.X, pos.Y, pos.Z));
+                CoopScript.Say("Co-op: marked " + word + ".");
+                return true;
+            }
             if (w == "camp")
             {
                 if (MissionProbe.StoryMission) { CoopScript.Say("Co-op: the story camp is already there."); return true; }
