@@ -3,6 +3,10 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.46 - protocol 13
+
+- A market stall and a bait shop are one take, said once. The stand-in is not parked at the door.
+
 ## 0.9.1-beta.45 - protocol 13
 
 - Eagle eye paints the partner's stand-in for eight seconds, then clears. A story hold does not paint them. The crowd is not scanned.
