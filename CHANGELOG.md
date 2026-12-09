@@ -3,6 +3,10 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.48 - protocol 13
+
+- /bitter is $3 and fills Dead Eye on both screens, outside a story mission. A tonic still fills all three cores.
+
 ## 0.9.1-beta.47 - protocol 13
 
 - A wheel that comes off the wagon you are in comes off the copy. It is said once per wheel. A story hold does not break it.

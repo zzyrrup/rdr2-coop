@@ -151,6 +151,15 @@ namespace RDR2Coop.Mod
                 CoopScript.Say("Co-op: you drank a tonic.");
                 return true;
             }
+            if (w == "bitter")
+            {
+                if (MissionProbe.StoryMission) { CoopScript.Say("Co-op: a story mission keeps its own cores."); return true; }
+                if (!Money.Take(SessionRoles.TonicCost)) { CoopScript.Say("Co-op: a bitter costs " + Money.Dollars(SessionRoles.TonicCost) + "."); return true; }
+                Core(2, 15);
+                link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, "bitter");
+                CoopScript.Say("Co-op: you drank a bitter.");
+                return true;
+            }
             if (w == "card")
             {
                 string card = SessionRoles.Card(DateTime.Now.DayOfYear);
@@ -818,6 +827,12 @@ namespace RDR2Coop.Mod
                 return true;
             }
             if (text == "tonic") { CoopScript.Say("Co-op: your partner drank a tonic."); return true; }
+            if (text == "bitter")
+            {
+                if (!MissionProbe.StoryMission) Core(2, 15);
+                CoopScript.Say("Co-op: they drank a bitter.");
+                return true;
+            }
             if (text != null && text.StartsWith("card ")) { CoopScript.Say("Co-op: their card is " + text.Substring(5).Trim() + "."); return true; }
             if (text == "feud")
             {
