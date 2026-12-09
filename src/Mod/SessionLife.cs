@@ -135,6 +135,7 @@ namespace RDR2Coop.Mod
             if (text == "fuse") { CoopScript.Say("Co-op: the fuse is lit."); return true; }
             if (AmmoShare.Read(text, out uint ammoHash)) { AmmoHeard.Hear(from, ammoHash); return true; }
             if (Sling.Read(text, out uint slingHash)) { SlingHeard.Hear(from, slingHash); return true; }
+            if (Haul.Read(text, out uint haulModel)) { HaulHeard.Hear(from, haulModel); return true; }
             if (text == "eye") { EyeShare.Hear(from, now); return true; }
             if (WheelShare.Read(text, out int wheel, out float wx, out float wy, out float wz)) { WheelHeard.Hear(wheel, wx, wy, wz); return true; }
             if (text == "eye off") { EyeShare.Off(from); return true; }

@@ -3,6 +3,10 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.64 - protocol 13
+
+- An animal, a fish, or a horse in the wagon shows in that wagon on the other screen. A person is not put in the bed. A story mission clears it. Nothing is made during a hold.
+
 ## 0.9.1-beta.63 - protocol 13
 
 - Ride double stays seated through a short flicker of "not mounted" while they are aiming or reloading. A real get-off still starts at once.

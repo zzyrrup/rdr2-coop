@@ -1461,6 +1461,8 @@ namespace RDR2Coop.Mod
                     r.Puppet.Follow(aboard, now, 0);   // that seat is ours
                 else if (!_tables.Sit(kv.Key, r.Puppet, st, now)) r.Puppet.Follow(aboard, now, ride);   // at a card table: seated there, not steered
                 r.Puppet.Carried.Show(r.Puppet, st, now);   // what they carry (Visuals.Carrying): no order of its own, it rides along whichever of those steered
+                if (!hold && !MissionProbe.ReleaseTick && !MissionProbe.WeaponQuiet && !MissionProbe.StoryMission)
+                    WagonLoad.Show(kv.Key, st.VehicleId != 0 ? ride : 0);
                 // Their horse's saddle is the look already on the horse packet. The outfit
                 // is the one already on their horse in the world snapshot, and only that.
                 int horse = r.Puppet.HorseHandle;
@@ -1995,6 +1997,7 @@ namespace RDR2Coop.Mod
                 NoteFuse(s.Weapon);
                 NoteAmmo(me.Handle, s.Weapon);
                 NoteSling(me.Handle, s.Weapon);
+                NoteHaul(me.Handle);
                 NoteEye();
                 NoteWheel(me.Handle);
                 AimSender.Capture(ref s, horse != null && horse.Exists() ? horse.Handle : 0);
@@ -2175,6 +2178,66 @@ namespace RDR2Coop.Mod
             _slingKnown = true;
             _sling = show;
             _link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, Sling.Line(show));
+        }
+
+        // The biggest animal, fish, or horse in the wagon. A person is not sent.
+        uint _haul;
+        bool _haulKnown;
+
+        void NoteHaul(int ped)
+        {
+            if (ped == 0 || _link == null) return;
+            if (MissionProbe.StoryMission || MissionProbe.EntityHold || MissionProbe.InMissionScene
+                || MissionProbe.ReleaseTick || MissionProbe.WeaponQuiet)
+            {
+                if (_haulKnown && _haul != 0) { _haul = 0; _link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, Haul.Line(0)); }
+                return;
+            }
+            uint show = 0;
+            try
+            {
+                if (PED.IS_PED_IN_ANY_VEHICLE(ped, false))
+                {
+                    int veh = PED.GET_VEHICLE_PED_IS_IN(ped, false);
+                    if (veh != 0 && VEHICLE.IS_DRAFT_VEHICLE(veh) && !VEHICLE.IS_THIS_MODEL_A_TRAIN(ENTITY.GET_ENTITY_MODEL(veh)))
+                        show = BiggestLoad(veh);
+                }
+            }
+            catch (Exception) { return; }
+            if (_haulKnown && show == _haul) return;
+            _haulKnown = true;
+            _haul = show;
+            _link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, Haul.Line(show));
+        }
+
+        static uint BiggestLoad(int veh)
+        {
+            int set = ItemSets.Get(ItemSets.Carrying);
+            var models = new List<uint>();
+            var sizes = new List<float>();
+            try
+            {
+                PED.FIND_ALL_ATTACHED_CARRIABLE_ENTITIES(veh, set);
+                int n = Math.Min(ITEMSET.GET_ITEMSET_SIZE(set), 8);
+                for (int i = 0; i < n; i++)
+                {
+                    int e = MISC._GET_ENTITY_FROM_ITEM(ITEMSET.GET_INDEXED_ITEM_IN_ITEMSET(i, set));
+                    if (e == 0 || !ENTITY.DOES_ENTITY_EXIST(e) || Carrying.Copies.Contains(e)) continue;
+                    bool human = ENTITY.IS_ENTITY_A_PED(e) && PED.IS_PED_HUMAN(e);
+                    uint model = ENTITY.GET_ENTITY_MODEL(e);
+                    bool animal = Hunting.Points(model) > 0;
+                    bool fish = Fish.Is(model);
+                    bool horse = PED._IS_THIS_MODEL_A_HORSE(model);
+                    if (human || (STREAMING.IS_MODEL_A_PED(model) && !Haul.Cargo(false, animal, fish, horse))) continue;
+                    if (!STREAMING.IS_MODEL_A_PED(model) && STREAMING.IS_MODEL_A_VEHICLE(model)) continue;
+                    var x = Carrying.ExtentOf(model);
+                    models.Add(model);
+                    sizes.Add(x.X * x.Y * x.Z);
+                }
+            }
+            finally { ItemSets.Done(set); }
+            int best = Carry.Biggest(sizes);
+            return best >= 0 ? models[best] : 0;
         }
 
         // Eagle eye starting or stopping. The other screen paints the stand-in, not the crowd.

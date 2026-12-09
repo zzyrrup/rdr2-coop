@@ -328,6 +328,35 @@ namespace RDR2Coop.Net
         public static uint For(byte who) => who != 0 && On.TryGetValue(who, out uint hash) ? hash : 0;
     }
 
+    // One carcass or a horse in a wagon bed. A person is not a load.
+    public static class Haul
+    {
+        public static bool Cargo(bool human, bool animal, bool fish, bool horse) =>
+            !human && (animal || fish || horse);
+
+        public static string Line(uint model) => "haul " + model.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+        public static bool Read(string text, out uint model)
+        {
+            model = 0;
+            if (string.IsNullOrEmpty(text) || !text.StartsWith("haul ")) return false;
+            return uint.TryParse(text.Substring(5), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out model);
+        }
+    }
+
+    public static class HaulHeard
+    {
+        static readonly System.Collections.Generic.Dictionary<byte, uint> On = new System.Collections.Generic.Dictionary<byte, uint>();
+
+        public static void Hear(byte who, uint model)
+        {
+            if (who == 0) return;
+            On[who] = model;
+        }
+
+        public static uint For(byte who) => who != 0 && On.TryGetValue(who, out uint model) ? model : 0;
+    }
+
     // A hat or a gun on the ground. It stays at that spot until someone stands on it.
     public static class DropStay
     {
