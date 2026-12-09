@@ -213,12 +213,12 @@ namespace RDR2Coop.Mod
         public void Tick(ServerLink link, PlayerState? hostState, long now, bool guestDown = false)
         {
             if (HostWorld.Swapping) return;   // the host's story is being swapped in: the screen and the player are the restore's
-            if (HostWorld.Settling)
+            if (HostWorld.Settling || HostWorld.HoldsParty)
             {
-                // The load places them once, after the game's spawn has stopped walking.
-                // A fade on the host's first packet used to move them before that, and again after.
+                // The load places them once. StoryPull also holds the party while a join or a leave is queued.
                 if (_hidden) Show();
                 _travelDue = false;
+                _goNow = false;
                 _prompt.Tick(false, now);
                 return;
             }

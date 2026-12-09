@@ -52,14 +52,19 @@ namespace RDR2Coop.Mod
         public static DifficultyLevel DifficultyLevel = DifficultyLevel.Off;
         public static bool SharedLoot = true;   // cash looted nearby is shared
         public static int PosseLootPercent = 50;
+        public static bool MissionDialogue = true;   // outside cutscenes: host mission dialogue and subtitles on the guest
 
         public static void Load(Ini ini)
         {
             Markers = On(ini, "Markers"); Speech = On(ini, "Speech"); MissionSteps = On(ini, "MissionSteps"); OwnMissionsAsGuest = ini.Get("Gameplay", "OwnMissionsAsGuest", "No").Trim().Equals("Yes", System.StringComparison.OrdinalIgnoreCase); Explosions = On(ini, "Explosions");
             Law = On(ini, "Law"); Doors = On(ini, "Doors"); Trains = On(ini, "Trains"); MiniGames = On(ini, "MiniGames");
             Cutscenes.On = On(ini, "Cutscenes");
+            MissionDialogue = On(ini, "MissionDialogue");
             HostWorld.On = On(ini, "HostWorld");
+            HostWorld.Pull = On(ini, "StoryPull");
             HostWorld.SaveFolderSetting = ini.Get("Gameplay", "SaveFolder", "").Trim().Trim('"');
+            Achievements.On = ini.Get("Gameplay", "GuestAchievements", "No").Trim().StartsWith("y", StringComparison.OrdinalIgnoreCase);
+            Achievements.DryRun = On(ini, "AchievementsDryRun");
             SlowMo.On = On(ini, "SharedSlowMotion");
             SlowMo.HostPause = On(ini, "HostPauseForAll");
             Bubbles = ini.Get("Gameplay", "Bubbles", "No").Trim().StartsWith("y", StringComparison.OrdinalIgnoreCase);   // beta: off unless asked for
@@ -74,9 +79,6 @@ namespace RDR2Coop.Mod
             if (diff.StartsWith("h", StringComparison.OrdinalIgnoreCase)) { PosseDifficulty = true; DifficultyLevel = DifficultyLevel.Hard; }
             else if (diff.StartsWith("b", StringComparison.OrdinalIgnoreCase) || diff.StartsWith("y", StringComparison.OrdinalIgnoreCase)) { PosseDifficulty = true; DifficultyLevel = DifficultyLevel.Balanced; }
             else { PosseDifficulty = false; DifficultyLevel = DifficultyLevel.Off; }
-            MissionDialogue.On = On(ini, "MissionDialogue");
-            string asMission = ini.Get("Testing", "DialogueAsMission", "").Trim();
-            MissionDialogue.TestMission = asMission.Length == 0 ? null : asMission;
             HitMarker.On = !ini.Get("Visuals", "HitFeedback", "Yes").Trim().StartsWith("n", StringComparison.OrdinalIgnoreCase);
             ServerLink.ForceRelay = ini.Get("Testing", "JoinVia", "").Trim().Equals("relay", StringComparison.OrdinalIgnoreCase);
             Puppet.CarrySteer = ini.Get("Testing", "RideDoubleSteer", "rider").Trim().ToLowerInvariant();   // a stand-in's horse with our player behind: rider | horse | none

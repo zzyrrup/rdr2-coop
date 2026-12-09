@@ -163,7 +163,11 @@ namespace RDR2Coop.Net
         // A timed revive, or a tonic and ammunition handed over.
         TeamSupport = 37,
         // Everyone says yes before a rest or a fast travel.
-        ReadyCheck = 38 }
+        ReadyCheck = 38,
+        // Guest story achievements. Upstream numbers this 29, which is Companion here.
+        Achievement = 39,
+        // Story mission dialogue outside cutscenes. Upstream numbers this 30, which is SlowMo here.
+        Dialogue = 40 }
 
     public struct NoticeMsg
     {

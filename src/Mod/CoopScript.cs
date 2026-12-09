@@ -65,7 +65,7 @@ namespace RDR2Coop.Mod
         const float PuppetRange = 400f;   // further than this: no puppet (the area isn't loaded)
         const ushort MountLookId = 0;     // EntityLook id meaning "the sender's own horse" (NPC ids start at 1)
         // The online room list (list-server/). ListServer= in the ini overrides; "off" turns it off.
-        const string DefaultListServer = "https://rdr2coop-rooms.beese.workers.dev";
+        const string DefaultListServer = ListAddress.Primary;   // workers.dev as the fallback (ListAddress)
 
         readonly Stopwatch _clock = Stopwatch.StartNew();
         readonly Dictionary<byte, Remote> _remotes = new Dictionary<byte, Remote>();
@@ -119,7 +119,10 @@ namespace RDR2Coop.Mod
         readonly CutsceneTest _cutsceneTest = new CutsceneTest();
         readonly SoftsaveProbe _softsave = new SoftsaveProbe();
         readonly Cutscenes _cutscenes = new Cutscenes();
+        readonly MissionDialogue _dialogue = new MissionDialogue();
         readonly MissionRoles _missionRoles = new MissionRoles();
+        readonly DialogueListener _dialogueLog = new DialogueListener();
+        readonly Achievements _achievements = new Achievements();
         HostWorld _hostWorld;
         bool _travelPending, _teleportPending, _wildSent;
         Vector3 _teleportAt;
@@ -137,7 +140,6 @@ namespace RDR2Coop.Mod
         readonly PosseLoot _loot = new PosseLoot();
         readonly PosseTravel _travel = new PosseTravel();
         readonly TeamSupport _support = new TeamSupport();
-        readonly MissionDialogue _dialogue = new MissionDialogue();
         readonly Campfires _campfires = new Campfires();
         readonly HorseStow _horseStow = new HorseStow();
         bool _inviteShown;
@@ -213,6 +215,7 @@ namespace RDR2Coop.Mod
             string password = ini.Get("Coop", "Password", "");
             bool preferHost = ini.Get("Coop", "PreferHost", "No").StartsWith("y", StringComparison.OrdinalIgnoreCase);
             string appearAs = ini.Get("Coop", "AppearAs", "");
+            ListAddress.Log = Log;
             string listServer = RoomList.ListServerFrom(ini.Get("Coop", "ListServer", ""), DefaultListServer, out string listNote);
             if (listNote != null) { Log(listNote); Say("Co-op: using the mod's list"); }
             _listServer = listServer;
@@ -300,6 +303,7 @@ namespace RDR2Coop.Mod
                 () => _travel.Begin(_link, false, MissionProbe.QuietNatives || MissionProbe.StoryMission, _clock.ElapsedMilliseconds),
                 help: () => "Set a waypoint. Everyone says yes, then the posse goes there together."));
             ServerBrowser.Extras.Add(new MenuExtra(() => _gamePoker.MenuLabel(_link), () => _gamePoker.MenuAct(_link), help: () => "Take a card player's seat at the host's poker table: the game deals you in and you play their chips."));
+            ServerBrowser.Extras.Add(new MenuExtra(() => _achievements.MenuLabel(), () => _achievements.MenuOpen(_link, _hostWorld), MenuExtra.PlayTogether, () => _achievements.MenuHelp()));
             if (ini.Get("Games", "HighCard", "No").StartsWith("y", StringComparison.OrdinalIgnoreCase)) Tables.Register("highcard", () => new HighCard());   // the tables' sample game
             Tables.Register("dice", () => new LiarsDice());
             Tables.Register("dominoes", () => new Dominoes());
@@ -338,7 +342,8 @@ namespace RDR2Coop.Mod
             ServerBrowser.Status = () => _link == null ? null
                 : _link.State != LinkState.Connected ? "Not connected (" + _link.State + ")"
                 : string.Join(", ", _link.Roster.Select(p => p.Name + (p.Role == PlayerRole.Host ? " (host)" : "")))
-                  + "    this area: " + (_owner == 0 ? "-" : _owner == _link.MyId ? "your game" : _link.NameOf(_owner) + "'s game");
+                  + "    this area: " + (_owner == 0 ? "-" : _owner == _link.MyId ? "your game" : _link.NameOf(_owner) + "'s game")
+                  + (_hostWorld?.Status is string hw ? "    " + hw : "");
             string dll = Path.Combine(BaseDirectory, "RDR2Coop.dll");   // beside the copy that is running
             if (!File.Exists(dll))
             {
@@ -390,6 +395,8 @@ namespace RDR2Coop.Mod
 
             _owned = new OwnedWorld(worldHz);
             _hostWorld = new HostWorld(id => _remotes.TryGetValue(id, out var hr) && hr.HasLast ? hr.Last : (PlayerState?)null);
+            _achievements.AtStart();
+            _hostWorld.BeforeOwnRestore = () => _achievements.RestoreOwnRatings("before own-world restore");
             _hostWorld.AtStart(_clock.ElapsedMilliseconds);
             _mirror = new MirrorWorld(_smoothingMs);
             _name = name;
@@ -578,10 +585,11 @@ namespace RDR2Coop.Mod
                 if (n.Kind == NoticeKind.EntityKeys) { _doubles.OnNotice(from, n.Text); return; }
                 if (n.Kind == NoticeKind.WorldShare) { _hostWorld.OnNotice(from, n.Text, _link, _clock.ElapsedMilliseconds); return; }
                 if (n.Kind == NoticeKind.Cutscene) { _cutscenes.OnNotice(from, n.Text, _link, _clock.ElapsedMilliseconds); return; }
+                if (n.Kind == NoticeKind.Dialogue) { _dialogue.OnNotice(from, _link.HostId, n.Text, _clock.ElapsedMilliseconds); return; }
                 if (n.Kind == NoticeKind.Pause) { SlowMo.OnPause(from, n.Text, _link, _clock.ElapsedMilliseconds); return; }
                 if (n.Kind == NoticeKind.SlowMo) { SlowMo.OnNotice(from, n.Text, _link, _clock.ElapsedMilliseconds); return; }
+                if (n.Kind == NoticeKind.Achievement) { _achievements.OnNotice(from, n.Text, _link, _hostWorld); return; }
                 if (n.Kind == NoticeKind.Campfire) { _campfires.OnNotice(from, n.Text, _clock.ElapsedMilliseconds); return; }
-                if (n.Kind == NoticeKind.Conversation) { if (from == _link.HostId) _dialogue.OnNotice(from, n.Text, _link, _clock.ElapsedMilliseconds); return; }
                 if (n.Kind == NoticeKind.PosseJob) { _jobs.OnNotice(from, n.Text, _clock.ElapsedMilliseconds); return; }
                 if (n.Kind == NoticeKind.PosseLoot) { _loot.OnNotice(from, n.Text); return; }
                 if (n.Kind == NoticeKind.TeamSupport) { _support.OnNotice(from, n.Text); return; }
@@ -678,8 +686,9 @@ namespace RDR2Coop.Mod
         void ClearSession()
         {
             PickList.Close();
-            _missionBlock.Restore();
+            if (_hostWorld == null || !_hostWorld.InHostStory) _missionBlock.Restore();
             _party.Leave(true);   // a reconnect accepts the host's mission party again
+            _dialogue.Reset();
             _companions.Clear();
             _chat.Clear();
             if (_down.IsDown) _down.GetUp(null, "disconnected");
@@ -698,6 +707,7 @@ namespace RDR2Coop.Mod
             _scoreboard.Clear();
             _contests.Clear(_link);
             _spectate.Stop();
+            _achievements.Clear();
             _pings.Clear(); _gifts.Clear();   // gifts nobody answered come back
             SessionLife.Clear();
             _emotes.Clear();
@@ -966,10 +976,23 @@ namespace RDR2Coop.Mod
                 foreach (var bm in _bubbleMirrors.Values) bm.AfterGap();
             }
             _missionRoles.Tick(now);
+            _dialogueLog.Tick(now);
             _missionRec?.Tick(now, h => _remotes.Values.Any(r => r.Puppet != null && r.Puppet.Handle == h) ? "partner" : null);
             if (!Sync.OwnMissionsAsGuest && _link != null && _link.State == LinkState.Connected && !_link.IAmHost)
                 _cutscenes.SilenceLive();
-            _missionBlock.Tick(!Sync.OwnMissionsAsGuest && _link != null && _link.State == LinkState.Connected && !_link.IAmHost, now);
+            var meTick = Game.Player?.Character;
+            bool playerDead = meTick != null && meTick.Exists() && ENTITY.IS_ENTITY_DEAD(meTick.Handle);
+            bool blockOwn = StoryPull.ShouldBlockOwnMissions(
+                Sync.OwnMissionsAsGuest,
+                _link != null && _link.State == LinkState.Connected && !_link.IAmHost,
+                _hostWorld != null && _hostWorld.InHostStory,
+                _hostWorld != null && _hostWorld.RestartingOwnMission);
+            bool allowFlowSuppress = StoryPull.ShouldSuppressFlow(
+                blockOwn,
+                _hostWorld != null && _hostWorld.InHostStory,
+                _hostWorld != null && _hostWorld.RestartingOwnMission,
+                playerDead);
+            _missionBlock.Tick(blockOwn, allowFlowSuppress, now);
             OwnMissionWarning(now);
             PlayerTruce.ClearIfStory();
             _tables.Tick(_link, now);
@@ -1023,6 +1046,7 @@ namespace RDR2Coop.Mod
             if (gate != 0 && _link.State == LinkState.Connected)
                 Log(gate < 0 ? "world gate: closed (" + (HostWorld.Swapping ? "story swap" : "loading screen") + "): no copies or stand-ins until the world settles"
                              : "world gate: open again");
+            _achievements.Tick(_link, _hostWorld, now);
             SlowMo.Tick(_link, now);
 #if !NET48
             EnrageGuest.Tick(_link.State == LinkState.Connected && !_link.IAmHost && _link.Roster.Count > 1, now);
@@ -1649,8 +1673,9 @@ namespace RDR2Coop.Mod
             Trace("tick: cutscenes");
             if (_link.IAmHost) _cutscenes.HostTick(_link, _owned, _missionProbe.Running ?? MissionProbe.TestMission, _party.IsHosting, now);
             else _cutscenes.GuestTick(_party.IsMember && _party.Near, bubble ? BubbleMirror(_link.HostId) : _mirror, id => _remotes.TryGetValue(id, out var cr) && cr.Puppet != null && cr.Puppet.Exists ? cr.Puppet.Handle : 0, _link.HostId, now);
-            // Objectives and waypoints stay shared through a story cutscene. The rest of the tick
-            // does not: her crash dumps were a native call here, the second SAL1_INT started.
+            if (_link.IAmHost) _dialogue.HostTick(_link, _owned, _missionProbe.Running ?? MissionProbe.TestMission, _party.IsHosting, now);
+            else _dialogue.GuestTick(Sync.MissionDialogue && (_hostWorld?.InHostStory == true && !HostWorld.Swapping) && _party.IsMember && _party.Near && !Cutscenes.Playing && !MissionProbe.InMissionScene,
+                                     bubble ? BubbleMirror(_link.HostId) : _mirror, id => _remotes.TryGetValue(id, out var dr) && dr.Puppet != null && dr.Puppet.Exists ? dr.Puppet.Handle : 0, _link.HostId, now);
             Trace("tick: waypoints");
             _waypoints.Tick(_link, now);
             Trace("tick: mission assist");
@@ -1709,12 +1734,6 @@ namespace RDR2Coop.Mod
                     _hud.Tick(_link, myPos, stateOf, id => id == _link.HostId ? "Host" : "Guest",
                         DownedNear(me.Position), _reviveKey.ToString(), _link.IAmHost ? "Host" : "Guest", _jobs.Objective, now);
                 }
-                bool hostingTalk = _link.IAmHost && _party.IsHosting && MissionProbe.StoryMission;
-                _dialogue.HostTick(_link, MissionProbe.RunningName, hostingTalk, now);
-                var guestWorld = bubble && _linked.Contains(_link.HostId) ? BubbleMirror(_link.HostId) : _mirror;
-                _dialogue.GuestTick(!_link.IAmHost && _party.IsMember && _party.Near, guestWorld,
-                    id => _remotes.TryGetValue(id, out var dr) && dr.Puppet != null && dr.Puppet.Exists ? dr.Puppet.Handle : 0,
-                    _link.HostId, now);
             }
             // Her speakers, for the whole mission. Not gated on "someone is talking":
             // that question is what closed her when Lenny spoke. Half a second after
@@ -2572,9 +2591,9 @@ namespace RDR2Coop.Mod
         long _ownMissionSaid, _ownReleaseMs;
         void OwnMissionWarning(long now)
         {
-            bool guest = _link != null && _link.State == LinkState.Connected && !_link.IAmHost && !Sync.OwnMissionsAsGuest
-                && (_hostWorld == null || !_hostWorld.InHostStory);
-            string running = guest ? _missionProbe.Running : null;
+            // Joining the host's story ends it when StoryPull is on. The warning stays off while that is running.
+            string running = _link != null && _link.State == LinkState.Connected && !_link.IAmHost && !Sync.OwnMissionsAsGuest
+                             && (!HostWorld.EndsOwnMissions || (_hostWorld != null && _hostWorld.StoryPullTimedOut)) ? _missionProbe.Running : null;
             if (running == null) { _ownMissionWarned = null; return; }
             bool snow = MissionMap.SnowChapter(running);
             if (running != _ownMissionWarned)
@@ -2756,6 +2775,7 @@ namespace RDR2Coop.Mod
                                                                             + _tables.Doing(p.Id, _link.MyId, _clock.ElapsedMilliseconds)));
                 string area = _owner == 0 ? "-" : _owner == _link.MyId ? "your game" : _link.NameOf(_owner) + "'s game";
                 Say((_byNameNote != null ? _byNameNote + " | " : "") + $"Co-op {BuildInfo.Version}: {_link.State} | players: {players} | this area: {area} | NPC copies: {_mirror.Count} | {_party.Status}" +
+                    (_hostWorld?.Status is string hws ? " | " + hws : "") +
                     (_builtIn != null ? " | " + _builtIn.Status : "") + (_hostWorld?.InHostStory == true || _updater?.Available == null ? "" : $" | {_updater.Available} is out: F10 twice > Update") +
                     (_browserKey == Keys.None ? $" | {_statusKey} again: server browser" : "") + (_logs?.Status(_clock.ElapsedMilliseconds) is string ls ? " | " + ls : ""));
             }
@@ -2804,6 +2824,7 @@ namespace RDR2Coop.Mod
         void OnAborted(object sender, EventArgs e)
         {
             _hostWorld?.OnAbort();   // never leave the player frozen behind a restore's black screen
+            _achievements.OnAbort();
             SelfLook.Stop();
             SlowMo.Stop();
             AppDomain.CurrentDomain.FirstChanceException -= OnFirstChance;   // Insert loads a new copy of the mod: one trace each
@@ -2818,6 +2839,7 @@ namespace RDR2Coop.Mod
             _assist?.Clear();
             _speech?.Stop();
             _missionBlock.Restore();   // a guest's own missions back before the mod goes
+            _dialogue.Reset();
             _doors.Clear();    // doors back as our own game had them
             _party?.Leave();   // never leave us faded, frozen or without control
             _contests.Clear(_link);   // the contest we host is called off; its blips and markers go
@@ -2833,7 +2855,7 @@ namespace RDR2Coop.Mod
             _travel.Clear();
             _support.Clear();
             _combat.Clear();
-            _dialogue.Stop("session ended");
+            _dialogue.Reset();
             _modTables.Clear(_link);   // we get up; the table we host closes
             _chat.Clear();
             if (_down != null && _down.IsDown) _down.GetUp(null, "co-op stopped");

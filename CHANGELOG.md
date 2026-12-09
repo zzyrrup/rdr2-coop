@@ -3,6 +3,18 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.28-zzyrrup.1 - protocol 13
+
+BigCheese 0.9.1-beta.28, with this fork's fixes still in. Protocol stays 13. A stock 0.9.1-beta.28 client does not speak this build.
+
+- Easy uninstall: the installer puts RDR2Coop Uninstall.exe in the game folder. Uninstalling also cleans leftovers from in-game updates, and the messages say what to do when Windows blocks a file.
+- The game list, relay, and beta logs try list.rdr2coop.com, and fall back to the old address for that session when it cannot be reached.
+- Mission dialogue outside cutscenes plays on the guest, with subtitles in that game's language. F10 > Settings: Mission dialogue, on by default.
+- A guest in Chapter 1 or already in a story mission can join. Their own mission ends behind the fade and their saves are backed up first.
+- Joins, leaves, and host changes wait for a safe moment. F10 shows what a join is waiting for.
+- Guest story achievements stay off. When switched on, the first run only logs which achievements would be awarded.
+- The fixes through 0.9.1-beta.23-zzyrrup.4 stay in this build. The notes below are that work.
+
 ## 0.9.1-beta.23-zzyrrup.4 - protocol 13
 
 - A lawman or other enemy the game left invisible is given clothes and shown, on the screen that spawned them and on the copy. The yellow X on random people is no longer copied onto the map. A story target still keeps its mark.
@@ -24,6 +36,64 @@ BigCheese 0.9.1-beta.23, with this fork's fixes still in. Protocol stays 13.
 - The installer asks which game folder to use, and it retries ScriptHookRDR2 from Downloads when the site will not resolve.
 - A guest copy that is dead in the host's game is told to die once. If it is still standing after 3 seconds it is removed and not spawned again while it stays dead.
 - The fixes through 0.9.1-beta.99 stay in this build. The notes below are that work.
+
+## 0.9.1-beta.28 (beta, 9 Dec 2026) - protocol 14
+- Easy uninstall: installing or updating now puts "RDR2Coop Uninstall.exe"
+  in the game folder. Double-click it, press Enter, done. Uninstalling also
+  cleans up leftovers from in-game updates.
+- Simpler installer messages: if Windows blocks a change, it says exactly
+  what to do in three short steps.
+- Untested on Windows.
+
+## 0.9.1-beta.27 (beta, 9 Dec 2026) - protocol 14
+- Installer: uninstalling or updating no longer fails with "needs
+  administrator rights" when you already are one. It now clears read-only
+  files before removing them, waits for you to close the game if it's
+  running, and when Windows still refuses, says why (the game or launcher
+  holding the file, Windows "Controlled folder access" or an antivirus)
+  and how to remove the mod by hand.
+- Uninstalling keeps your save backups (RDR2Coop\backup) instead of
+  deleting them.
+- This installer can also uninstall 0.9.0 and older versions.
+- Untested on Windows.
+
+## 0.9.1-beta.26 (beta, 9 Dec 2026) - protocol 14
+**Untested community pull requests.** This beta brings in four pull requests
+by grosterr (#110 to #113) so more players can try them. None of them has had
+a two-player test in game yet: expect rough edges, and send logs.
+- Mission dialogue for guests (#113): in a mission party, story, stranger,
+  side and camp conversations outside cutscenes (such as riding talk) play
+  in the guest's game too, with subtitles in their own game language.
+  F10 > Settings: "Mission dialogue" (on by default).
+- Join from Chapter 1 or a running mission (#112): a guest whose own save
+  is in Chapter 1 or in a story mission can now join. Their own mission is
+  ended behind the fade and their saves are backed up first.
+  F10 > Settings: "Join from chapter 1 or a mission" (on by default).
+- Smoother joins, leaves and host changes (#111): they wait for a safe
+  moment (not during a cutscene, loading or death), F10 shows what a join is
+  waiting for, and stray positions outside the map are kept in bounds.
+- Guest story achievements (#110): off by default. When switched on it
+  starts in a dry run that only logs which achievements would be awarded.
+- Older versions can still play with this one.
+
+## 0.9.1-beta.25 (beta, 9 Dec 2026) - protocol 14
+- First step towards guests hearing mission dialogue: during story missions,
+  stranger missions and encounters, the game now writes to the log which of
+  the mission's conversations is playing and its line. Nothing changes in
+  play yet: the logs tell us whether this works in every mission before
+  guests get subtitles, then voices.
+- Untested in game.
+
+## 0.9.1-beta.24 (beta, 9 Dec 2026) - protocol 14
+- The mod's online services (game list, joining without port forwarding,
+  the relay, beta logs) now use the mod's own address, list.rdr2coop.com.
+  Some internet providers block the old workers.dev address: their players
+  saw "Online list unavailable: The operation has timed out" and got stuck
+  on "Calling" when joining. If the new address can't be reached either,
+  the mod switches back to the old one for that session by itself.
+- Players on older versions still use the old address and meet the same
+  game list, so everyone can keep playing together while updating.
+- Untested in game.
 
 ## 0.9.1-beta.23 (beta, 9 Dec 2026) - protocol 14
 - The co-op menu's Session tab is a proper start page: Server browser (the
