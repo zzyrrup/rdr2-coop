@@ -3,6 +3,10 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.36 - protocol 13
+
+- /camp marks a wilderness camp for both screens for three minutes. Nothing is spawned. /mercy on an animal you are aiming at is one take for the posse. A photo studio is one sitting, the same as the other counters.
+
 ## 0.9.1-beta.35 - protocol 13
 
 - Starting to fish marks that school for both screens for a minute and a half. A story mission does not.

@@ -105,6 +105,19 @@ namespace RDR2Coop.Mod
                 CoopScript.Say("Co-op: a school of fish.");
                 return true;
             }
+            if (CampPitch.Read(text, out Vec3 camp))
+            {
+                MarkAt(new Vector3(camp.X, camp.Y, camp.Z), now, 180_000);
+                CoopScript.Say("Co-op: a camp is pitched.");
+                return true;
+            }
+            if (MercyTake.Read(text, out long mercyCell))
+            {
+                bool fresh = !_mercy.ContainsKey(mercyCell);
+                Mercy(mercyCell, true);
+                if (fresh) CoopScript.Say("Co-op: they showed mercy.");
+                return true;
+            }
             if (text == "order mount") { CoopScript.Say("Co-op: they said to get on the horse."); return true; }
             if (text != null && text.StartsWith("claim "))
             {
@@ -353,6 +366,15 @@ namespace RDR2Coop.Mod
         }
 
         static readonly Dictionary<long, bool> _tills = new Dictionary<long, bool>();
+        static readonly Dictionary<long, bool> _mercy = new Dictionary<long, bool>();
+
+        public static int Mercy(long cell, bool fromPartner)
+        {
+            bool known = _mercy.TryGetValue(cell, out bool mine);
+            int result = ShopTill.Claim(fromPartner, known, mine);
+            if (!known) _mercy[cell] = !fromPartner;
+            return result;
+        }
 
         public static int Till(long cell, bool fromPartner)
         {

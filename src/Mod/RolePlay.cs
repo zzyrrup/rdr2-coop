@@ -469,6 +469,32 @@ namespace RDR2Coop.Mod
                 CoopScript.Say("Co-op: the posse learned " + name + ".");
                 return true;
             }
+            if (w == "camp")
+            {
+                if (MissionProbe.StoryMission) { CoopScript.Say("Co-op: the story camp is already there."); return true; }
+                int ped = PLAYER.PLAYER_PED_ID();
+                var pos = ped == 0 ? new Vector3() : Peds.Position(ped);
+                SessionLife.MarkAt(pos, now, 180_000);
+                link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, CampPitch.Line(pos.X, pos.Y, pos.Z));
+                CoopScript.Say("Co-op: the camp is pitched.");
+                return true;
+            }
+            if (w == "mercy")
+            {
+                if (MissionProbe.StoryMission) { CoopScript.Say("Co-op: a story fight keeps its own end."); return true; }
+                var at = AimMark();
+                if (at == null) { CoopScript.Say("Co-op: aim at the animal."); return true; }
+                long cell = SessionBoard.Cell(at.Value.X, at.Value.Y, at.Value.Z);
+                int took = SessionLife.Mercy(cell, false);
+                if (took == 1)
+                {
+                    link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, MercyTake.Line(cell));
+                    CoopScript.Say("Co-op: the mercy is yours.");
+                }
+                else if (took == 0) CoopScript.Say("Co-op: you already showed mercy there.");
+                else CoopScript.Say("Co-op: that mercy is already taken.");
+                return true;
+            }
             if (w == "stats")
             {
                 int animals = Stats.Get("kills.animal");

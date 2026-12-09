@@ -2649,7 +2649,7 @@ namespace RDR2Coop.Mod
                 _otherShops = new[]
                 {
                     "shop_camp_lockbox", "shop_general", "shop_doctor", "shop_butcher",
-                    "shop_fence", "shop_trapper", "shop_pearson", "shop_post_office",
+                    "shop_fence", "shop_trapper", "shop_pearson", "shop_post_office", "shop_photo_studio",
                 }.Select(MISC.GET_HASH_KEY).ToArray();
             }
             foreach (uint h in _otherShops)

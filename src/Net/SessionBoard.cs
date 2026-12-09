@@ -121,6 +121,19 @@ namespace RDR2Coop.Net
         }
     }
 
+    // One mercy on a wounded animal. Same claim rule as a register, its own word.
+    public static class MercyTake
+    {
+        public static string Line(long cell) => "mercy " + cell.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+        public static bool Read(string text, out long cell)
+        {
+            cell = 0;
+            if (text == null || !text.StartsWith("mercy ")) return false;
+            return long.TryParse(text.Substring(6), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out cell);
+        }
+    }
+
     // A hat or a gun on the ground. It stays at that spot until someone stands on it.
     public static class DropStay
     {

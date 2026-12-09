@@ -2316,6 +2316,9 @@ static class NetTests
         string school = FishSchool.Line(12.2f, -4f, 8f);
         Check(FishSchool.Read(school, out var schoolAt) && schoolAt.X == 12.2f && schoolAt.Y == -4f && !FishSchool.Read("school far", out _), "a school of fish is one spot");
         Check(FishSchool.Step(6.4f) == 6 && FishSchool.Step(0.4f) == 0 && FishSchool.Step(80f) == 0, "a saddle stride counts, a teleport does not");
+        string camp = CampPitch.Line(3f, 4f, 5f);
+        Check(CampPitch.Read(camp, out var campAt) && campAt.Z == 5f && !CampPitch.Read("camp no", out _), "a pitched camp is one spot");
+        Check(MercyTake.Read(MercyTake.Line(42), out long mercy) && mercy == 42 && !MercyTake.Read("mercy", out _), "a mercy is one cell");
         Check(HorseYard.AtButcher(-339f, 767f, 116f) && !HorseYard.AtButcher(0f, 0f, 0f), "a butcher is a counter, the prairie is not");
         Check(CampLife.StewCost == 100, "stew is a dollar");
     }
