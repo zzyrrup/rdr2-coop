@@ -154,8 +154,18 @@ namespace RDR2Coop.Mod
 
         // The rear seat of a shared horse. The solo mounted aim above is left as it is.
         // A holster puts the gun away without clearing the seat.
+        long _rearLassoSince;
+
         public void Rear(int ped, PlayerState s, long now)
         {
+            bool lasso = LassoThrow.IsLasso(s.Weapon);
+            bool aiming = (s.Pose & PoseFlags.Aiming) != 0;
+            if (lasso && aiming)
+            {
+                if (_rearLassoSince == 0) _rearLassoSince = now;
+                if (LassoThrow.RearFlicker(true, true, true, now - _rearLassoSince)) return;
+            }
+            else _rearLassoSince = 0;
             if (Lasso(ped, s, now, true, false)) return;
             if (MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet
                 || MissionProbe.InMissionScene || MissionProbe.ReleaseTick)

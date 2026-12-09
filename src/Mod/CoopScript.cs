@@ -44,6 +44,7 @@ namespace RDR2Coop.Mod
             public uint AppliedWeapon;     // the weapon their puppet holds
             public uint AppliedOffhand;    // the left-hand gun, 0 = one gun
             public long WeaponTryMs, WeaponWaitSince = -1;
+            public long LassoSince;
             public uint LoggedWeapon;      // diagnostics (0.9.0): said once per weapon and once for aiming
             public bool LoggedAim;
             public Appearance MountLook;   // their own horse's look (saddle, coat...)
@@ -1372,9 +1373,13 @@ namespace RDR2Coop.Mod
                 if (r.Last.Weapon != 0 && r.Last.Weapon != r.LoggedWeapon) { r.LoggedWeapon = r.Last.Weapon; Log($"{_link.NameOf(kv.Key)} holds weapon {r.Last.Weapon:X8}"); }
                 if (!weaponQuiet && (r.Last.Pose & PoseFlags.Aiming) != 0 && !r.LoggedAim) { r.LoggedAim = true; Log($"{_link.NameOf(kv.Key)} aims (weapon {r.Last.Weapon:X8}; their stand-in holds {Peds.CurrentWeapon(r.Puppet.Handle):X8})"); }
                 r.Puppet.Tackling = (st.Pose & PoseFlags.Tackling) != 0;
-                r.Puppet.Lassoing = LassoThrow.IsLasso(st.Weapon)
+                bool rearLasso = r.Last.RidingWith != 0 && (r.Last.Pose & PoseFlags.Aiming) != 0 && LassoThrow.IsLasso(r.Last.Weapon);
+                if (rearLasso) { if (r.LassoSince == 0) r.LassoSince = now; }
+                else r.LassoSince = 0;
+                bool lassoFlicker = rearLasso && LassoThrow.RearFlicker(true, true, true, now - r.LassoSince);
+                r.Puppet.Lassoing = !lassoFlicker && LassoThrow.IsLasso(st.Weapon)
                     && (st.Pose & (PoseFlags.Aiming | PoseFlags.Lassoing | PoseFlags.Hogtying | PoseFlags.Dragging)) != 0;
-                if (!weaponQuiet && (r.Last.Weapon != r.AppliedWeapon || r.Last.Offhand != r.AppliedOffhand) && now - r.WeaponTryMs > 300)
+                if (!weaponQuiet && !lassoFlicker && (r.Last.Weapon != r.AppliedWeapon || r.Last.Offhand != r.AppliedOffhand) && now - r.WeaponTryMs > 300)
                 {
                     r.WeaponTryMs = now;
                     bool main = r.Last.Weapon == r.AppliedWeapon || r.Puppet.ShowWeapon(r.Last.Weapon);

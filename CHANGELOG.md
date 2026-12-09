@@ -3,6 +3,10 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.65 - protocol 13
+
+- A lasso that shows for under 400 ms from the rear seat, while still aiming, does not replace the gun on the stand-in. A lasso that stays is the rope.
+
 ## 0.9.1-beta.64 - protocol 13
 
 - An animal, a fish, or a horse in the wagon shows in that wagon on the other screen. A person is not put in the bed. A story mission clears it. Nothing is made during a hold.

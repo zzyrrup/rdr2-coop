@@ -118,6 +118,12 @@ namespace RDR2Coop.Net
 
         public static bool IsLasso(uint weapon) => weapon == Lasso || weapon == Reinforced;
 
+        public const int RearFlickerMs = 400;
+
+        // A one-frame lasso from the rear seat, while still aiming, is the wheel passing the rope. The gun stays.
+        public static bool RearFlicker(bool rearSeat, bool aiming, bool lasso, long heldMs) =>
+            rearSeat && aiming && lasso && heldMs >= 0 && heldMs < RearFlickerMs;
+
         // Seconds the catch holds. Reinforced takes longer to break. The ordinary rope is four seconds.
         public static int BreakMs(uint weapon) => weapon == Reinforced ? 8000 : 4000;
 
