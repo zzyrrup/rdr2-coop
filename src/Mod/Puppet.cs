@@ -507,6 +507,7 @@ namespace RDR2Coop.Mod
             if (ShowPulled(s, now)) return;
             if (ShowStudy(s)) return;
             if (ShowPat()) return;
+            if (ShowPlant()) return;
             if (ShowYield(true)) return;
             ShowStance(true, now);
             ShowSpook(now);
@@ -1190,6 +1191,20 @@ namespace RDR2Coop.Mod
         }
 
         bool _patting;
+        bool _planting;
+
+        bool ShowPlant()
+        {
+            if (!PlantHeard.On(Who) || MissionProbe.InMissionScene || DragQuiet() || MissionProbe.WeaponQuiet)
+            {
+                _planting = false;
+                return false;
+            }
+            if (_planting) return true;
+            _planting = true;
+            try { TASK.CLEAR_PED_TASKS(_ped, false, false); } catch (System.Exception) { }
+            return true;
+        }
 
         bool ShowPat()
         {

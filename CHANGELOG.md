@@ -3,6 +3,10 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.86 - protocol 13
+
+- Setting a charge holds the stand-in in place. The plant task stays out, because it can leave a second bomb. A scene and the weapon-quiet window leave them alone.
+
 ## 0.9.1-beta.85 - protocol 13
 
 - A holstered gun is put away on the stand-in. Aiming brings it back to the hand. The put-away uses the script pair that plays the holster.

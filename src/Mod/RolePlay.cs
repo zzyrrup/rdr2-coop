@@ -86,6 +86,7 @@ namespace RDR2Coop.Mod
             WatchJack(link, ped, now);
             WatchHide(link, ped, now);
             WatchSheath(link, ped, now);
+            WatchPlant(link, ped, now);
             WatchChest(link, ped, now);
             WatchKings(link, ped, now);
             if (link == null || _wrestleUntil == 0 || MissionProbe.StoryMission) return;
@@ -1196,6 +1197,23 @@ namespace RDR2Coop.Mod
             if (on == _sheathed) return;
             _sheathed = on;
             link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, Holstered.Line(on));
+        }
+
+        static long _plantMs;
+        static bool _planting;
+
+        static void WatchPlant(ServerLink link, int ped, long now)
+        {
+            if (link == null || ped == 0 || now - _plantMs < 400) return;
+            _plantMs = now;
+            if (MissionProbe.InMissionScene || MissionProbe.EntityHold || MissionProbe.HostQuiet
+                || MissionProbe.ReleaseTick || MissionProbe.WeaponQuiet) return;
+            bool on = false;
+            try { on = BombPlant.Planting(PED.IS_PED_PLANTING_BOMB(ped)); }
+            catch (Exception) { return; }
+            if (on == _planting) return;
+            _planting = on;
+            link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, BombPlant.Line(on));
         }
 
         static void WatchHorse(ServerLink link)
