@@ -176,6 +176,29 @@ namespace RDR2Coop.Net
         }
     }
 
+    // Eagle eye on a partner, for a few seconds. The stand-in is the only body it paints.
+    public static class EyeShare
+    {
+        public const int LifeMs = 8000;
+        public static byte Who;
+        public static long Until;
+
+        public static void Hear(byte who, long now)
+        {
+            if (who == 0) return;
+            Who = who;
+            Until = now + LifeMs;
+        }
+
+        public static void Off(byte who)
+        {
+            if (who != 0 && who == Who) Until = 0;
+        }
+
+        public static bool Live(byte who, long now) =>
+            who != 0 && who == Who && Until != 0 && now < Until;
+    }
+
     // The ammo in the gun, as the game names it. 0 is not a type.
     public static class AmmoShare
     {

@@ -392,6 +392,7 @@ namespace RDR2Coop.Mod
             _aim.ShowShots(_ped, s, now);
             MatchAmmo(s.Weapon);
             MatchCores();
+            MatchEye(now);
             if (vehicle != 0)
             {
                 if (_wasMounted || _dismounting) Dismount(false, now);
@@ -723,6 +724,31 @@ namespace RDR2Coop.Mod
         bool _pedWater, _horseWater;
         uint _ammoSet, _ammoGun;
         int _coreH = -1, _coreS = -1, _coreD = -1;
+        bool _eyed;
+
+        // Their eagle eye paints this stand-in. It does not scan the crowd.
+        void MatchEye(long now)
+        {
+            bool on = EyeShare.Live(Who, now);
+            if (on == _eyed) return;
+            if (MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet
+                || MissionProbe.InMissionScene || MissionProbe.ReleaseTick) return;
+            _eyed = on;
+            try
+            {
+                if (on)
+                {
+                    PLAYER._REGISTER_EAGLE_EYE_FOR_ENTITY(PLAYER.PLAYER_ID(), _ped, false);
+                    PLAYER.EAGLE_EYE_SET_CUSTOM_ENTITY_TINT(_ped, 255, 200, 40);
+                }
+                else
+                {
+                    PLAYER._UNREGISTER_EAGLE_EYE_FOR_ENTITY(PLAYER.PLAYER_ID(), _ped);
+                    PLAYER.EAGLE_EYE_SET_CUSTOM_ENTITY_TINT(_ped, 255, 255, 255);
+                }
+            }
+            catch (System.Exception) { }
+        }
 
         // Health, stamina, and dead eye on the stand-in, from the cores they already send.
         void MatchCores()

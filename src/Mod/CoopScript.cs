@@ -91,7 +91,7 @@ namespace RDR2Coop.Mod
         readonly BubbleCrowd _crowd = new BubbleCrowd();
         byte _owner;                 // whose game runs our area (our own id when ours)
         byte _rosterHost;
-        bool _menuLater, _menuWaitSaid, _notSendingSaid, _shopOpen, _atDoor, _atBox, _wasDrinking, _wasEating, _wasSmoke, _wasGuitar, _fuse, _rope;
+        bool _menuLater, _menuWaitSaid, _notSendingSaid, _shopOpen, _atDoor, _atBox, _wasDrinking, _wasEating, _wasSmoke, _wasGuitar, _fuse, _rope, _eye;
         Vector3 _doorPos;
         float _doorHeading;
         uint _drink, _eat, _smoke, _guitar, _crouchInspect;
@@ -1991,6 +1991,7 @@ namespace RDR2Coop.Mod
                 NoteGunFell(me, s.Weapon);
                 NoteFuse(s.Weapon);
                 NoteAmmo(me.Handle, s.Weapon);
+                NoteEye();
                 AimSender.Capture(ref s, horse != null && horse.Exists() ? horse.Handle : 0);
                 try
                 {
@@ -2138,6 +2139,19 @@ namespace RDR2Coop.Mod
             if (ammo == 0 || ammo == _ammo) return;
             _ammo = ammo;
             _link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, AmmoShare.Line(ammo));
+        }
+
+        // Eagle eye starting or stopping. The other screen paints the stand-in, not the crowd.
+        void NoteEye()
+        {
+            if (_link == null || MissionProbe.StoryMission || MissionProbe.EntityHold
+                || MissionProbe.InMissionScene || MissionProbe.WeaponQuiet) return;
+            bool on = false;
+            try { on = PLAYER._IS_SECONDARY_SPECIAL_ABILITY_ACTIVE(PLAYER.PLAYER_ID()); }
+            catch (Exception) { return; }
+            if (on == _eye) return;
+            _eye = on;
+            _link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, on ? "eye" : "eye off");
         }
 
         static byte ClipNow(int ped, uint gun)

@@ -3,6 +3,10 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.45 - protocol 13
+
+- Eagle eye paints the partner's stand-in for eight seconds, then clears. A story hold does not paint them. The crowd is not scanned.
+
 ## 0.9.1-beta.44 - protocol 13
 
 - The health, stamina, and dead eye cores already on the party list are set on the stand-in. A story hold does not change them. A core past 100 is ignored.
