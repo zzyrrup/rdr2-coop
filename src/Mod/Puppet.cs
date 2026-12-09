@@ -441,6 +441,7 @@ namespace RDR2Coop.Mod
             if (Visuals.Emotes && Emotes.Play(_ped, s, now, _act)) { _lastTaskMs = 0; return; }   // sitting, leaning...: not steered meanwhile
             if (_stance.Show(_ped, s, now)) { _lastTaskMs = now; _standing = false; }   // a move plays: Steer only snaps it if it falls far behind
             else if (_aim.OnFoot(_ped, s, now, ref _lastTaskMs)) return;   // aiming: its order walks it (a move that started plays out first)
+            ShareWater(_ped, s, ref _pedWater);
             _lastTaskMs = Peds.Steer(_ped, s.Position, s.Velocity, s.Heading, false, _lastTaskMs, ref _standing, now);
         }
 
@@ -716,6 +717,32 @@ namespace RDR2Coop.Mod
             return true;
         }
 
+        bool _pedWater, _horseWater;
+
+        // While they swim or dive, this copy may enter the water and is not on a short drown timer.
+        // On land again it prefers to stay out. Not asked during a story hold.
+        void ShareWater(int ped, PlayerState s, ref bool was)
+        {
+            if (ped == 0 || !Peds.Exists(ped)) return;
+            if (MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet
+                || MissionProbe.InMissionScene || MissionProbe.ReleaseTick) return;
+            bool swim = SwimShare.In(s.Pose);
+            if (swim == was) return;
+            was = swim;
+            try
+            {
+                TASK.SET_PED_PATH_MAY_ENTER_WATER(ped, swim);
+                TASK._SET_PED_PATH_MAY_ENTER_DEEP_WATER(ped, swim);
+                TASK.SET_PED_PATH_PREFER_TO_AVOID_WATER(ped, !swim, 0f);
+                if (swim)
+                {
+                    PED.SET_PED_MAX_TIME_IN_WATER(ped, 90f);
+                    PED.SET_PED_MAX_TIME_UNDERWATER(ped, 45f);
+                }
+            }
+            catch (System.Exception) { }
+        }
+
         // Their horse rears on the one already beside the stand-in. The steer waits out the rear.
         bool ShowSpook(long now)
         {
@@ -942,6 +969,7 @@ namespace RDR2Coop.Mod
                 _lastTaskMs = Peds.SteerRider(_ped, s.MountPosition, s.Velocity, s.MountHeading, _lastTaskMs, ref _horseStanding, now);
                 return;
             }
+            ShareWater(_horse, s, ref _horseWater);
             _lastTaskMs = Peds.Steer(_horse, s.MountPosition, s.Velocity, s.MountHeading, true, _lastTaskMs, ref _horseStanding, now);
             bool pulling = (s.Pose & PoseFlags.Dragging) != 0 && Drag(s, now);
             if ((s.Pose & PoseFlags.Dragging) == 0) ReleaseDrag();

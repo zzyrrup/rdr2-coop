@@ -3,6 +3,11 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.40 - protocol 13
+
+- While a partner is swimming or diving, their stand-in and their horse may enter the water, and they are not on a short drown timer. On land again they prefer to stay out. A story hold does not change that.
+- A wagon's dented body is the health the other screen keeps. A body the game did not report is not treated as a wreck. The copy stays invincible until the owner actually wrecks it.
+
 ## 0.9.1-beta.39 - protocol 13
 
 - /calm stops the horse you already have, and the copy's horse does the same quick stop. It does not throw a rider, and it does not spawn a horse. /feed is a quarter and fills that same horse on both screens, once each twenty seconds. A hotel desk is one take.

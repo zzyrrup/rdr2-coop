@@ -70,6 +70,7 @@ namespace RDR2Coop.Mod
             public long FarSinceMs = -1;   // first moment of the current spell more than VehicleBlockedGap off
             public int Blip;
             public bool Wrecked;
+            public byte BodyPct = 255;
         }
 
         // How copy vehicles follow the owner's: "drive" (an AI driver chases
@@ -859,6 +860,12 @@ namespace RDR2Coop.Mod
                 return;
             }
             else if (mv.Wrecked) return;
+            if (mv.BodyPct != v.HealthPct && !CoachHeld())
+            {
+                mv.BodyPct = v.HealthPct;
+                try { VEHICLE.SET_VEHICLE_BODY_HEALTH(mv.Veh, CoachShare.Body(v.HealthPct, 1000f)); }
+                catch (Exception) { }
+            }
             Blips.Sync(ref mv.Blip, mv.Veh, (v.Flags & VehicleFlags.Blipped) != 0, "BLIP_STYLE_OBJECTIVE");
 
             // A free-roam wagon we drive is ours until we step off. A mission coach the host

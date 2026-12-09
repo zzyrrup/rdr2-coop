@@ -426,6 +426,32 @@ namespace RDR2Coop.Net
 
         // The owner's wagon is already wrecked. The copy is wrecked once, not every tick.
         public static bool Wreck(bool destroyed, bool already) => destroyed && !already;
+
+        // A dented body is the health both screens keep. A body the game did not report is not a wreck.
+        public static byte Dent(int entityPct, float body, float bodyFull)
+        {
+            if (entityPct < 0) entityPct = 0;
+            if (entityPct > 100) entityPct = 100;
+            if (float.IsNaN(body) || body <= 1f || bodyFull <= 1f) return (byte)entityPct;
+            int bodyPct = (int)(body * 100f / bodyFull);
+            if (bodyPct < 0) bodyPct = 0;
+            if (bodyPct > 100) bodyPct = 100;
+            return (byte)Math.Min(entityPct, bodyPct);
+        }
+
+        public static float Body(byte pct, float full)
+        {
+            if (full <= 1f) full = 1000f;
+            if (pct > 100) pct = 100;
+            return full * pct / 100f;
+        }
+    }
+
+    // A swim or a dive. The stand-in may enter the water instead of running over it.
+    public static class SwimShare
+    {
+        public static bool In(PoseFlags pose) =>
+            (pose & (PoseFlags.Swimming | PoseFlags.Diving)) != 0;
     }
 
     // One person to a seat. The same vehicle and the same seat is already taken.

@@ -550,7 +550,10 @@ namespace RDR2Coop.Mod
                 Velocity = CoopScript.ToNet(ENTITY.GET_ENTITY_VELOCITY(v, 0)),
             };
             int max = Math.Max(1, ENTITY.GET_ENTITY_MAX_HEALTH(v, false));
-            s.HealthPct = (byte)Math.Max(0, Math.Min(100, ENTITY.GET_ENTITY_HEALTH(v) * 100 / max));
+            int entityPct = Math.Max(0, Math.Min(100, ENTITY.GET_ENTITY_HEALTH(v) * 100 / max));
+            float body = 1000f;
+            try { body = VEHICLE.GET_VEHICLE_BODY_HEALTH(v); } catch (Exception) { body = 1000f; }
+            s.HealthPct = CoachShare.Dent(entityPct, body, 1000f);
             if (VEHICLE.IS_DRAFT_VEHICLE(v)) s.Flags |= VehicleFlags.Draft;
             if (MAP._DOES_ENTITY_HAVE_BLIP(v)) s.Flags |= VehicleFlags.Blipped;
             if (VEHICLE.IS_THIS_MODEL_A_BOAT(model)) s.Flags |= VehicleFlags.Boat;
