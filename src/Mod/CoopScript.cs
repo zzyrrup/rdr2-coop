@@ -91,7 +91,7 @@ namespace RDR2Coop.Mod
         readonly BubbleCrowd _crowd = new BubbleCrowd();
         byte _owner;                 // whose game runs our area (our own id when ours)
         byte _rosterHost;
-        bool _menuLater, _menuWaitSaid, _notSendingSaid, _shopOpen, _atDoor, _atBox, _wasDrinking, _wasEating, _wasSmoke, _wasGuitar;
+        bool _menuLater, _menuWaitSaid, _notSendingSaid, _shopOpen, _atDoor, _atBox, _wasDrinking, _wasEating, _wasSmoke, _wasGuitar, _fuse, _rope;
         Vector3 _doorPos;
         float _doorHeading;
         uint _drink, _eat, _smoke, _guitar, _crouchInspect;
@@ -1989,6 +1989,7 @@ namespace RDR2Coop.Mod
                 catch (Exception) { s.Wanted = _sentState.Wanted; }
                 s.Weapon = WeaponInHand(me.Handle);
                 NoteGunFell(me, s.Weapon);
+                NoteFuse(s.Weapon);
                 AimSender.Capture(ref s, horse != null && horse.Exists() ? horse.Handle : 0);
                 try
                 {
@@ -2013,6 +2014,13 @@ namespace RDR2Coop.Mod
                         {
                             s.Pose |= PoseFlags.Lassoing;
                             s.AimAt = ToNet(Peds.Position(caught));
+                            if (s.Weapon == LassoThrow.Reinforced && !_rope
+                                && !MissionProbe.StoryMission && !MissionProbe.EntityHold && !MissionProbe.InMissionScene)
+                            {
+                                _rope = true;
+                                _link?.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, "rope");
+                                Say("Co-op: reinforced rope.");
+                            }
                         }
                         else if (LassoThrow.Winding(s.Weapon, (s.Pose & PoseFlags.Aiming) != 0
                             || PAD.IS_CONTROL_PRESSED(0, LassoThrow.AimControl)
@@ -2022,6 +2030,7 @@ namespace RDR2Coop.Mod
                             if (Vec3.Distance(s.AimAt, s.Position) < 1.5f)
                                 s.AimAt = Aim.Along(ToNet(CAM.GET_GAMEPLAY_CAM_COORD()), ToNet(CAM.GET_GAMEPLAY_CAM_ROT(2)));
                         }
+                        if (!held) _rope = false;
                     }
                 }
                 catch (Exception) { }
@@ -2100,6 +2109,20 @@ namespace RDR2Coop.Mod
             }
             if (gun) _carriedGun = true;
             else if (!rag && !fall) _carriedGun = false;
+        }
+
+        uint _dynamite;
+
+        // The cook-off, said once when the stick comes out. The throw is still the explosion notice.
+        void NoteFuse(uint weapon)
+        {
+            if (_dynamite == 0) _dynamite = MISC.GET_HASH_KEY("WEAPON_THROWN_DYNAMITE");
+            if (weapon != _dynamite) { _fuse = false; return; }
+            if (_fuse || _link == null) return;
+            if (MissionProbe.StoryMission || MissionProbe.EntityHold || MissionProbe.InMissionScene || MissionProbe.WeaponQuiet) return;
+            _fuse = true;
+            _link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, "fuse");
+            Say("Co-op: the fuse is lit.");
         }
 
         static byte ClipNow(int ped, uint gun)

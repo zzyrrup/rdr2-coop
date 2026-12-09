@@ -98,6 +98,14 @@ namespace RDR2Coop.Net
         // Ped quality: 0 poor, 1 good, 2 perfect. Anything else is poor.
         public static string Star(int quality) => quality == 1 ? "good" : quality == 2 ? "perfect" : "poor";
 
+        // A shotgun, dynamite, or a fire bottle ruins a good or perfect pelt. Unknown quality stays unknown.
+        public static int Ruin(int quality, bool ruined)
+        {
+            if (quality < 0) return quality;
+            if (ruined && quality > 0) return 0;
+            return quality;
+        }
+
         public static int StarOf(string name) => name == "good" ? 1 : name == "perfect" ? 2 : 0;
     }
 

@@ -113,6 +113,9 @@ namespace RDR2Coop.Net
 
         public static bool IsLasso(uint weapon) => weapon == Lasso || weapon == Reinforced;
 
+        // Seconds the catch holds. Reinforced takes longer to break. The ordinary rope is four seconds.
+        public static int BreakMs(uint weapon) => weapon == Reinforced ? 8000 : 4000;
+
         // The pose bit. Only a lasso that already has someone, not the gun or an empty throw.
         public static bool Send(uint weapon, bool hasTarget) =>
             hasTarget && (weapon == Lasso || weapon == Reinforced);

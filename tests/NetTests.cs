@@ -2319,6 +2319,11 @@ static class NetTests
         string camp = CampPitch.Line(3f, 4f, 5f);
         Check(CampPitch.Read(camp, out var campAt) && campAt.Z == 5f && !CampPitch.Read("camp no", out _), "a pitched camp is one spot");
         Check(MercyTake.Read(MercyTake.Line(42), out long mercy) && mercy == 42 && !MercyTake.Read("mercy", out _), "a mercy is one cell");
+        Check(SessionBoard.Ruin(2, true) == 0 && SessionBoard.Ruin(2, false) == 2 && SessionBoard.Ruin(-1, true) == -1, "a shotgun ruins a perfect pelt");
+        var legends = new System.Collections.Generic.HashSet<string>();
+        Check(LegendBook.Clean("Bison") == "bison" && LegendBook.Clean("no pe") == null && LegendBook.Take(legends, "bison") && !LegendBook.Take(legends, "bison"), "one legendary name for the session");
+        Check(BaitSpot.Read(BaitSpot.Line(1f, 2f, 3f), out var baitAt) && baitAt.Y == 2f && !BaitSpot.Read("bait", out _), "bait is one spot and spawns nothing");
+        Check(LassoThrow.BreakMs(LassoThrow.Reinforced) == 8000 && LassoThrow.BreakMs(LassoThrow.Lasso) == 4000, "a reinforced rope takes longer to break");
         Check(HorseYard.AtButcher(-339f, 767f, 116f) && !HorseYard.AtButcher(0f, 0f, 0f), "a butcher is a counter, the prairie is not");
         Check(CampLife.StewCost == 100, "stew is a dollar");
     }

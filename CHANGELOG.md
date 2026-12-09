@@ -3,6 +3,13 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.38 - protocol 13
+
+- A good or perfect pelt taken with a shotgun, dynamite, or a fire bottle is poor on both screens. A story hold does not ask how the animal died.
+- /legend claims one animal name for the session. /bait marks a spot and does not spawn anything. /sedate and /sample are one take on the animal you are aiming at.
+- Pulling dynamite says the fuse is lit on both screens before the throw. A reinforced lasso catch says so. That rope's break is eight seconds against four. The victim's own struggle is still the game's.
+- A bleed-out notice also marks where they went down, so the other can ride to them.
+
 ## 0.9.1-beta.37 - protocol 13
 
 - A train station and a newsboy are one take, the same as the other counters. /stats also says the minutes in the saddle.

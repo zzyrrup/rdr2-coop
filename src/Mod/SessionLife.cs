@@ -111,6 +111,20 @@ namespace RDR2Coop.Mod
                 CoopScript.Say("Co-op: a camp is pitched.");
                 return true;
             }
+            if (BaitSpot.Read(text, out Vec3 bait))
+            {
+                long baitCell = SessionBoard.Cell(bait.X, bait.Y, bait.Z);
+                bool fresh = !Studied(baitCell);
+                Study(baitCell, true);
+                if (fresh)
+                {
+                    MarkAt(new Vector3(bait.X, bait.Y, bait.Z), now, 60_000);
+                    CoopScript.Say("Co-op: bait is down.");
+                }
+                return true;
+            }
+            if (text == "fuse") { CoopScript.Say("Co-op: the fuse is lit."); return true; }
+            if (text == "rope") { CoopScript.Say("Co-op: that is a reinforced rope."); return true; }
             if (MercyTake.Read(text, out long mercyCell))
             {
                 bool fresh = !_mercy.ContainsKey(mercyCell);
@@ -139,6 +153,12 @@ namespace RDR2Coop.Mod
             {
                 var bits = text.Split(' ');
                 if (bits.Length > 1) CoopScript.Say("Co-op: they bleed out in " + bits[1] + " s.");
+                if (bits.Length >= 5
+                    && float.TryParse(bits[2], NumberStyles.Float, CultureInfo.InvariantCulture, out float bx)
+                    && float.TryParse(bits[3], NumberStyles.Float, CultureInfo.InvariantCulture, out float by)
+                    && float.TryParse(bits[4], NumberStyles.Float, CultureInfo.InvariantCulture, out float bz)
+                    && Math.Abs(bx) < 20000f && Math.Abs(by) < 20000f)
+                    MarkAt(new Vector3(bx, by, bz), now, 30_000);
                 return true;
             }
             if (text == "ask") { CoopScript.Say("Co-op: the law is asking around where your partner is."); return true; }
@@ -367,6 +387,17 @@ namespace RDR2Coop.Mod
 
         static readonly Dictionary<long, bool> _tills = new Dictionary<long, bool>();
         static readonly Dictionary<long, bool> _mercy = new Dictionary<long, bool>();
+        static readonly Dictionary<long, bool> _study = new Dictionary<long, bool>();
+
+        public static bool Studied(long cell) => _study.ContainsKey(cell);
+
+        public static int Study(long cell, bool fromPartner)
+        {
+            bool known = _study.TryGetValue(cell, out bool mine);
+            int result = ShopTill.Claim(fromPartner, known, mine);
+            if (!known) _study[cell] = !fromPartner;
+            return result;
+        }
 
         public static int Mercy(long cell, bool fromPartner)
         {
@@ -395,7 +426,12 @@ namespace RDR2Coop.Mod
         {
             if (link == null || seconds < 0 || now - _bleedMs < 8000) return;
             _bleedMs = now;
-            link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, "bleed " + seconds.ToString(CultureInfo.InvariantCulture));
+            int ped = PLAYER.PLAYER_PED_ID();
+            var pos = ped == 0 ? new Vector3() : Peds.Position(ped);
+            string where = ped == 0 ? "" : " " + pos.X.ToString("0.0", CultureInfo.InvariantCulture)
+                + " " + pos.Y.ToString("0.0", CultureInfo.InvariantCulture)
+                + " " + pos.Z.ToString("0.0", CultureInfo.InvariantCulture);
+            link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, "bleed " + seconds.ToString(CultureInfo.InvariantCulture) + where);
         }
 
         static long _bleedMs = -20000;
@@ -435,6 +471,22 @@ namespace RDR2Coop.Mod
             if (target != 0 && Peds.Exists(target))
             {
                 try { quality = PED._GET_PED_QUALITY(target); } catch (Exception) { quality = -1; }
+            }
+            if (quality > 0 && target != 0 && !MissionProbe.StoryMission && !MissionProbe.EntityHold
+                && !MissionProbe.InMissionScene && !MissionProbe.ReleaseTick)
+            {
+                try
+                {
+                    uint cause = PED.GET_PED_CAUSE_OF_DEATH(target);
+                    if (_ruinDynamite == 0)
+                    {
+                        _ruinDynamite = MISC.GET_HASH_KEY("WEAPON_THROWN_DYNAMITE");
+                        _ruinMolotov = MISC.GET_HASH_KEY("WEAPON_THROWN_MOLOTOV");
+                    }
+                    bool ruined = cause != 0 && (WEAPON.IS_WEAPON_SHOTGUN(cause) || cause == _ruinDynamite || cause == _ruinMolotov);
+                    quality = SessionBoard.Ruin(quality, ruined);
+                }
+                catch (Exception) { }
             }
             if (quality >= 0) RolePlay.NoteStar(quality);
             string stars = quality >= 0 ? SessionBoard.Star(quality) : null;
@@ -487,7 +539,7 @@ namespace RDR2Coop.Mod
             _hides[SessionBoard.Cell(at.X, at.Y, at.Z)] = now;
         }
 
-        static uint _fish;
+        static uint _fish, _ruinDynamite, _ruinMolotov;
 
         static void ClaimFish(ServerLink link, Vector3 pos)
         {

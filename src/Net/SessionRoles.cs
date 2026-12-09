@@ -1,6 +1,7 @@
 // Shared session work that stays on the notices we already send.
 // A goods bar, a wagon load, a mash, a collector week, and three camp games.
 using System;
+using System.Collections.Generic;
 
 namespace RDR2Coop.Net
 {
@@ -249,6 +250,51 @@ namespace RDR2Coop.Net
             if (float.IsNaN(x) || float.IsNaN(y) || float.IsNaN(z)) return false;
             if (Math.Abs(x) > 20000f || Math.Abs(y) > 20000f || Math.Abs(z) > 20000f) return false;
             at = new Vec3(x, y, z);
+            return true;
+        }
+    }
+
+    // Bait is a mark. No animal is spawned.
+    public static class BaitSpot
+    {
+        public static string Line(float x, float y, float z) =>
+            "bait " + x.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)
+            + " " + y.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)
+            + " " + z.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
+
+        public static bool Read(string text, out Vec3 at)
+        {
+            at = default;
+            if (string.IsNullOrEmpty(text) || !text.StartsWith("bait ")) return false;
+            var bits = text.Split(' ');
+            if (bits.Length < 4) return false;
+            if (!float.TryParse(bits[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float x)
+                || !float.TryParse(bits[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float y)
+                || !float.TryParse(bits[3], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float z))
+                return false;
+            if (float.IsNaN(x) || float.IsNaN(y) || float.IsNaN(z)) return false;
+            if (Math.Abs(x) > 20000f || Math.Abs(y) > 20000f || Math.Abs(z) > 20000f) return false;
+            at = new Vec3(x, y, z);
+            return true;
+        }
+    }
+
+    // One legendary name for the session. Letters only, so a notice cannot carry a second sentence.
+    public static class LegendBook
+    {
+        public static string Clean(string name)
+        {
+            name = (name ?? "").Trim().ToLowerInvariant();
+            if (name.Length < 3 || name.Length > 16) return null;
+            for (int i = 0; i < name.Length; i++)
+                if (!char.IsLetter(name[i])) return null;
+            return name;
+        }
+
+        public static bool Take(ISet<string> had, string name)
+        {
+            if (had == null || string.IsNullOrEmpty(name) || had.Contains(name)) return false;
+            had.Add(name);
             return true;
         }
     }

@@ -1,6 +1,7 @@
 // Trader goods, a wagon load, a mash, a collector week, and camp games.
 // Notices stay atmosphere text. No new packet, and no ped is created for the law.
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using RDR2;
 using RDR2.Math;
@@ -17,6 +18,7 @@ namespace RDR2Coop.Mod
         static Vector3 _rideAt;
         static bool _rideHad;
         static string _pamphlet = "";
+        static readonly HashSet<string> _legends = new HashSet<string>();
         static bool _sprayHook;
         public static int Goods => _goods;
         static long _mashAt, _soldMs, _wrestleUntil, _feudAt, _defenseAt, _kingsUntil;
@@ -522,6 +524,44 @@ namespace RDR2Coop.Mod
                 CoopScript.Say("Co-op: the poster is " + Money.Dollars(_poster) + ".");
                 return true;
             }
+            if (w.StartsWith("legend "))
+            {
+                string name = LegendBook.Clean(w.Substring(7));
+                if (name == null) { CoopScript.Say("Co-op: /legend a name, letters only."); return true; }
+                if (!LegendBook.Take(_legends, name)) { CoopScript.Say("Co-op: that legendary is already taken."); return true; }
+                link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, "legend " + name);
+                CoopScript.Say("Co-op: one " + name + " for the posse.");
+                return true;
+            }
+            if (w == "bait")
+            {
+                if (MissionProbe.StoryMission) { CoopScript.Say("Co-op: a story hunt keeps its own bait."); return true; }
+                int ped = PLAYER.PLAYER_PED_ID();
+                var pos = ped == 0 ? new Vector3() : Peds.Position(ped);
+                long cell = SessionBoard.Cell(pos.X, pos.Y, pos.Z);
+                int took = SessionLife.Study(cell, false);
+                if (took != 1) { CoopScript.Say(took == 0 ? "Co-op: your bait is already there." : "Co-op: that bait is already down."); return true; }
+                SessionLife.MarkAt(pos, now, 60_000);
+                link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, BaitSpot.Line(pos.X, pos.Y, pos.Z));
+                CoopScript.Say("Co-op: the bait is down.");
+                return true;
+            }
+            if (w == "sedate" || w == "sample")
+            {
+                if (MissionProbe.StoryMission) { CoopScript.Say("Co-op: a story animal is not a sample."); return true; }
+                var at = AimMark();
+                if (at == null) { CoopScript.Say("Co-op: aim at the animal."); return true; }
+                long cell = SessionBoard.Cell(at.Value.X, at.Value.Y, at.Value.Z);
+                int took = SessionLife.Study(cell, false);
+                if (took != 1)
+                {
+                    CoopScript.Say(took == 0 ? "Co-op: you already did that." : "Co-op: that animal is already taken.");
+                    return true;
+                }
+                link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, w + " " + cell.ToString(CultureInfo.InvariantCulture));
+                CoopScript.Say(w == "sedate" ? "Co-op: you sedated it." : "Co-op: the sample is yours.");
+                return true;
+            }
             return false;
         }
 
@@ -831,6 +871,26 @@ namespace RDR2Coop.Mod
                 string name = SessionWeek.Pamphlet(text.Substring(9));
                 if (name != null) _pamphlet = name;
                 CoopScript.Say("Co-op: the posse knows " + (name ?? "that") + ".");
+                return true;
+            }
+            if (text.StartsWith("legend "))
+            {
+                string name = LegendBook.Clean(text.Substring(7));
+                if (name != null && LegendBook.Take(_legends, name))
+                    CoopScript.Say("Co-op: one " + name + " for the posse.");
+                else CoopScript.Say("Co-op: that legendary is already taken.");
+                return true;
+            }
+            if (text.StartsWith("sedate ") || text.StartsWith("sample "))
+            {
+                bool sedate = text.StartsWith("sedate ");
+                string rest = text.Substring(sedate ? 7 : 7);
+                if (long.TryParse(rest, NumberStyles.Integer, CultureInfo.InvariantCulture, out long cell))
+                {
+                    bool fresh = !SessionLife.Studied(cell);
+                    SessionLife.Study(cell, true);
+                    if (fresh) CoopScript.Say(sedate ? "Co-op: they sedated it." : "Co-op: they took the sample.");
+                }
                 return true;
             }
             if (text.StartsWith("rode "))
