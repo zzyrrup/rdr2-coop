@@ -723,6 +723,69 @@ namespace RDR2Coop.Net
         public static bool On(byte who) => who != 0 && who == _who && _on;
     }
 
+    // The twirl kit they already have equipped. 0 takes it off. The spin itself is not guessed.
+    public static class GunTrick
+    {
+        public static string Line(uint hash) => "twirl " + hash;
+
+        public static bool Read(string text, out uint hash)
+        {
+            hash = 0;
+            if (text == null || !text.StartsWith("twirl ")) return false;
+            return uint.TryParse(text.Substring(6), out hash);
+        }
+    }
+
+    public static class TwirlHeard
+    {
+        static byte _who;
+        static uint _hash;
+        static bool _set;
+
+        public static void Hear(byte who, uint hash)
+        {
+            if (who == 0) return;
+            _who = who;
+            _hash = hash;
+            _set = true;
+        }
+
+        public static bool For(byte who, out uint hash)
+        {
+            hash = who != 0 && who == _who && _set ? _hash : 0;
+            return who != 0 && who == _who && _set;
+        }
+    }
+
+    // Brushing or patting. The interaction type hash is not in this tree, so the stand-in only stays put.
+    public static class HorsePat
+    {
+        public static bool Patting(bool running) => running;
+
+        public static string Line(bool on) => on ? "pat" : "pat 0";
+
+        public static bool Read(string text, out bool on)
+        {
+            on = text == "pat";
+            return on || text == "pat 0";
+        }
+    }
+
+    public static class PatHeard
+    {
+        static byte _who;
+        static bool _on;
+
+        public static void Hear(byte who, bool on)
+        {
+            if (who == 0) return;
+            _who = who;
+            _on = on;
+        }
+
+        public static bool On(byte who) => who != 0 && who == _who && _on;
+    }
+
     public static class YieldHeard
     {
         const int HandsBit = 1, CowerBit = 2, DragBit = 4;

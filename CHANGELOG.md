@@ -3,6 +3,11 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.79 - protocol 13
+
+- The gun-spin kit they already have equipped is the same kit on the stand-in. Taking it off sends 0. The spin is not played from a guess.
+- Brushing or patting a horse holds the stand-in there. The brush task stays out: its type hash is not in this tree. A story mission leaves both alone.
+
 ## 0.9.1-beta.78 - protocol 13
 
 - Studying, when that is a task and not already a scenario, plays the crouch inspect on the stand-in.

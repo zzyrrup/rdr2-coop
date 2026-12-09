@@ -79,6 +79,8 @@ namespace RDR2Coop.Mod
             WatchYield(link, ped, now);
             WatchGraze(link, ped, now);
             WatchStudy(link, ped, now);
+            WatchTwirl(link, ped, now);
+            WatchPat(link, ped, now);
             WatchChest(link, ped, now);
             WatchKings(link, ped, now);
             if (link == null || _wrestleUntil == 0 || MissionProbe.StoryMission) return;
@@ -1037,6 +1039,42 @@ namespace RDR2Coop.Mod
             if (on == _studying) return;
             _studying = on;
             link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, StudyPose.Line(on));
+        }
+
+        static long _twirlMs;
+        static uint _twirl;
+        static bool _twirlSent;
+
+        static void WatchTwirl(ServerLink link, int ped, long now)
+        {
+            if (link == null || ped == 0 || now - _twirlMs < 2000) return;
+            _twirlMs = now;
+            if (MissionProbe.StoryMission || MissionProbe.InMissionScene || MissionProbe.EntityHold
+                || MissionProbe.HostQuiet || MissionProbe.ReleaseTick) return;
+            uint hash = 0;
+            try { hash = WEAPON._GET_PED_GUN_SPINNING_EQUIPPED_KIT_EMOTE_TWIRL(ped); }
+            catch (Exception) { return; }
+            if (_twirlSent && hash == _twirl) return;
+            _twirlSent = true;
+            _twirl = hash;
+            link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, GunTrick.Line(hash));
+        }
+
+        static long _patMs;
+        static bool _patting;
+
+        static void WatchPat(ServerLink link, int ped, long now)
+        {
+            if (link == null || ped == 0 || now - _patMs < 500) return;
+            _patMs = now;
+            if (MissionProbe.StoryMission || MissionProbe.InMissionScene || MissionProbe.EntityHold
+                || MissionProbe.HostQuiet || MissionProbe.ReleaseTick) return;
+            bool on = false;
+            try { on = HorsePat.Patting(PED._IS_ANIMAL_INTERACTION_RUNNING(ped)); }
+            catch (Exception) { return; }
+            if (on == _patting) return;
+            _patting = on;
+            link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, HorsePat.Line(on));
         }
 
         static void WatchHorse(ServerLink link)

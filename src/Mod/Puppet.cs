@@ -445,6 +445,7 @@ namespace RDR2Coop.Mod
             }
             _aim.ShowShots(_ped, s, now);
             MatchAmmo(s.Weapon);
+            ShowTwirl();
             MatchCores();
             MatchEye(now);
             if (vehicle != 0)
@@ -483,6 +484,7 @@ namespace RDR2Coop.Mod
             ShowRoll(now);
             if (ShowPulled(s, now)) return;
             if (ShowStudy(s)) return;
+            if (ShowPat()) return;
             if (ShowYield(true)) return;
             ShowStance(true, now);
             ShowSpook(now);
@@ -1097,7 +1099,33 @@ namespace RDR2Coop.Mod
         long _pullMs;
         uint _grazed;
         bool _grazeSet;
-        bool _rolled, _studied;
+        bool _rolled, _studied, _twirlSet;
+        uint _twirl;
+
+        void ShowTwirl()
+        {
+            if (!TwirlHeard.For(Who, out uint hash) || MissionProbe.StoryMission || DragQuiet()) return;
+            if (_twirlSet && hash == _twirl) return;
+            _twirlSet = true;
+            _twirl = hash;
+            try { WEAPON._SET_ACTIVE_GUN_SPINNING_EQUIP_KIT_EMOTE_TWIRL(_ped, hash); }
+            catch (System.Exception) { }
+        }
+
+        bool _patting;
+
+        bool ShowPat()
+        {
+            if (!PatHeard.On(Who) || MissionProbe.StoryMission || DragQuiet())
+            {
+                _patting = false;
+                return false;
+            }
+            if (_patting) return true;
+            _patting = true;
+            try { TASK.CLEAR_PED_TASKS(_ped, false, false); } catch (System.Exception) { }
+            return true;
+        }
         long _rollMs;
         uint _inspect;
 

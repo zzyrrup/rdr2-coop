@@ -107,6 +107,8 @@ namespace RDR2Coop.Mod
             if (HorseGraze.Read(text, out uint graze)) { GrazeHeard.Hear(from, graze); return true; }
             if (HorseRoll.Read(text, out bool rolling)) { RollHeard.Hear(from, rolling); return true; }
             if (StudyPose.Read(text, out bool study)) { StudyHeard.Hear(from, study); return true; }
+            if (GunTrick.Read(text, out uint twirl)) { TwirlHeard.Hear(from, twirl); return true; }
+            if (HorsePat.Read(text, out bool pat)) { PatHeard.Hear(from, pat); return true; }
             if (LawRegions.Place(text, out string placeName)) { RememberPlace(placeName); return true; }
             if (ShopTill.Read(text, out long till)) { Till(till, true); return true; }
             if (DropStay.Read(text, out char fellKind, out Vec3 fellAt)) { GroundDrops.Hear(fellKind, fellAt); return true; }
