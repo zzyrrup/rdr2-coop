@@ -294,6 +294,40 @@ namespace RDR2Coop.Net
         public static bool For(byte who) => who != 0 && who == Who && Hash != 0;
     }
 
+    // A long arm or a bow the partner is not holding. It sits on the rifle or bow point, not in the hand.
+    public static class Sling
+    {
+        public const int RiflePoint = 9;   // WEAPON_ATTACH_POINT_RIFLE
+        public const int BowPoint = 7;     // WEAPON_ATTACH_POINT_BOW
+
+        public static bool LongArm(bool rifle, bool repeater, bool shotgun, bool sniper) =>
+            rifle || repeater || shotgun || sniper;
+
+        public static int Point(bool bow, bool longArm) => bow ? BowPoint : longArm ? RiflePoint : 0;
+
+        public static string Line(uint hash) => "sling " + hash.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+        public static bool Read(string text, out uint hash)
+        {
+            hash = 0;
+            if (string.IsNullOrEmpty(text) || !text.StartsWith("sling ")) return false;
+            return uint.TryParse(text.Substring(6), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out hash);
+        }
+    }
+
+    public static class SlingHeard
+    {
+        static readonly System.Collections.Generic.Dictionary<byte, uint> On = new System.Collections.Generic.Dictionary<byte, uint>();
+
+        public static void Hear(byte who, uint hash)
+        {
+            if (who == 0) return;
+            On[who] = hash;
+        }
+
+        public static uint For(byte who) => who != 0 && On.TryGetValue(who, out uint hash) ? hash : 0;
+    }
+
     // A hat or a gun on the ground. It stays at that spot until someone stands on it.
     public static class DropStay
     {

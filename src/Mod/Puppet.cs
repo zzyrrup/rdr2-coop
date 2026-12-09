@@ -184,6 +184,45 @@ namespace RDR2Coop.Mod
             return true;
         }
         static bool _clearLogged;
+        uint _slung;
+
+        // A long arm or a bow they are not holding. The hand weapon is left where it is.
+        public void ShowSling(uint weapon)
+        {
+            uint unarmed = MISC.GET_HASH_KEY("WEAPON_UNARMED");
+            if (weapon == unarmed) weapon = 0;
+            uint hand = Peds.CurrentWeapon(_ped);
+            if (weapon != 0 && weapon == hand) return;
+            if (weapon == _slung)
+            {
+                if (weapon == 0) return;
+                try { if (WEAPON.GET_CURRENT_PED_WEAPON_ENTITY_INDEX(_ped, Sling.RiflePoint) != 0 || WEAPON.GET_CURRENT_PED_WEAPON_ENTITY_INDEX(_ped, Sling.BowPoint) != 0) return; }
+                catch { return; }
+            }
+            if (_slung != 0 && _slung != weapon && _slung != hand)
+            {
+                try { WEAPON.REMOVE_WEAPON_FROM_PED(_ped, _slung, true, 0); }
+                catch { }
+            }
+            _slung = 0;
+            if (weapon == 0 || !WEAPON.IS_WEAPON_VALID(weapon)) return;
+            if (!WEAPON._HAS_WEAPON_ASSET_LOADED(weapon)) { WEAPON._REQUEST_WEAPON_ASSET(weapon, 31, false); return; }
+            bool bow = false, longArm = false;
+            try
+            {
+                bow = WEAPON.IS_WEAPON_BOW(weapon);
+                longArm = Sling.LongArm(WEAPON.IS_WEAPON_RIFLE(weapon), WEAPON.IS_WEAPON_REPEATER(weapon), WEAPON.IS_WEAPON_SHOTGUN(weapon), WEAPON._IS_WEAPON_SNIPER(weapon));
+            }
+            catch { return; }
+            int point = Sling.Point(bow, longArm);
+            if (point == 0) return;
+            try
+            {
+                WEAPON.GIVE_WEAPON_TO_PED(_ped, weapon, 1, false, true, point, false, 0.5f, 1f, 0, true, 0f, false);
+                _slung = weapon;
+            }
+            catch { }
+        }
 
         // Online locks onto a friend and shows their name. The stand-in stays in the
         // player group and cannot be killed; the lock is only the reticle and the tag.

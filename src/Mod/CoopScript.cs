@@ -1390,6 +1390,9 @@ namespace RDR2Coop.Mod
                     else if (r.WeaponWaitSince < 0) r.WeaponWaitSince = now;
                     else if (now - r.WeaponWaitSince > 5000) { Log($"weapon {r.Last.Weapon:X8} for {_link.NameOf(kv.Key)} not shown in 5 s (asset loaded {WEAPON._HAS_WEAPON_ASSET_LOADED(r.Last.Weapon)}, their stand-in holds {Peds.CurrentWeapon(r.Puppet.Handle):X8}); still trying"); r.WeaponWaitSince = now; }
                 }
+                if (!weaponQuiet && !MissionProbe.EntityHold && !MissionProbe.RestartHold && !MissionProbe.HostQuiet
+                    && !MissionProbe.InMissionScene && !MissionProbe.ReleaseTick)
+                    r.Puppet.ShowSling(SlingHeard.For(kv.Key));
                 if (Visuals.Wear) Wear.Show(kv.Key, r.Puppet.Handle, r.AppliedLook, r.Last, now);   // wet, muddy or bloody clothes
                 bool hold = MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet || MissionProbe.InMissionScene;
                 bool riding = (r.Last.Flags & StateFlags.Mounted) != 0 || r.Last.RidingWith != 0;
@@ -1991,6 +1994,7 @@ namespace RDR2Coop.Mod
                 NoteGunFell(me, s.Weapon);
                 NoteFuse(s.Weapon);
                 NoteAmmo(me.Handle, s.Weapon);
+                NoteSling(me.Handle, s.Weapon);
                 NoteEye();
                 NoteWheel(me.Handle);
                 AimSender.Capture(ref s, horse != null && horse.Exists() ? horse.Handle : 0);
@@ -2141,6 +2145,36 @@ namespace RDR2Coop.Mod
             if (ammo == 0 || ammo == _ammo) return;
             _ammo = ammo;
             _link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, AmmoShare.Line(ammo));
+        }
+
+        // A rifle, repeater, shotgun, sniper, or bow they are not holding. It goes on the shoulder or the bow point.
+        uint _sling;
+        bool _slingKnown;
+
+        void NoteSling(int ped, uint inHand)
+        {
+            if (ped == 0 || _link == null) return;
+            if (MissionProbe.StoryMission || MissionProbe.EntityHold || MissionProbe.InMissionScene
+                || MissionProbe.ReleaseTick || MissionProbe.WeaponQuiet) return;
+            uint backup = 0;
+            try { backup = WEAPON.GET_PED_BACKUP_WEAPON(ped, false); }
+            catch (Exception) { return; }
+            uint show = 0;
+            if (backup != 0 && backup != inHand)
+            {
+                bool longArm = false, bow = false;
+                try
+                {
+                    bow = WEAPON.IS_WEAPON_BOW(backup);
+                    longArm = Sling.LongArm(WEAPON.IS_WEAPON_RIFLE(backup), WEAPON.IS_WEAPON_REPEATER(backup), WEAPON.IS_WEAPON_SHOTGUN(backup), WEAPON._IS_WEAPON_SNIPER(backup));
+                }
+                catch (Exception) { return; }
+                if (Sling.Point(bow, longArm) != 0) show = backup;
+            }
+            if (_slingKnown && show == _sling) return;
+            _slingKnown = true;
+            _sling = show;
+            _link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, Sling.Line(show));
         }
 
         // Eagle eye starting or stopping. The other screen paints the stand-in, not the crowd.

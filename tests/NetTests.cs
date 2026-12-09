@@ -2314,6 +2314,10 @@ static class NetTests
         Check(SessionWeek.Apply(0, 500) == 500 && SessionWeek.CanDraw(500, 200) && SessionWeek.Apply(500, -200) == 300 && !SessionWeek.CanDraw(100, 200), "the posse bank takes a deposit and a draw");
         Check(SessionWeek.Pamphlet("Express") == "express" && SessionWeek.Pamphlet("small") == "small" && SessionWeek.Pamphlet("dynamite") == null, "a pamphlet is express, split, incendiary, or small");
         Check(AmmoShare.Read(AmmoShare.Line(99), out uint ammo) && ammo == 99 && !AmmoShare.Read("ammo 0", out _) && !AmmoShare.Read("ammo no", out _), "an ammo type is the game's own hash");
+        Check(Sling.LongArm(true, false, false, false) && Sling.LongArm(false, true, false, false) && Sling.LongArm(false, false, true, false) && Sling.LongArm(false, false, false, true) && !Sling.LongArm(false, false, false, false), "a rifle, repeater, shotgun, or sniper is a long arm");
+        Check(Sling.Point(true, false) == Sling.BowPoint && Sling.Point(false, true) == Sling.RiflePoint && Sling.Point(false, false) == 0, "a bow sits on the bow point and a long arm on the rifle point");
+        Check(Sling.Read(Sling.Line(9), out uint sling) && sling == 9 && Sling.Read("sling 0", out uint clear) && clear == 0 && !Sling.Read("sling", out _) && !Sling.Read("sling no", out _), "a slung gun is a hash, and zero takes it off the shoulder");
+        SlingHeard.Hear(2, 9); SlingHeard.Hear(2, 0); Check(SlingHeard.For(2) == 0 && SlingHeard.For(1) == 0, "taking the long arm off the shoulder clears only that partner");
         Check(ThrowShare.Named("WEAPON_THROWN_TOMAHAWK") && ThrowShare.Named("WEAPON_THROWN_THROWING_KNIVES") && !ThrowShare.Named("WEAPON_REVOLVER"), "a knife and a tomahawk are throws");
         Check(PingShare.Read(PingShare.Line("Enemy", 10f, 20f, 1f), out string ping, out float px, out _, out _) && ping == "enemy" && px == 10f && PingShare.Word("nope") == "here" && !PingShare.Read("ping enemy", out _, out _, out _, out _), "a ping is here, an enemy, a downed friend, a horse, or a wagon");
         CoreHeard.Hear(2, "core 80 40 100");

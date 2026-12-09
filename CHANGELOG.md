@@ -3,6 +3,10 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.61 - protocol 13
+
+- A rifle, repeater, shotgun, sniper, or bow the partner is not holding sits on the stand-in's shoulder or bow point. The gun in their hand stays in the hand. A story hold does not move it.
+
 ## 0.9.1-beta.60 - protocol 13
 
 - A kill this screen sent stays a body until the owner has that person walking. Two alive packets of someone standing still do not stand the copy up. A death only this screen invented still clears after two alive readings.
