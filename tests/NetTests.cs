@@ -2260,6 +2260,7 @@ static class NetTests
         Check(SessionBoard.Take(had, cell) && !SessionBoard.Take(had, cell), "the second skin finds it taken");
         Check(SessionBoard.HideoutHot(1000, 1000 + SessionBoard.HideoutMs - 1) && !SessionBoard.HideoutHot(1000, 1000 + SessionBoard.HideoutMs), "a hideout stays clear for 20 minutes");
         Check(SessionBoard.Share(1000, 2) == 500 && SessionBoard.Share(1000, 1) == 1000 && SessionBoard.Share(-5, 2) == 0, "a take splits, a solo keeps it");
+        Check(SessionBoard.Star(0) == "poor" && SessionBoard.Star(1) == "good" && SessionBoard.Star(2) == "perfect" && SessionBoard.StarOf("perfect") == 2 && SessionBoard.StarOf("nope") == 0, "a pelt keeps its stars");
     }
 
     static void EmoteWant()

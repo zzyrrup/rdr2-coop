@@ -115,6 +115,7 @@ namespace RDR2Coop.Mod
             if (!float.TryParse(f[1], NumberStyles.Float, CultureInfo.InvariantCulture, out float x)
                 || !float.TryParse(f[2], NumberStyles.Float, CultureInfo.InvariantCulture, out float y)
                 || !float.TryParse(f[3], NumberStyles.Float, CultureInfo.InvariantCulture, out float z)) return false;
+            if (text.StartsWith("field ")) SessionBoard.Take(_claims, SessionBoard.Cell(x, y, z));
             var at = new Vector3(x, y, z);
             foreach (var m in _marks)
                 if (m.At.DistanceTo(at) < 4f) return true;
@@ -272,8 +273,14 @@ namespace RDR2Coop.Mod
             else at = Peds.Position(ped);
             long cell = SessionBoard.Cell(at.X, at.Y, at.Z);
             if (!SessionBoard.Take(_claims, cell)) return;
-            link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, Spot("claim", at));
-            CoopScript.Log("claim: this carcass is taken");
+            int quality = -1;
+            if (target != 0 && Peds.Exists(target))
+            {
+                try { quality = PED._GET_PED_QUALITY(target); } catch (Exception) { quality = -1; }
+            }
+            string stars = quality >= 0 ? SessionBoard.Star(quality) : null;
+            link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, Spot("claim", at, stars));
+            CoopScript.Log("claim: this carcass is taken" + (stars == null ? "" : " (" + stars + ")"));
         }
 
         static void Hideout(ServerLink link, int ped, Vector3 pos, long now)
@@ -300,10 +307,18 @@ namespace RDR2Coop.Mod
         {
             if (!SpotOf(text, out Vector3 at)) return;
             if (Held()) return;
+            var bits = (text ?? "").Split(' ');
+            int quality = bits.Length >= 5 ? SessionBoard.StarOf(bits[4]) : -1;
+            bool named = bits.Length >= 5 && (bits[4] == "poor" || bits[4] == "good" || bits[4] == "perfect");
             foreach (int h in EntityScan.Peds(new[] { at }, 6f))
             {
                 if (!Peds.Exists(h) || !ENTITY.IS_ENTITY_DEAD(h)) continue;
-                try { ENTITY._SET_ENTITY_FULLY_LOOTED(h, true); } catch (Exception) { }
+                try
+                {
+                    if (named) PED._SET_PED_QUALITY(h, quality);
+                    ENTITY._SET_ENTITY_FULLY_LOOTED(h, true);
+                }
+                catch (Exception) { }
             }
         }
 
@@ -313,10 +328,11 @@ namespace RDR2Coop.Mod
             _hides[SessionBoard.Cell(at.X, at.Y, at.Z)] = now;
         }
 
-        static string Spot(string kind, Vector3 at) =>
+        static string Spot(string kind, Vector3 at, string extra = null) =>
             kind + " " + at.X.ToString("0.##", CultureInfo.InvariantCulture)
             + " " + at.Y.ToString("0.##", CultureInfo.InvariantCulture)
-            + " " + at.Z.ToString("0.##", CultureInfo.InvariantCulture);
+            + " " + at.Z.ToString("0.##", CultureInfo.InvariantCulture)
+            + (string.IsNullOrEmpty(extra) ? "" : " " + extra);
 
         static bool SpotOf(string text, out Vector3 at)
         {

@@ -94,5 +94,10 @@ namespace RDR2Coop.Net
             if (cents <= 0) return 0;
             return cents / players;
         }
+
+        // Ped quality: 0 poor, 1 good, 2 perfect. Anything else is poor.
+        public static string Star(int quality) => quality == 1 ? "good" : quality == 2 ? "perfect" : "poor";
+
+        public static int StarOf(string name) => name == "good" ? 1 : name == "perfect" ? 2 : 0;
     }
 }
