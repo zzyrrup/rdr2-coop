@@ -504,7 +504,9 @@ namespace RDR2Coop.Mod
         {
             // The letterboxed scene still had the mission card on it. The guest's
             // own probe is not in that scene; the cutscene we started is.
-            if ((_objective.Length == 0 && _detail.Length == 0) || MissionProbe.InMissionScene || Cutscenes.Playing || _hostBusy)
+            // A script name with no sentence is a stranger standing in the world
+            // (the herbalist camp card in free roam). The card is the sentence.
+            if (_objective.Length == 0 || MissionProbe.InMissionScene || Cutscenes.Playing || _hostBusy)
             { ObjectiveBand(false); return; }
             ObjectiveBand(true);
             string mission = "";

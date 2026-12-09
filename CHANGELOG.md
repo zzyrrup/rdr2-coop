@@ -3,6 +3,11 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.23 - protocol 13
+
+- The herbalist at his camp is not a mission. His script stays running so he can stand there, and the gold card was coming up in free roam with his script name on it. Free roam stays free roam until a mission actually puts a sentence on the screen, or a cutscene starts. A chapter mission is unchanged.
+- A partner's clothes and their horse's tack are put back on when they change, and about once a minute on foot. They are not rebuilt every few seconds, and not while someone is in the saddle. That rebuild was the T-pose, and it was dropping the co-op ride.
+
 ## 0.9.1-beta.22 - protocol 13
 
 - BigCheese's 0.9.1-beta.19 (8 Dec 2026) is in this build. Shopkeepers, barbers and the people you talk to stay visible for a guest. Photo mode pauses everyone. Slow motion is everyone's or no one's, and the host's choice is the one that applies. A partner's gun shows even when this story has not unlocked it. A copy climbs into a wagon that is standing still. Running into a partner does not knock their stand-in down. An update into Program Files asks Windows for administrator rights. Appear as is his list: partners see the character you picked, and you see it too outside story missions. The game is not told that you are Arthur or John.

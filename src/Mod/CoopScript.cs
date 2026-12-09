@@ -1304,7 +1304,10 @@ namespace RDR2Coop.Mod
                 // Rebuilding the clothes resets the pose, so not more than once in 5 s, and not on a hold.
                 bool wornHeld = MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet
                     || MissionProbe.InMissionScene || MissionProbe.ReleaseTick;
-                bool wornAgain = r.HasLook && (r.Look.Signature() != r.AppliedLook || now - r.LookAppliedMs > 8000);
+                // Rebuilding clothes resets the pose. An unchanged outfit used to be rebuilt
+                // every 8 s, so the stand-in froze in a T-pose on a loop, and a rider came off.
+                bool ridingNow = r.HasLast && (r.Last.Flags & StateFlags.Mounted) != 0;
+                bool wornAgain = r.HasLook && (r.Look.Signature() != r.AppliedLook || (!ridingNow && now - r.LookAppliedMs > 60000));
                 if (!wornHeld && wornAgain && r.Look.Model == r.Puppet.PedModel && now - r.LookAppliedMs > 5000)
                 {
                     Trace($"puppet {kv.Key}: look");
@@ -1423,7 +1426,8 @@ namespace RDR2Coop.Mod
                         r.AppliedMountLook = 0;
                     }
                 }
-                bool tackAgain = r.HasMountLook && (r.MountLook.Signature() != r.AppliedMountLook || horse != r.AppliedMountHorse || now - r.MountLookMs > 8000);
+                bool riderOn = (st.Flags & StateFlags.Mounted) != 0;
+                bool tackAgain = r.HasMountLook && (r.MountLook.Signature() != r.AppliedMountLook || horse != r.AppliedMountHorse || (!riderOn && now - r.MountLookMs > 60000));
                 if (!scene && horse != 0 && r.HasMountLook && r.MountLook.Model == r.Puppet.HorseModel
                     && tackAgain && now - r.MountLookMs > 5000)
                 {

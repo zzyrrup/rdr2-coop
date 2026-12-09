@@ -48,6 +48,15 @@ namespace RDR2Coop.Net
             script != null && script.StartsWith("rcm_", StringComparison.OrdinalIgnoreCase);
 
         /// <summary>
+        /// A companion thread also runs while its stranger is only standing in the world.
+        /// The herbalist at his camp is that: the script is up, and nobody is in a mission.
+        /// It counts once a cutscene is playing, the game is showing an objective, or this
+        /// strand already counted. A chapter script always counts.
+        /// </summary>
+        public static bool CountsAsPlaying(string script, bool scene, bool already, bool objective) =>
+            !CompanionScript(script) || scene || already || objective;
+
+        /// <summary>
         /// Chapter 1 in the snow. Those scripts are the whole save until Colter ends, so a guest
         /// stays in them. A later chapter, and every companion strand, can be left so the host's
         /// story is the one both players play.

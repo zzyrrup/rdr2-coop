@@ -119,8 +119,35 @@ namespace RDR2Coop.Mod
         public static bool ReleaseTick { get; private set; }
         // New work (posse jobs, loot, support, a scripted conversation) stays off these ticks.
         public static bool QuietNatives => EntityHold || RestartHold || HostQuiet || InMissionScene || ReleaseTick || SceneSettling;
+        static bool QuietForObjective() => RestartHold || HostQuiet || SceneSettling || ReleaseTick || EntityHold || InMissionScene;
+
+        // The sentence on the mission card. Empty while a stranger's script is only
+        // keeping him in the world. The same read MissionAssist uses for the shared line.
+        static bool ObjectiveShown()
+        {
+            try
+            {
+                string text = RDR2.Native.Function.Call<string>(0x15A4461BEB788096);
+                if (string.IsNullOrEmpty(text)) return false;
+                for (int i = 0; i < text.Length; i++)
+                {
+                    if (text[i] == '~')
+                    {
+                        int j = text.IndexOf('~', i + 1);
+                        if (j < 0) return false;
+                        i = j;
+                        continue;
+                    }
+                    if (!char.IsWhiteSpace(text[i])) return true;
+                }
+                return false;
+            }
+            catch (Exception) { return false; }
+        }
         static bool _wasHold;
         static bool _storyMission;
+        string _liveCompanion;   // a companion strand that has actually started (an objective or a cutscene)
+        string _ambient;         // the strand whose thread is up while nobody is in it, logged once
         int _lastCheckpoint = -2;
         string _lastScene;
         const int PromptTable = 1945188, PromptSize = 18;   // [n]: .f_3 prompt, .f_4 control, .f_6 point, .f_9 radius, .f_11 ped
@@ -256,6 +283,28 @@ namespace RDR2Coop.Mod
             string running = null;
             foreach (var m in _missions)
                 if (SCRIPTS.GET_NUMBER_OF_THREADS_RUNNING_THE_SCRIPT_WITH_THIS_HASH(m.hash) > 0) { running = m.name; break; }
+            // rcm_herbalist_camp stays running so William can stand at his camp. That thread
+            // is not a mission, and treating it as one put the gold card up in free roam,
+            // spawned a second of every person, and rebuilt the rider's clothes into a T-pose.
+            if (running != null && MissionMap.CompanionScript(running))
+            {
+                bool already = string.Equals(_liveCompanion, running, StringComparison.OrdinalIgnoreCase);
+                bool scene = InMissionScene;
+                bool objective = (already || scene || QuietForObjective()) ? false : ObjectiveShown();
+                if (!MissionMap.CountsAsPlaying(running, scene, already, objective))
+                {
+                    if (_ambient != running)
+                    {
+                        _ambient = running;
+                        CoopScript.Log($"story script {running} is up with no mission on the screen: free roam");
+                    }
+                    running = null;
+                }
+                else _liveCompanion = running;
+            }
+            if (_liveCompanion != null && !string.Equals(running, _liveCompanion, StringComparison.OrdinalIgnoreCase))
+                _liveCompanion = null;
+            if (running != null) _ambient = null;
             _storyMission = running != null;
             if (running == Running) return false;
             bool stopped = running == null && Running != null;

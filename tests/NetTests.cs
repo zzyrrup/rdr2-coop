@@ -3814,6 +3814,11 @@ static class NetTests
         Check(!MissionMap.CompanionScript("beat_stranded_rider") && !MissionMap.CompanionScript("ambush_odr_hso")
             && !MissionMap.CompanionScript("winter1") && !MissionMap.CompanionScript(null),
             "a camp ambush, a random beat and a chapter mission are not companion strands");
+        Check(MissionMap.CountsAsPlaying("mudtown3b", false, false, false), "a chapter script is a mission as soon as it runs");
+        Check(!MissionMap.CountsAsPlaying("rcm_herbalist_camp", false, false, false), "the herbalist's thread with no objective is his camp, not a mission");
+        Check(MissionMap.CountsAsPlaying("rcm_herbalist_camp", false, false, true), "an objective means that strand has started");
+        Check(MissionMap.CountsAsPlaying("rcm_abigail11", true, false, false), "a cutscene means the strand is playing");
+        Check(MissionMap.CountsAsPlaying("rcm_herbalist_camp", false, true, false), "once the strand has started, a quiet second does not end it");
     }
 
     static void MoveNetPerformances()
