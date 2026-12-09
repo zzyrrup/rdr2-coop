@@ -466,6 +466,7 @@ namespace RDR2Coop.Mod
             MatchAmmo(s.Weapon);
             ShowTwirl();
             ShowGrip();
+            ShowBrawl();
             MatchCores();
             MatchEye(now);
             if (vehicle != 0)
@@ -1179,6 +1180,16 @@ namespace RDR2Coop.Mod
         }
 
         uint _gripped;
+        uint _brawl;
+
+        void ShowBrawl()
+        {
+            uint style = StyleHeard.Style(Who);
+            if (style == 0 || style == _brawl || MissionProbe.InMissionScene || DragQuiet()) return;
+            _brawl = style;
+            try { PED._SET_PED_BRAWLING_STYLE(_ped, style); }
+            catch (System.Exception) { }
+        }
         long _fatalMs;
         bool _jackOff;
 

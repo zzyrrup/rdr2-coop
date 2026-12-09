@@ -89,6 +89,7 @@ namespace RDR2Coop.Mod
             WatchPlant(link, ped, now);
             WatchBuck(link, ped, now);
             WatchKnock(link, ped, now);
+            WatchStyle(link, ped, now);
             WatchChest(link, ped, now);
             WatchKings(link, ped, now);
             if (link == null || _wrestleUntil == 0 || MissionProbe.StoryMission) return;
@@ -1259,6 +1260,27 @@ namespace RDR2Coop.Mod
             if (on == _knocked) return;
             _knocked = on;
             link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, WagonKnock.Line(on));
+        }
+
+        static long _styleMs;
+        static uint _style;
+
+        static void WatchStyle(ServerLink link, int ped, long now)
+        {
+            if (link == null || ped == 0 || now - _styleMs < 2000) return;
+            _styleMs = now;
+            if (MissionProbe.InMissionScene || MissionProbe.EntityHold || MissionProbe.HostQuiet
+                || MissionProbe.ReleaseTick || MissionProbe.WeaponQuiet) return;
+            uint style = 0;
+            try
+            {
+                uint got = PED._GET_PED_BRAWLING_STYLE(ped);
+                if (BrawlStyle.HumanStyle(got)) style = got;
+            }
+            catch (Exception) { return; }
+            if (style == 0 || style == _style) return;
+            _style = style;
+            link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, BrawlStyle.Line(style));
         }
 
         static void WatchHorse(ServerLink link)

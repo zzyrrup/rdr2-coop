@@ -1026,6 +1026,48 @@ namespace RDR2Coop.Net
         public static bool On(byte who) => who != 0 && who == _who && _on;
     }
 
+    // Human brawling styles named on the setter. Animal styles stay off the stand-in.
+    public static class BrawlStyle
+    {
+        static readonly uint[] Human =
+        {
+            0x69C76C14u, 0x3900654Cu, 0x4514DB61u, 0x6A3BB2C2u, 0x4DAFDD84u, 0xD0CECFF2u,
+            0x1F0BB27Au, 0x25B5F931u, 0x78BAEF07u, 0xF9E77D2Du, 0x687BF19Fu, 0x3C6A802Fu,
+            0xC4CABB1Bu, 0x431AEF77u,
+        };
+
+        public static bool HumanStyle(uint style)
+        {
+            if (style == 0) return false;
+            for (int i = 0; i < Human.Length; i++) if (Human[i] == style) return true;
+            return false;
+        }
+
+        public static string Line(uint style) => "style " + style;
+
+        public static bool Read(string text, out uint style)
+        {
+            style = 0;
+            if (text == null || !text.StartsWith("style ")) return false;
+            return uint.TryParse(text.Substring(6), out style) && HumanStyle(style);
+        }
+    }
+
+    public static class StyleHeard
+    {
+        static byte _who;
+        static uint _style;
+
+        public static void Hear(byte who, uint style)
+        {
+            if (who == 0 || !BrawlStyle.HumanStyle(style)) return;
+            _who = who;
+            _style = style;
+        }
+
+        public static uint Style(byte who) => who != 0 && who == _who ? _style : 0;
+    }
+
     public static class YieldHeard
     {
         const int HandsBit = 1, CowerBit = 2, DragBit = 4;

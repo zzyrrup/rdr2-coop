@@ -3,6 +3,10 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.88 - protocol 13
+
+- A fistfight uses the human brawling style the game already named. An animal style is not put on the stand-in. A scene leaves the style alone.
+
 ## 0.9.1-beta.87 - protocol 13
 
 - Breaking a horse rears the copy horse with the same rear a spook already uses. The rider stays on. Throw-rider actions stay off. A story mission leaves the horse alone.
