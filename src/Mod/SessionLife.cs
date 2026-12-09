@@ -105,6 +105,12 @@ namespace RDR2Coop.Mod
                 CoopScript.Say("Co-op: a school of fish.");
                 return true;
             }
+            if (PhotoShot.Read(text, out Vec3 photo))
+            {
+                MarkAt(new Vector3(photo.X, photo.Y, photo.Z), now, 60_000);
+                CoopScript.Say("Co-op: a photograph.");
+                return true;
+            }
             if (CampPitch.Read(text, out Vec3 camp))
             {
                 MarkAt(new Vector3(camp.X, camp.Y, camp.Z), now, 180_000);

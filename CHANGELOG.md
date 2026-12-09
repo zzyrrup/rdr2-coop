@@ -3,6 +3,10 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.55 - protocol 13
+
+- /photo marks where you stand, or the animal you are aiming at, for a minute on both screens. Nothing is spawned.
+
 ## 0.9.1-beta.54 - protocol 13
 
 - Van Horn's trading post and the four trapper camps are one take, said once. The stand-in is not parked at the door.

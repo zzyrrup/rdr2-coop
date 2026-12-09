@@ -501,6 +501,17 @@ namespace RDR2Coop.Mod
                 CoopScript.Say("Co-op: marked " + word + ".");
                 return true;
             }
+            if (w == "photo")
+            {
+                int ped = PLAYER.PLAYER_PED_ID();
+                var aim = AimMark();
+                if (aim == null && ped == 0) { CoopScript.Say("Co-op: nowhere to stand."); return true; }
+                var pos = aim ?? Peds.Position(ped);
+                SessionLife.MarkAt(pos, now, 60_000);
+                link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, PhotoShot.Line(pos.X, pos.Y, pos.Z));
+                CoopScript.Say(aim != null ? "Co-op: the animal is in the photograph." : "Co-op: hold for the photograph.");
+                return true;
+            }
             if (w == "camp")
             {
                 if (MissionProbe.StoryMission) { CoopScript.Say("Co-op: the story camp is already there."); return true; }
