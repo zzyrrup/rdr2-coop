@@ -495,8 +495,13 @@ namespace RDR2Coop.Mod
                     {
                         _ruinDynamite = MISC.GET_HASH_KEY("WEAPON_THROWN_DYNAMITE");
                         _ruinMolotov = MISC.GET_HASH_KEY("WEAPON_THROWN_MOLOTOV");
+                        _varmint = MISC.GET_HASH_KEY("WEAPON_RIFLE_VARMINT");
                     }
-                    bool ruined = cause != 0 && (WEAPON.IS_WEAPON_SHOTGUN(cause) || cause == _ruinDynamite || cause == _ruinMolotov);
+                    bool small = Hunting.Points(ENTITY.GET_ENTITY_MODEL(target)) == 1;
+                    bool gun = WEAPON.IS_WEAPON_A_GUN(cause);
+                    bool bow = WEAPON.IS_WEAPON_BOW(cause);
+                    bool ruined = cause != 0 && (WEAPON.IS_WEAPON_SHOTGUN(cause) || cause == _ruinDynamite || cause == _ruinMolotov
+                        || PeltRule.WrongGun(small, gun, bow, cause == _varmint));
                     quality = SessionBoard.Ruin(quality, ruined);
                 }
                 catch (Exception) { }
@@ -552,7 +557,7 @@ namespace RDR2Coop.Mod
             _hides[SessionBoard.Cell(at.X, at.Y, at.Z)] = now;
         }
 
-        static uint _fish, _ruinDynamite, _ruinMolotov;
+        static uint _fish, _ruinDynamite, _ruinMolotov, _varmint;
 
         static void ClaimFish(ServerLink link, Vector3 pos)
         {

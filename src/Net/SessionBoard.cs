@@ -109,6 +109,13 @@ namespace RDR2Coop.Net
         public static int StarOf(string name) => name == "good" ? 1 : name == "perfect" ? 2 : 0;
     }
 
+    // A rabbit or a bird shot with an ordinary gun is a ruined pelt. A bow or a varmint rifle keeps it.
+    public static class PeltRule
+    {
+        public static bool WrongGun(bool small, bool gun, bool bow, bool varmint) =>
+            small && gun && !bow && !varmint;
+    }
+
     // One register. 1 = this player takes it, 0 = they already have it, -1 = the other player has it.
     public static class ShopTill
     {

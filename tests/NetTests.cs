@@ -2328,6 +2328,7 @@ static class NetTests
         Check(FightQuiet.Holds(24) && FightQuiet.Holds(15) && FightQuiet.Holds(48) && FightQuiet.Holds(8) && FightQuiet.Holds(12) && FightQuiet.Holds(31) && !FightQuiet.Holds(16), "an aim, a fight, or a mount does not talk over a gun");
         Check(ThrowShare.Named("WEAPON_THROWN_BOLAS"), "bolas leave the hand as a throw");
         Check(RoadRoute.Points(100f) == 2 && RoadRoute.Points(40f) == 0 && RoadRoute.Steps[0] == 0.33f, "a long ride to a waypoint takes the road in between");
+        Check(PeltRule.WrongGun(true, true, false, false) && !PeltRule.WrongGun(true, true, true, false) && !PeltRule.WrongGun(true, true, false, true) && !PeltRule.WrongGun(false, true, false, false), "a small animal needs a bow or a varmint rifle");
         string school = FishSchool.Line(12.2f, -4f, 8f);
         Check(FishSchool.Read(school, out var schoolAt) && schoolAt.X == 12.2f && schoolAt.Y == -4f && !FishSchool.Read("school far", out _), "a school of fish is one spot");
         Check(FishSchool.Step(6.4f) == 6 && FishSchool.Step(0.4f) == 0 && FishSchool.Step(80f) == 0, "a saddle stride counts, a teleport does not");
