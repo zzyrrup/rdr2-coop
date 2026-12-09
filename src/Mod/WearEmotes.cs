@@ -108,6 +108,7 @@ namespace RDR2Coop.Mod
                 return;
             if (weapon == 0) weapon = 0x169F59F7;
             if (MissionProbe.WeaponQuiet || ENTITY.IS_ENTITY_A_MISSION_ENTITY(ped)) return;
+            try { if (ped == PLAYER.PLAYER_PED_ID()) return; } catch (System.Exception) { return; }
             try { if (ENTITY.IS_ENTITY_DEAD(ped) || PED.IS_PED_RAGDOLL(ped)) return; }
             catch (System.Exception) { return; }
             long now = Environment.TickCount;
