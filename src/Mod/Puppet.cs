@@ -441,6 +441,7 @@ namespace RDR2Coop.Mod
             if (Visuals.Emotes && Emotes.Play(_ped, s, now, _act)) { _lastTaskMs = 0; return; }   // sitting, leaning...: not steered meanwhile
             if (_stance.Show(_ped, s, now)) { _lastTaskMs = now; _standing = false; }   // a move plays: Steer only snaps it if it falls far behind
             else if (_aim.OnFoot(_ped, s, now, ref _lastTaskMs)) return;   // aiming: its order walks it (a move that started plays out first)
+            if (ShowLead(now)) { _lastTaskMs = 0; _standing = false; return; }
             ShareWater(_ped, s, ref _pedWater);
             _lastTaskMs = Peds.Steer(_ped, s.Position, s.Velocity, s.Heading, false, _lastTaskMs, ref _standing, now);
         }
@@ -718,6 +719,22 @@ namespace RDR2Coop.Mod
         }
 
         bool _pedWater, _horseWater;
+        long _leadMs;
+
+        // Lead the copy horse that is already beside them. The steer waits it out.
+        bool ShowLead(long now)
+        {
+            if (!HorseLead.Live(Who, now) || !Peds.Exists(_horse) || !Peds.Exists(_ped)) return false;
+            if (MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet
+                || MissionProbe.InMissionScene || MissionProbe.ReleaseTick) return false;
+            if (now - _leadMs >= 2000)
+            {
+                _leadMs = now;
+                try { TASK.TASK_LEAD_HORSE(_ped, _horse); }
+                catch (System.Exception) { }
+            }
+            return true;
+        }
 
         // While they swim or dive, this copy may enter the water and is not on a short drown timer.
         // On land again it prefers to stay out. Not asked during a story hold.

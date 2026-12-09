@@ -2327,6 +2327,8 @@ static class NetTests
         HorseCalm.Hear(2, 1000);
         Check(HorseCalm.Stop == 3 && HorseCalm.Stop != 2 && HorseCalm.Stop != 9 && HorseCalm.Stop != 10 && HorseCalm.Live(2, 1500) && !HorseCalm.Live(1, 1500), "a calm is a quick stop on that horse");
         Check(HorseFeed.Cents == 25 && HorseFeed.Ready(0, 1000) && !HorseFeed.Ready(1000, 5000) && HorseFeed.Ready(1000, 22000), "a feed waits twenty seconds");
+        HorseLead.Hear(3, 1000);
+        Check(HorseLead.Live(3, 2000) && !HorseLead.Live(3, 4000) && !HorseLead.Live(1, 2000), "a lead is that player's horse");
         Check(HorseYard.AtButcher(-339f, 767f, 116f) && !HorseYard.AtButcher(0f, 0f, 0f), "a butcher is a counter, the prairie is not");
         Check(CampLife.StewCost == 100, "stew is a dollar");
     }

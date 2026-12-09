@@ -121,4 +121,15 @@ namespace RDR2Coop.Net
 
         public static bool Live(byte who, long now) => who != 0 && who == Who && now < Until;
     }
+
+    // Leading the horse that is already there. Nothing is spawned.
+    public static class HorseLead
+    {
+        public static long Until;
+        public static byte Who;
+
+        public static void Hear(byte who, long now) { Who = who; Until = now + 2500; }
+
+        public static bool Live(byte who, long now) => who != 0 && who == Who && now < Until;
+    }
 }

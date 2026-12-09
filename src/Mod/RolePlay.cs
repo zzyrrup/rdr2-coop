@@ -524,6 +524,24 @@ namespace RDR2Coop.Mod
                 CoopScript.Say("Co-op: the poster is " + Money.Dollars(_poster) + ".");
                 return true;
             }
+            if (w == "lead")
+            {
+                if (MissionProbe.StoryMission) { CoopScript.Say("Co-op: a story horse keeps its own lead."); return true; }
+                int ped = PLAYER.PLAYER_PED_ID();
+                int horse = 0;
+                try
+                {
+                    if (ped != 0 && PED.IS_PED_ON_MOUNT(ped)) horse = PED.GET_MOUNT(ped);
+                    if (horse == 0) horse = PLAYER._GET_ACTIVE_HORSE_FOR_PLAYER(PLAYER.PLAYER_ID());
+                }
+                catch (Exception) { horse = 0; }
+                if (ped == 0 || horse == 0 || !Peds.Exists(horse)) { CoopScript.Say("Co-op: your horse is not here."); return true; }
+                try { TASK.TASK_LEAD_HORSE(ped, horse); }
+                catch (Exception) { CoopScript.Say("Co-op: the horse did not follow."); return true; }
+                link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, "lead");
+                CoopScript.Say("Co-op: you are leading the horse.");
+                return true;
+            }
             if (w == "feed")
             {
                 if (MissionProbe.StoryMission) { CoopScript.Say("Co-op: a story horse keeps its own feed."); return true; }

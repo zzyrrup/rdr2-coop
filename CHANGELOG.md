@@ -3,6 +3,10 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.41 - protocol 13
+
+- /lead walks the horse you already have, and the copy leads the horse already beside the stand-in. Nothing is spawned. A story ride keeps its own lead.
+
 ## 0.9.1-beta.40 - protocol 13
 
 - While a partner is swimming or diving, their stand-in and their horse may enter the water, and they are not on a short drown timer. On land again they prefer to stay out. A story hold does not change that.
