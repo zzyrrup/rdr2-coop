@@ -3,6 +3,10 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.95 - protocol 13
+
+- A horse's bonding rank, 0 through 4, is the same rank on the copy horse. The copy is the horse already there. A story mission leaves it alone.
+
 ## 0.9.1-beta.94 - protocol 13
 
 - An animal being skinned keeps common, rare, or legendary on the copy. A person and a story mission are left alone.

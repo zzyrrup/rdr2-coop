@@ -1008,6 +1008,16 @@ namespace RDR2Coop.Mod
 
         bool _wildSet;
         bool _wildKnown;
+        int _bond = -1;
+
+        void ShowBond()
+        {
+            int rank = BondHeard.Rank(Who);
+            if (rank < 0 || rank == _bond || !Peds.Exists(_horse) || MissionProbe.StoryMission || DragQuiet()) return;
+            _bond = rank;
+            try { ATTRIBUTE.SET_ATTRIBUTE_BASE_RANK(_horse, HorseBond.Index, rank); }
+            catch (System.Exception) { }
+        }
 
         // The horse already beside the stand-in. Wild until the owner's horse is not.
         void ShowWild()
@@ -1571,6 +1581,7 @@ namespace RDR2Coop.Mod
                 CoopScript.Log($"ride double: our player {(carrying ? "sits behind" : "left")} a partner's stand-in (steer {CarrySteer}{(CarryGroup ? ", in our group" : "")})");
             }
             ShowWild();
+            ShowBond();
             if (ShowBuck(now)) { _lastTaskMs = 0; _horseStanding = false; return; }
             if (ShowSpook(now)) { _lastTaskMs = 0; _horseStanding = false; return; }
             if (ShowHop(now)) { _lastTaskMs = 0; _horseStanding = false; return; }

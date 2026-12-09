@@ -969,6 +969,39 @@ namespace RDR2Coop.Net
         public static bool On(byte who) => who != 0 && who == _who && _on;
     }
 
+    // Bonding rank. The attribute is PA_BONDING, the eighth entry, and a horse's rank runs 0 through 4.
+    public static class HorseBond
+    {
+        public const int Index = 7;
+        public const int Max = 4;
+
+        public static bool Known(int rank) => rank >= 0 && rank <= Max;
+
+        public static string Line(int rank) => "bond " + rank;
+
+        public static bool Read(string text, out int rank)
+        {
+            rank = -1;
+            if (text == null || !text.StartsWith("bond ")) return false;
+            return int.TryParse(text.Substring(5), out rank) && Known(rank);
+        }
+    }
+
+    public static class BondHeard
+    {
+        static byte _who;
+        static int _rank = -1;
+
+        public static void Hear(byte who, int rank)
+        {
+            if (who == 0 || !HorseBond.Known(rank)) return;
+            _who = who;
+            _rank = rank;
+        }
+
+        public static int Rank(byte who) => who != 0 && who == _who ? _rank : -1;
+    }
+
     // The gun is in the holster. Aiming has it back in the hand.
     public static class Holstered
     {

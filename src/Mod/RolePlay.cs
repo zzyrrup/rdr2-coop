@@ -86,6 +86,7 @@ namespace RDR2Coop.Mod
             WatchJack(link, ped, now);
             WatchHide(link, ped, now);
             WatchWild(link, ped, now);
+            WatchBond(link, ped, now);
             WatchSheath(link, ped, now);
             WatchPlant(link, ped, now);
             WatchBuck(link, ped, now);
@@ -1211,6 +1212,31 @@ namespace RDR2Coop.Mod
             if (on == _wild) return;
             _wild = on;
             link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, HorseWild.Line(on));
+        }
+
+        static long _bondMs;
+        static int _bond = -1;
+
+        static void WatchBond(ServerLink link, int ped, long now)
+        {
+            if (link == null || ped == 0 || now - _bondMs < 2000) return;
+            _bondMs = now;
+            if (MissionProbe.StoryMission || MissionProbe.InMissionScene || MissionProbe.EntityHold
+                || MissionProbe.HostQuiet || MissionProbe.ReleaseTick) return;
+            int rank = -1;
+            try
+            {
+                int horse = PED.IS_PED_ON_MOUNT(ped) ? PED.GET_MOUNT(ped) : 0;
+                if (horse != 0)
+                {
+                    int got = ATTRIBUTE.GET_ATTRIBUTE_RANK(horse, HorseBond.Index);
+                    if (HorseBond.Known(got)) rank = got;
+                }
+            }
+            catch (Exception) { return; }
+            if (rank < 0 || rank == _bond) return;
+            _bond = rank;
+            link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, HorseBond.Line(rank));
         }
 
         static long _sheathMs;
