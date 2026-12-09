@@ -131,14 +131,27 @@ namespace RDR2Coop.Mod
                 if (TableGames.CardPlayer(h) && !PED.IS_PED_IN_COMBAT(h, 0)) continue;
                 if (ShopStaff.Is(h)) continue;   // each game keeps its own clerk; a copy cannot open the shop
                 bool fighting = IsHostile(h, meH, followers.Values);
+                bool dead = ENTITY.IS_ENTITY_DEAD(h);
+                // A story mission keeps its own law. In free roam, a lawman the game
+                // has already marked, or one already fighting a player, is sent before
+                // the town so the other screen gets that same rider. No new ped is made
+                // here: this is the same stream every other NPC uses.
+                bool law = false;
+                if (!MissionProbe.StoryMission && !dead && LawSync.IsLawman(h))
+                {
+                    bool marked = false;
+                    try { marked = MAP._DOES_ENTITY_HAVE_BLIP(h); } catch (Exception) { }
+                    law = fighting || marked;
+                }
                 candidates.Add(new Candidate
                 {
                     Handle = h,
                     Position = CoopScript.ToNet(Peds.Position(h)),
                     MountHandle = PED.IS_PED_ON_MOUNT(h) ? PED.GET_MOUNT(h) : 0,
-                    Dead = ENTITY.IS_ENTITY_DEAD(h),
+                    Dead = dead,
                     Hostile = MissionCombat.CanFight(fighting, MissionRoles.Side(h), MissionProbe.StoryMission,
                         PED.IS_PED_HUMAN(h) && ENTITY.IS_ENTITY_A_MISSION_ENTITY(h), PED.GET_RELATIONSHIP_BETWEEN_PEDS(h, meH) >= 4),
+                    Law = law,
                     Key = MissionCombat.SendFirst(MissionProbe.StoryMission, MissionRoles.Known(h),
                         PED.IS_PED_HUMAN(h) && ENTITY.IS_ENTITY_A_MISSION_ENTITY(h), Cutscenes.HostParts.Contains(h), fighting)
                         || EnrageDetail.Tagged(h),
@@ -414,6 +427,10 @@ namespace RDR2Coop.Mod
                 if (PED.IS_PED_IN_COMBAT(h, meH)) e.Aim = myId;
                 foreach (var kv in followers)
                     if (Peds.Exists(kv.Value.Handle) && PED.IS_PED_IN_COMBAT(h, kv.Value.Handle)) { e.Aim = kv.Key; break; }
+                // A lawman already after a player, with nobody named this frame: the copy
+                // still fights the player whose game has them. A town sheriff with only a
+                // badge blip is not Hostile, so this does not send him.
+                if (c.Law && c.Hostile && e.Aim == 0) e.Aim = myId;
             }
             if (!c.Dead && PED.IS_PED_HUMAN(h))
             {

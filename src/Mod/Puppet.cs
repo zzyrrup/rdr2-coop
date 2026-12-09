@@ -595,11 +595,14 @@ namespace RDR2Coop.Mod
             if (MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet
                 || MissionProbe.InMissionScene || MissionProbe.ReleaseTick)
                 return _lassoing && now - _lassoMs < 1200 && NearPacket(s);
-            if (Peds.CurrentWeapon(_ped) != s.Weapon) return false;
+            if (Peds.CurrentWeapon(_ped) != s.Weapon && !Peds.DrawLasso(_ped, s.Weapon)) return false;
             if (_lassoing && now - _lassoMs < 1200) return NearPacket(s);
             int victim = LassoVictim(s, _lassoVictim);
             if (victim == 0) return false;
-            if (PED.IS_PED_LASSOED(victim) || PED.IS_PED_HOGTIED(victim)) return false;
+            // The rope is already on them. Returning false here let the walk
+            // clear the task, so the other screen never kept the catch.
+            if (PED.IS_PED_LASSOED(victim) || PED.IS_PED_HOGTIED(victim)) return true;
+            Peds.DrawLasso(_ped, s.Weapon);
             TASK.TASK_LASSO_PED(_ped, victim);
             _lassoing = true;
             _lassoVictim = victim;
@@ -802,8 +805,24 @@ namespace RDR2Coop.Mod
             if (DragQuiet()) return false;
             if (!NearPacket(s)) return false;
             int victim = LassoVictim(s, _dragVictim);
-            if (victim == 0 || (!PED.IS_PED_HOGTIED(victim) && !PED.IS_PED_LASSOED(victim) && !PED.IS_PED_BEING_HOGTIED(victim)))
-                return false;
+            if (victim == 0) return false;
+            bool tied = PED.IS_PED_HOGTIED(victim) || PED.IS_PED_LASSOED(victim) || PED.IS_PED_BEING_HOGTIED(victim);
+            var draggedAt = CoopScript.ToGame(s.AimAt);
+            if (tied && Peds.Position(victim).DistanceTo(draggedAt) > RopeFollow.Gap
+                && draggedAt.DistanceTo(Peds.Position(_ped)) < 18f)
+                ENTITY._SET_ENTITY_COORDS_AND_HEADING(victim, draggedAt, s.Heading, false, false, false);
+            if (!tied)
+            {
+                Peds.DrawLasso(_ped, s.Weapon);
+                PED.SET_PED_LASSO_HOGTIE_FLAG(victim, 0, true);
+                PED.SET_PED_CAN_RAGDOLL(victim, true);
+                PED._SET_PED_CAN_BE_LASSOED(victim, true);
+                TASK.TASK_LASSO_PED(_ped, victim);
+                _dragVictim = victim;
+                _dragging = true;
+                _dragMs = now;
+                return true;
+            }
             try
             {
                 if (ShoulderCarry.StowedOnHorse(ENTITY.GET_CARRIABLE_ENTITY_STATE(victim))) return true;

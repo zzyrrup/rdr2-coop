@@ -78,6 +78,7 @@ namespace RDR2Coop.Net
         public bool Dead;
         public bool Hostile;
         public bool Key;            // a story mission's own cast or a cutscene part: sent first, out to KeyRadius
+        public bool Law;            // a living lawman the game has marked or who is already fighting: sent before other hostiles, at the full radius
     }
 
     public static class EntitySelector
@@ -86,9 +87,12 @@ namespace RDR2Coop.Net
         public const float DeadRadius = 50f;
         public const float KeyRadius = 300f;
 
-        // Key NPCs (the mission's cast, cutscene parts) first, then hostiles,
-        // then the nearest to any of the players (the owner and everyone
-        // sharing its area). A rider always brings its horse along. Returns handles.
+            // Key NPCs (the mission's cast, cutscene parts) first, then lawmen the
+            // game has marked or who are already fighting, then other hostiles,
+            // then the nearest to any of the players (the owner and everyone
+            // sharing its area). A rider always brings its horse along. Law uses
+            // the full radius: KeyRadius would drop a rider who is still inside
+            // the normal scan. Returns handles.
         public static List<int> Pick(IEnumerable<Candidate> all, IList<Vec3> players, int cap)
         {
             var byHandle = new Dictionary<int, Candidate>();
@@ -104,6 +108,7 @@ namespace RDR2Coop.Net
             var ranked = byHandle.Values
                 .Where(c => Dist(c) <= (c.Dead ? DeadRadius : c.Key ? KeyRadius : Radius))
                 .OrderBy(c => !c.Key)
+                .ThenBy(c => !c.Law)
                 .ThenBy(c => !c.Hostile)
                 .ThenBy(c => Dist(c))
                 .ToList();

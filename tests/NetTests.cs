@@ -2750,6 +2750,8 @@ static class NetTests
         Check(HogtieBind.Send(LassoThrow.Lasso, true) && HogtieBind.Send(LassoThrow.Reinforced, true), "tying someone with the lasso is sent");
         Check(RopeHold.Stay(true, true, false, false) && RopeHold.Stay(true, false, true, false) && !RopeHold.Stay(true, false, true, true), "the rope stays until the owner has had it and cleared it");
         Check(RopeHold.Done(true, false) && !RopeHold.Done(true, true) && !RopeHold.Done(false, false), "a cleared rope is finished");
+        Check(RopeFollow.Move(2f, 0f, false) && RopeFollow.Move(0.2f, 1.2f, true), "a rope follows a gap or a pull");
+        Check(!RopeFollow.Move(0.4f, 0.2f, true) && !RopeFollow.Move(1f, 3f, false), "a close, still rope stays put");
         Check(!HogtieBind.Send(LassoThrow.Lasso, false) && !HogtieBind.Send(1, true), "a loose rope or another weapon is not a hogtie");
         Check(ReloadCue.Send(true, 0x169F59F7) && !ReloadCue.Send(false, 0x169F59F7), "a gun that is reloading is sent");
         Check(!ReloadCue.Send(true, 0) && !ReloadCue.Send(true, LassoThrow.Lasso) && !ReloadCue.Send(true, LassoThrow.Reinforced), "empty hands and a lasso are not a reload");
@@ -3422,8 +3424,8 @@ static class NetTests
     }
 
 
-    static Candidate C(int h, float x, int mount = 0, bool dead = false, bool hostile = false) =>
-        new Candidate { Handle = h, Position = new Vec3(x, 0, 0), MountHandle = mount, Dead = dead, Hostile = hostile };
+    static Candidate C(int h, float x, int mount = 0, bool dead = false, bool hostile = false, bool law = false) =>
+        new Candidate { Handle = h, Position = new Vec3(x, 0, 0), MountHandle = mount, Dead = dead, Hostile = hostile, Law = law };
 
     // The author (6 Dec 2026): settings like AppearAs belong in the menu. A new ini key without a row fails here.
     static void SettingsCoverIni()
@@ -3488,6 +3490,11 @@ static class NetTests
         var p = EntitySelector.Pick(new[] { C(1, 20), C(2, 30, hostile: true), C(3, 60, dead: true), C(4, 40, dead: true) },
                                     new[] { new Vec3(0, 0, 0) }, 24);
         Check(string.Join(",", p) == "2,1,4", "got " + string.Join(",", p));
+        var law = EntitySelector.Pick(new[] { C(1, 10), C(2, 30, hostile: true), C(3, 80, law: true) },
+                                      new[] { new Vec3(0, 0, 0) }, 2);
+        Check(string.Join(",", law) == "3,2", "law before other hostiles when the cap is tight: " + string.Join(",", law));
+        var farLaw = EntitySelector.Pick(new[] { C(9, 500, law: true) }, new[] { new Vec3(0, 0, 0) }, 8);
+        Check(farLaw.Count == 0, "a lawman past the scan radius stays out");
     }
 
     static WorldSnapshot Snap(uint seq, params EntityState[] es) =>

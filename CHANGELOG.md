@@ -3,6 +3,11 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.23-zzyrrup.2 - protocol 13
+
+- Free-roam lawmen the game has marked, or who are already fighting, are sent with the world. The other screen gets those same riders and can shoot them. A story mission still keeps its own law.
+- A lassoed or dragged person stays on the rope and moves with the player who has them. The hogtie is no longer the only thing the other screen shows.
+
 ## 0.9.1-beta.23-zzyrrup.1 - protocol 13
 
 BigCheese 0.9.1-beta.23, with this fork's fixes still in. Protocol stays 13.

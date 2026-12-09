@@ -246,6 +246,7 @@ namespace RDR2Coop.Mod
             _spawns.NewFrame();
             var meAt = Game.Player.Character != null ? Game.Player.Character.Position : Vector3.Zero;
             foreach (var e in states.OrderBy(s => s.MountId == 0 ? 0 : 1).ThenBy(s =>
+                (s.Flags & EntityFlags.Hostile) != 0 ? 0 : (s.Flags & EntityFlags.Blipped) != 0 ? 1 : 2).ThenBy(s =>
             {
                 var p = CoopScript.ToGame(s.Position);
                 float dx = p.X - meAt.X, dy = p.Y - meAt.Y, dz = p.Z - meAt.Z;
@@ -501,7 +502,10 @@ namespace RDR2Coop.Mod
             if (canLock)
             {
                 int me = PLAYER.PLAYER_PED_ID();
-                if (me != 0 && ENTITY.GET_ENTITY_COORDS(me, true, false).DistanceTo(CoopScript.ToGame(e.Position)) < 45f)
+                // Free-roam law and other hostiles are shot from well past the town
+                // lock range. A story mission keeps the shorter range.
+                float lockMetres = !MissionProbe.StoryMission && (e.Flags & EntityFlags.Hostile) != 0 ? 110f : 45f;
+                if (me != 0 && ENTITY.GET_ENTITY_COORDS(me, true, false).DistanceTo(CoopScript.ToGame(e.Position)) < lockMetres)
                 {
                     bool ally = (e.Flags & (EntityFlags.Protected | EntityFlags.PlayerHorse)) != 0;
                     Puppet.AllowWorldLock(m.Ped, ally);
@@ -787,6 +791,30 @@ namespace RDR2Coop.Mod
                 m.ActionReady = combatReady;
                 try { PED.SET_PED_USING_ACTION_MODE(m.Ped, combatReady, -1, combatReady ? "DEFAULT_ACTION" : ""); }
                 catch { }
+            }
+            // Free roam: a hostile with a gun and a player to fight does that fight here.
+            // The shots still do no damage; the owner's ped takes the hits. A story
+            // mission and a hold do not get this task. Anyone mid-lasso, hogtie, or
+            // another action falls through to ActOut.
+            bool combatHold = MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet
+                || MissionProbe.InMissionScene || MissionProbe.ReleaseTick;
+            if (!combatHold && !MissionProbe.StoryMission && e.Action == EntityAction.None
+                && (e.Flags & (EntityFlags.Hostile | EntityFlags.Protected)) == EntityFlags.Hostile
+                && e.Aim != 0 && e.Weapon != 0 && WEAPON.IS_WEAPON_A_GUN(e.Weapon))
+            {
+                int foe = FightTarget(e, puppets);
+                if (foe != 0)
+                {
+                    if (now - m.LastTaskMs > 800)
+                    {
+                        m.LastTaskMs = now;
+                        m.Standing = false;
+                        PED.SET_PED_TO_PLAYER_WEAPON_DAMAGE_MODIFIER(m.Ped, 0f);
+                        PED.SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(m.Ped, false);
+                        TASK.TASK_COMBAT_PED(m.Ped, foe, 0, 16);
+                    }
+                    return;
+                }
             }
             if (ActOut(m, e, puppets, now)) return;
 
@@ -1480,50 +1508,53 @@ namespace RDR2Coop.Mod
                         || MissionProbe.InMissionScene || MissionProbe.ReleaseTick)
                         break;
                     if (PED._GET_LASSOER_OF_PED(m.Ped) == PLAYER.PLAYER_PED_ID()) break;
-                    if (!PED.IS_PED_HOGTIED(m.Ped))
-                    {
-                        if (now - m.LastTaskMs > 2000)
-                        {
-                            m.LastTaskMs = now;
-                            TASK.TASK_KNOCKED_OUT_AND_HOGTIED(m.Ped, 0f, 1);
-                        }
-                        break;
-                    }
-                    if (PED.IS_PED_BEING_DRAGGED(m.Ped) || ENTITY.IS_ENTITY_ATTACHED_TO_ANY_PED(m.Ped) || DraggedBy(puppets, m.Ped))
-                        break;
-                    if (Peds.Position(m.Ped).DistanceTo(at) > 8f && now - m.LastTaskMs > 1000)
+                    if (!PED.IS_PED_HOGTIED(m.Ped) && now - m.LastTaskMs > 2000)
                     {
                         m.LastTaskMs = now;
-                        ENTITY._SET_ENTITY_COORDS_AND_HEADING(m.Ped, at, e.Heading, false, false, false);
+                        TASK.TASK_KNOCKED_OUT_AND_HOGTIED(m.Ped, 0f, 1);
                     }
+                    // The drag used to stop here once the game said the rope was on.
+                    // That left the body where it was caught, then the hogtie stood it up.
+                    if (RopeFollow.Move(Peds.Position(m.Ped).DistanceTo(at), e.Velocity.Length, true))
+                        ENTITY._SET_ENTITY_COORDS_AND_HEADING(m.Ped, at, e.Heading, false, false, false);
                     break;
                 case EntityAction.Lassoed:
                     if (MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet
                         || MissionProbe.InMissionScene || MissionProbe.ReleaseTick)
                         break;
                     if (PED._GET_LASSOER_OF_PED(m.Ped) == PLAYER.PLAYER_PED_ID()) break;
-                    if (PED.IS_PED_LASSOED(m.Ped) || PED.IS_PED_HOGTIED(m.Ped)) break;
-                    if (now - m.LastTaskMs < 1600) break;
-                    m.LastTaskMs = now;
+                    bool ropeOn = PED.IS_PED_LASSOED(m.Ped) || PED.IS_PED_HOGTIED(m.Ped);
                     int roper = 0;
                     if (puppets != null && puppets.TryGetValue(_ownerId, out var ropePuppet) && ropePuppet.Exists)
                         roper = ropePuppet.Handle;
                     roper = RoperFor(puppets, roper, at);
-                    if (roper != 0)
+                    if (roper != 0 && !ropeOn && now - m.LastTaskMs >= 1600)
                     {
+                        m.LastTaskMs = now;
                         if (roper != PLAYER.PLAYER_PED_ID())
                         {
                             var body = Peds.Position(m.Ped);
                             if (Peds.Position(roper).DistanceTo(body) > 2.4f)
                                 ENTITY.SET_ENTITY_COORDS(roper, new Vector3(body.X + 1.2f, body.Y, body.Z), false, false, false, false);
+                            Peds.DrawLasso(roper, LassoThrow.Lasso);
                         }
-                        Peds.DrawLasso(roper, LassoThrow.Lasso);
                         PED.SET_PED_CAN_RAGDOLL(m.Ped, true);
                         PED._SET_PED_CAN_BE_LASSOED(m.Ped, true);
                         PED.SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(m.Ped, false);
                         TASK.TASK_LASSO_PED(roper, m.Ped);
                     }
-                    else if (Peds.Position(m.Ped).DistanceTo(at) > 4f)
+                    else if (roper != 0 && ropeOn && roper != PLAYER.PLAYER_PED_ID() && m.LassoHolder != roper)
+                    {
+                        m.LassoHolder = roper;
+                        Peds.DrawLasso(roper, LassoThrow.Lasso);
+                    }
+                    if (!ropeOn && !PED.IS_PED_RAGDOLL(m.Ped) && now - m.LastTaskMs > 1600)
+                    {
+                        m.LastTaskMs = now;
+                        PED.SET_PED_CAN_RAGDOLL(m.Ped, true);
+                        PED.SET_PED_TO_RAGDOLL(m.Ped, 1200, 1200, 0, false, false, null);
+                    }
+                    if (RopeFollow.Move(Peds.Position(m.Ped).DistanceTo(at), e.Velocity.Length, ropeOn))
                         ENTITY._SET_ENTITY_COORDS_AND_HEADING(m.Ped, at, e.Heading, false, false, false);
                     break;
                 case EntityAction.Grappled:

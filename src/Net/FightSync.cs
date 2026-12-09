@@ -160,6 +160,16 @@ namespace RDR2Coop.Net
         public static bool Done(bool ownerHad, bool ownerTied) => ownerHad && !ownerTied;
     }
 
+    // The rope is on them in the owner's game. The copy follows that body.
+    // A still, close copy stays where the task put it.
+    public static class RopeFollow
+    {
+        public const float Gap = 1.4f;
+
+        public static bool Move(float gap, float speed, bool onRope) =>
+            gap > Gap || (onRope && speed > 0.8f);
+    }
+
     public static class HogtieBind
     {
         // The pose bit. The tie, not the catch: the lasso is already on them and the knot is going on.
