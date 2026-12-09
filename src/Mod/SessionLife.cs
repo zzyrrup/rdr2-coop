@@ -225,7 +225,12 @@ namespace RDR2Coop.Mod
             }
             if (w == "surrender" || w == "pay")
             {
-                try { LAW.CLEAR_WANTED_SCORE(PLAYER.PLAYER_ID()); } catch (Exception) { }
+                try
+                {
+                    LAW.CLEAR_WANTED_SCORE(PLAYER.PLAYER_ID());
+                    if (w == "pay") LAW.CLEAR_BOUNTY(PLAYER.PLAYER_ID());
+                }
+                catch (Exception) { }
                 link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, w);
                 CoopScript.Say(w == "pay" ? "Co-op: bounty cleared on your screen." : "Co-op: you surrendered.");
                 return true;
