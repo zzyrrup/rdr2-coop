@@ -3,6 +3,10 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.57 - protocol 13
+
+- A carcass or a fish the game says you are carrying while mounted is the saddle load, on both screens. On foot it stays in the hands. A drink or a bite on the stand-in keeps the hands for that clip, the same way a guitar does.
+
 ## 0.9.1-beta.56 - protocol 13
 
 - A guitar or a smoke on the stand-in keeps the hands for that clip. The steer waits it out. A wave still walks.

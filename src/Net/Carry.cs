@@ -52,6 +52,10 @@ namespace RDR2Coop.Net
             return PhaseHeld;
         }
 
+        // What the game says is in their hands. On a horse that is the saddle load. On foot it is the shoulder.
+        public static byte CapturedPlace(bool riding, bool inHand) =>
+            !inHand ? Nothing : riding ? Horse : Shoulder;
+
         // On the shoulder only on foot (not riding, behind a rider, in a vehicle, down or dead). A horse's load stays on
         // their horse, ridden or waiting for them ([Visuals] Horses); with no horse of theirs here it shows
         // nowhere. Players on 0.7.x send 0 and a bad packet anything at all: both mean nothing.

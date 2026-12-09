@@ -62,12 +62,15 @@ namespace RDR2Coop.Mod
             _what = 0;
             _where = Carry.Nothing;
             int held = PED._GET_FIRST_ENTITY_PED_IS_CARRYING(me);
-            if (held != 0 && ENTITY.DOES_ENTITY_EXIST(held))
+            bool riding = mount != 0 && PED.IS_PED_ON_MOUNT(me);
+            bool inHand = held != 0 && ENTITY.DOES_ENTITY_EXIST(held);
+            byte captured = Carry.CapturedPlace(riding, inHand);
+            if (captured != Carry.Nothing)
             {
                 _mine.Add(held);
                 _what = ENTITY.GET_ENTITY_MODEL(held);
                 var vel = ENTITY.GET_ENTITY_VELOCITY(held, 0);
-                _where = Carry.Pack(Carry.Shoulder, Carry.PhaseOf(ENTITY.GET_CARRIABLE_ENTITY_STATE(held), vel.X * vel.X + vel.Y * vel.Y + vel.Z * vel.Z > 16f), 0, ENTITY.IS_ENTITY_A_PED(held) && PED.IS_PED_HOGTIED(held));
+                _where = Carry.Pack(captured, Carry.PhaseOf(ENTITY.GET_CARRIABLE_ENTITY_STATE(held), vel.X * vel.X + vel.Y * vel.Y + vel.Z * vel.Z > 16f), 0, ENTITY.IS_ENTITY_A_PED(held) && PED.IS_PED_HOGTIED(held));
                 return;
             }
             if (mount == 0) mount = PED._GET_LAST_MOUNT(me);
