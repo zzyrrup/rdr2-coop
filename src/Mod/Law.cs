@@ -35,7 +35,7 @@ namespace RDR2Coop.Mod
         readonly Dictionary<int, Victim> _victims = new Dictionary<int, Victim>();
         readonly LawGate _gate = new LawGate();
         IDictionary<byte, Puppet> _followers = new Dictionary<byte, Puppet>();
-        long _lastGuestHitMs = -60000, _lastOwnMs = -60000, _lastCheckMs, _lastRefusedMs = -60000, _lastHeldLogMs = -60000, _pursuitMs, _pursuitLogMs = -60000;
+        long _lastGuestHitMs = -60000, _lastOwnMs = -60000, _lastCheckMs, _lastRefusedMs = -60000, _lastHeldLogMs = -60000, _pursuitMs, _pursuitLogMs = -60000, _ownHeatUntil;
         readonly Dictionary<byte, List<int>> _after = new Dictionary<byte, List<int>>();
         bool _holding;
         int _heldSeen;
@@ -100,6 +100,13 @@ namespace RDR2Coop.Mod
             bool seen = v.Lawman || Witnesses(ped, culprit, followers.Values, lawmen);
             if (!seen && lawmen.Count == 0)
             {
+                if (dead && (crime == LawRules.Murder || crime == LawRules.MurderLaw))
+                {
+                    link.SendNotice(v.By, NoticeKind.Law, LawNotice.Format(crime, CoopScript.ToNet(Peds.Position(ped))));
+                    CoopScript.Log($"law: {who} killed {model:X8} with nobody near: still told their game");
+                    Say($"Co-op: {who} was seen {LawRules.Name(crime)}");
+                    return;
+                }
                 CoopScript.Log($"law: {who} {(dead ? "killed" : "wounded")} {model:X8} and nobody saw it: no crime");
                 return;
             }
@@ -180,6 +187,7 @@ namespace RDR2Coop.Mod
                 try { LAW.SET_WANTED_SCORE(player, floor); } catch (Exception) { }
                 CoopScript.Log($"law: wanted score was clear after the report, set to {floor}");
             }
+            _ownHeatUntil = now + 180000;
             CoopScript.Log($"law: {who}'s world saw us {LawRules.Name(crime)}: reported to our game (bounty before {bounty})");
             Say($"Co-op: you were seen {LawRules.Name(crime)} in {who}'s world: the bounty is yours");
         }
@@ -263,11 +271,15 @@ namespace RDR2Coop.Mod
             }
         }
 
+        // A crime this game just booked. The area owner's clear waits these three minutes out.
+        public bool OwnHeat(long now) => now < _ownHeatUntil;
+
         public void Clear()
         {
             _victims.Clear();
             _after.Clear();
             _followers = new Dictionary<byte, Puppet>();
+            _ownHeatUntil = 0;
         }
 
         internal static bool IsLawman(int ped)

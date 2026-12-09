@@ -1,5 +1,6 @@
 // Tests for the network layer, run on Linux with mono (no game needed).
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Net;
@@ -127,6 +128,7 @@ static class NetTests
         Run("law: who gets charged with what", LawCharges);
         Run("law: notice text round trip, bad text refused", LawNoticeText);
         Run("law: at most 8 crimes a minute taken in", LawGateCaps);
+        Run("session board: dailies, the hour, a claim, a hideout, a split", SessionBoardChecks);
         Run("door list: the doors the game's scripts lock, all on the map", DoorList);
         Run("door notices: round trip, fit one notice, hostile lines dropped", DoorNotices);
         Run("upnp: answers parsed, gateways told apart, only http locations", UpnpReplies);
@@ -2244,6 +2246,22 @@ static class NetTests
         Check(WearLevels.DirtChanged(0, ref dirt) && dirt == 0, "a bath is shown");
     }
 
+    static void SessionBoardChecks()
+    {
+        var three = SessionBoard.Three(10);
+        Check(three.Length == 3 && three[0] != three[1] && three[1] != three[2] && three[0] != three[2], "three different chores");
+        Check(SessionBoard.Three(10)[0] == SessionBoard.Three(10)[0], "the same day is the same list");
+        Check(SessionBoard.EventAt(3) == SessionBoard.Events[3] && SessionBoard.EventAt(3 + SessionBoard.Events.Length) == SessionBoard.Events[3], "the hour wraps the event list");
+        Check(SessionBoard.Quick("yes") == 3 && SessionBoard.Quick(" Enemy ") == 8 && SessionBoard.Quick("howdy") < 0, "chat words map onto the extra lines");
+        Check(PossePlay.ParseSay(PossePlay.SayLine(SessionBoard.Quick("help"))) == 5, "help survives the say line");
+        long cell = SessionBoard.Cell(10.2f, -4f, 1f);
+        Check(cell == SessionBoard.Cell(11.1f, -3.2f, 1.2f), "four metres is one carcass");
+        var had = new HashSet<long>();
+        Check(SessionBoard.Take(had, cell) && !SessionBoard.Take(had, cell), "the second skin finds it taken");
+        Check(SessionBoard.HideoutHot(1000, 1000 + SessionBoard.HideoutMs - 1) && !SessionBoard.HideoutHot(1000, 1000 + SessionBoard.HideoutMs), "a hideout stays clear for 20 minutes");
+        Check(SessionBoard.Share(1000, 2) == 500 && SessionBoard.Share(1000, 1) == 1000 && SessionBoard.Share(-5, 2) == 0, "a take splits, a solo keeps it");
+    }
+
     static void EmoteWant()
     {
         Check(EmoteRules.Want(0xFEA62BA1, 0f, 0.4f) == 0xFEA62BA1, "standing by them: plays it");
@@ -2577,6 +2595,7 @@ static class NetTests
         Check(DualWield.Pick(LassoThrow.Lasso, 0x169F59F7, true, false, true) == 0 && DualWield.Pick(0x169F59F7, LassoThrow.Lasso, true, false, false) == 0, "a lasso is not a second gun");
         Check(DualWield.ReloadMs(false) == 2600 && DualWield.ReloadMs(true) == 4200, "a pair reloads longer than one gun");
         Check(DualWield.ReloadMs(DualWield.Longarm, false) == 3600 && DualWield.ReloadMs(DualWield.Shotgun, false) == 4200 && DualWield.ReloadMs(DualWield.Shotgun, true) == 5800, "a rifle and a shotgun keep the reload for the whole clip");
+        Check(DualWield.Shells(DualWield.Shotgun) == 2 && DualWield.Shells(DualWield.Sidearm) == 1 && DualWield.ShellMs * 2 == 4200, "a shotgun reload is two shells");
         Check(HitPlay.Choose(true, true, true) == HitPlay.Kind.Melee, "a knife is the knife scene");
         Check(HitPlay.Choose(false, true, true) == HitPlay.Kind.HeadPop, "a killing head shot pops");
         Check(HitPlay.Choose(false, false, true) == HitPlay.Kind.Shot && HitPlay.Choose(false, true, false) == HitPlay.Kind.Shot, "any other hit is the shot's flinch");

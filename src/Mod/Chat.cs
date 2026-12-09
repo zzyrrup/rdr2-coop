@@ -76,6 +76,7 @@ namespace RDR2Coop.Mod
         {
             string text = ChatLog.Clean(typed);
             if (text.Length == 0 || link.State != LinkState.Connected) return;
+            if (SessionLife.Command(link, text, now)) return;
             link.SendNotice(Protocol.Broadcast, NoticeKind.Chat, text);
             _lastSent = now;
             Show(link.NameOf(link.MyId), text, now);

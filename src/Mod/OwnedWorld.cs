@@ -844,6 +844,11 @@ namespace RDR2Coop.Mod
             {
                 if (!meleeScene && damage >= 40) Fall(ped, 800, 800);
                 Blood.Spray(ped, head, hit.Weapon, true);
+                if (head && damage >= Hit.MaxDamage && Peds.Exists(ped) && !ENTITY.IS_ENTITY_DEAD(ped))
+                {
+                    Fall(ped, 2000, 4000);
+                    ENTITY.SET_ENTITY_HEALTH(ped, 0, inflictor);
+                }
             }
             else if (fists && Peds.Exists(ped) && !ENTITY.IS_ENTITY_DEAD(ped) && Peds.Exists(inflictor))
             {

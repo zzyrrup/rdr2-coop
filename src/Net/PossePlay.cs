@@ -149,7 +149,13 @@ namespace RDR2Coop.Net
         }
 
         // 0 greet, 1 antagonize, 2 the horse whistle (an animation, not a speech line).
-        public static readonly string[] Talk = { "GENERIC_HOWS_IT_GOING", "GENERIC_CURSE_MED", "" };
+        // 3 yes, 4 no, 5 help, 6 wait, 7 follow, 8 enemy. Chat /yes and the rest.
+        public static readonly string[] Talk =
+        {
+            "GENERIC_HOWS_IT_GOING", "GENERIC_CURSE_MED", "",
+            "GENERIC_THANKS", "GENERIC_GOODBYE", "GENERIC_SHOCKED_MED",
+            "GENERIC_CHEER", "GENERIC_HOWS_IT_GOING", "GENERIC_FRIGHTENED_MED",
+        };
 
         public static string SayLine(int index) =>
             index >= 0 && index < Talk.Length ? "say " + index.ToString(CultureInfo.InvariantCulture) : null;

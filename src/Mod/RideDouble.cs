@@ -210,7 +210,8 @@ namespace RDR2Coop.Mod
             if (carry && why != null && !MissionProbe.InMissionScene)
             {
                 if (_unseatedSince == 0) _unseatedSince = now;
-                if (now - _unseatedSince < 2500) why = null;
+                int grace = (rs.Pose & PoseFlags.Aiming) != 0 ? 6000 : 4500;
+                if (now - _unseatedSince < grace) why = null;
             }
             else _unseatedSince = 0;
             if (why != null) { CoopScript.Log($"ride double: getting off {_withName}'s horse: {why}"); if (me != 0) PED.SET_PED_CONFIG_FLAG(me, 307, false); Off(me, now); With = 0; _horse = 0; return; }

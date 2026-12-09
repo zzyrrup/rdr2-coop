@@ -183,9 +183,14 @@ namespace RDR2Coop.Net
         // A second gun plays after the first.
         public static int ReloadMs(int kind, bool dual)
         {
-            int one = kind == Shotgun ? 4200 : kind == Longarm ? 3600 : 2600;
+            int one = kind == Shotgun ? ShellMs * Shells(kind) : kind == Longarm ? 3600 : 2600;
             return dual ? one + 1600 : one;
         }
+
+        public const int ShellMs = 2100;
+
+        // A shotgun reload is two shells. A revolver or a rifle is one motion.
+        public static int Shells(int kind) => kind == Shotgun ? 2 : 1;
 
         public static int ReloadMs(bool dual) => ReloadMs(Sidearm, dual);
     }

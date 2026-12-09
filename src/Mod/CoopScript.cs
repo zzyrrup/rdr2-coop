@@ -1651,6 +1651,7 @@ namespace RDR2Coop.Mod
                 fight = bubble ? _owned.CombatNear(me.Position, 60f, now) || _bubbleMirrors.Values.Any(m => m.CombatNear(me.Position, 150f))
                        : owner != myId ? _mirror.CombatNear(me.Position, 150f) : _owned.CombatNear(me.Position, 60f, now);
             if (!TableGames.Busy) _down.Tick(owner != myId, ownerPos, fight, ownerHidden, _link.NameOf(owner), partnerIds.Count, allOthersDown, now);
+            if (_down.IsDown) SessionLife.Bleed(_link, _down.SecondsLeft(now), now);
             _spectate.Tick(_down.IsDown || me.IsDead, _link, id => _remotes.TryGetValue(id, out var sr) && sr.Puppet != null && sr.Puppet.Exists ? sr.Puppet.Handle : 0, now);
             var downed = DownedNear(me.Position);
             if (downed != 0 && now - _lastRevivePrompt > 2000)
@@ -2085,6 +2086,7 @@ namespace RDR2Coop.Mod
             if (mine < 0) mine = 0;
             int next = WantedShare.Next(mine, st.Wanted, true, _wantedMirrored);
             _wantedShown = st.Wanted;
+            if (next == 0 && mine > 0 && _law.OwnHeat(now)) return;
             if (next == mine)
             {
                 if (next == st.Wanted) _wantedMirrored = next;

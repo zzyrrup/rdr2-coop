@@ -316,6 +316,11 @@ namespace RDR2Coop.Mod
                     {
                         AUDIO.PLAY_PAIN(kv.Value.Ped, react >= 300 ? 8 : 1, 1f, false, false);
                         if (react >= 300) PED.SET_PED_TO_RAGDOLL(kv.Value.Ped, react, react, 0, false, false, null);
+                        else if (damage >= 40)
+                        {
+                            PED.SET_PED_CAN_RAGDOLL(kv.Value.Ped, true);
+                            PED.SET_PED_TO_RAGDOLL(kv.Value.Ped, 700, 700, 0, false, false, null);
+                        }
                         kv.Value.BusyUntilMs = now + react;
                     }
                     link.SendHit(owner, kv.Key, (short)Math.Min(damage, Hit.MaxDamage), bone, weapon);   // more is dropped as a bad packet
@@ -590,6 +595,7 @@ namespace RDR2Coop.Mod
                 if (MissionProbe.ReleaseTick) return;
                 m.AliveReadings++;
                 if (Corpse.StaysDown(m.AliveReadings, false)) return;
+                if (m.KillSentMs != 0 && now - m.KillSentMs < 8000) return;
                 m.SeenDead = false;
                 m.KillSentMs = 0;
                 m.KillPending = false;

@@ -78,7 +78,18 @@ namespace RDR2Coop.Mod
                 return;
             }
             var near = _link.Roster.Where(p => CanTrade(p.Id) && _supplies.Modern(p.Id)).OrderBy(p => Vec3.Distance(_self.Position, Partner(p.Id).Value.Position)).ToList();
-            if (near.Count == 0) { CoopScript.Note("Stand beside a partner to share supplies"); return; }
+            if (near.Count == 0)
+            {
+                bool hot = false;
+                try
+                {
+                    int me = PLAYER.PLAYER_PED_ID();
+                    hot = me != 0 && (PED.IS_PED_SHOOTING(me) || PLAYER.IS_PLAYER_FREE_AIMING(PLAYER.PLAYER_ID()));
+                }
+                catch (Exception) { }
+                if (!hot) CoopScript.Note("Stand beside a partner to share supplies");
+                return;
+            }
             Action<byte> show = id => PickList.Open("Share with " + Name(id), new List<(string,Action)> {
                 ($"Share 1 tonic ({SupportInventory.Count(SupportItem.Tonic)} held)", () => Offer(id, SupportItem.Tonic)),
                 ($"Share 6 revolver rounds ({SupportInventory.Count(SupportItem.Ammo)} held)", () => Offer(id, SupportItem.Ammo))

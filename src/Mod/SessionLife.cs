@@ -59,8 +59,16 @@ namespace RDR2Coop.Mod
             }
             bool kneeling = _kneel != 0 && PED.IS_PED_USING_SCENARIO_HASH(ped, _kneel);
             if (kneeling && !_wasKneeling)
-                link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, Field(pos));
+            {
+                long cell = SessionBoard.Cell(pos.X, pos.Y, pos.Z);
+                if (SessionBoard.Take(_claims, cell))
+                    link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, Field(pos));
+                else CoopScript.Say("Co-op: that spot is already gathered.");
+            }
             _wasKneeling = kneeling;
+            DeadEyeMark(link, now);
+            ClaimSkin(link, ped);
+            Hideout(link, ped, pos, now);
             if (now - _eyeMs < 2500) return;
             _eyeMs = now;
             if (!PLAYER._IS_SECONDARY_SPECIAL_ABILITY_ACTIVE(PLAYER.PLAYER_ID())) return;
@@ -72,13 +80,36 @@ namespace RDR2Coop.Mod
 
         public static bool Take(string text, long now)
         {
+            if (text == "ready")
+            {
+                CoopScript.Say("Co-op: your partner is ready.");
+                return true;
+            }
+            if (text != null && text.StartsWith("claim "))
+            {
+                LootHere(text);
+                return true;
+            }
+            if (text != null && text.StartsWith("hide "))
+            {
+                RememberHide(text, now);
+                return true;
+            }
             if (text == "rest")
             {
                 int ped = PLAYER.PLAYER_PED_ID();
                 if (ped != 0) Morning(ped);
                 return true;
             }
-            if (text == null || !text.StartsWith("field ")) return false;
+            if (text != null && text.StartsWith("bleed "))
+            {
+                var bits = text.Split(' ');
+                if (bits.Length > 1) CoopScript.Say("Co-op: they bleed out in " + bits[1] + " s.");
+                return true;
+            }
+            if (text == "surrender") { CoopScript.Say("Co-op: your partner surrendered."); return true; }
+            if (text == "pay") { CoopScript.Say("Co-op: your partner paid off their bounty."); return true; }
+            if (text == null || (!text.StartsWith("field ") && !text.StartsWith("mark "))) return false;
             var f = text.Split(' ');
             if (f.Length < 4) return false;
             if (!float.TryParse(f[1], NumberStyles.Float, CultureInfo.InvariantCulture, out float x)
@@ -145,6 +176,158 @@ namespace RDR2Coop.Mod
             int b = _marks[i].Blip;
             Blips.Remove(ref b);
             _marks.RemoveAt(i);
+        }
+
+        public static bool Command(ServerLink link, string text, long now)
+        {
+            if (link == null || string.IsNullOrEmpty(text) || text[0] != '/') return false;
+            string w = text.Substring(1).Trim().ToLowerInvariant();
+            int q = SessionBoard.Quick(w);
+            if (q >= 0)
+            {
+                string line = PossePlay.SayLine(q);
+                if (line != null) link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, line);
+                CoopScript.Say("Co-op: " + w);
+                return true;
+            }
+            if (w == "board" || w == "daily" || w == "event")
+            {
+                var day = DateTime.Now;
+                var three = SessionBoard.Three(day.DayOfYear);
+                CoopScript.Say("Co-op: today — " + three[0] + ", " + three[1] + ", " + three[2]
+                    + ". This hour: " + SessionBoard.EventAt(day.Hour) + ".");
+                return true;
+            }
+            if (w == "parley")
+            {
+                PlayerTruce.Start();
+                link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, "parley");
+                CoopScript.Say("Co-op: hold fire for 60 seconds");
+                return true;
+            }
+            if (w == "ff")
+            {
+                PlayerTruce.FriendlyFire = !PlayerTruce.FriendlyFire;
+                CoopScript.Say("Co-op: " + PlayerTruce.FireLabel);
+                return true;
+            }
+            if (w == "ready")
+            {
+                link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, "ready");
+                CoopScript.Say("Co-op: you are ready.");
+                return true;
+            }
+            if (w.StartsWith("payout"))
+            {
+                CoopScript.Say("Co-op: a $10 take splits to " + (SessionBoard.Share(1000, 2) / 100f).ToString("0.00") + " each.");
+                return true;
+            }
+            if (w == "surrender" || w == "pay")
+            {
+                try { LAW.CLEAR_WANTED_SCORE(PLAYER.PLAYER_ID()); } catch (Exception) { }
+                link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, w);
+                CoopScript.Say(w == "pay" ? "Co-op: bounty cleared on your screen." : "Co-op: you surrendered.");
+                return true;
+            }
+            return false;
+        }
+
+        public static void Bleed(ServerLink link, int seconds, long now)
+        {
+            if (link == null || seconds < 0 || now - _bleedMs < 8000) return;
+            _bleedMs = now;
+            link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, "bleed " + seconds.ToString(CultureInfo.InvariantCulture));
+        }
+
+        static long _bleedMs = -20000;
+        static long _markMs;
+
+        static void DeadEyeMark(ServerLink link, long now)
+        {
+            if (link == null || MissionProbe.StoryMission || MissionProbe.WeaponQuiet || now - _markMs < 1500) return;
+            float eye = 100f;
+            try { eye = PLAYER._GET_PLAYER_DEAD_EYE(PLAYER.PLAYER_ID()); } catch (Exception) { return; }
+            if (eye <= 0f || eye >= 99f) return;
+            int aimed = 0;
+            unsafe
+            {
+                if (!PLAYER.GET_ENTITY_PLAYER_IS_FREE_AIMING_AT(PLAYER.PLAYER_ID(), &aimed) || !Peds.Exists(aimed)) return;
+            }
+            _markMs = now;
+            link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, Spot("mark", Peds.Position(aimed)));
+        }
+
+        static readonly HashSet<long> _claims = new HashSet<long>();
+        static readonly Dictionary<long, long> _hides = new Dictionary<long, long>();
+        static long _hideScan;
+
+        static void ClaimSkin(ServerLink link, int ped)
+        {
+            int loot = 0, target = 0;
+            try { loot = PED.GET_PED_LOOT_STATUS_MP(ped); } catch (Exception) { return; }
+            if (loot < 1 || loot > 3) return;
+            try { target = PED.GET_LOOTING_PICKUP_TARGET_ENTITY(ped); } catch (Exception) { return; }
+            Vector3 at;
+            if (target != 0 && Peds.Exists(target)) at = Peds.Position(target);
+            else at = Peds.Position(ped);
+            long cell = SessionBoard.Cell(at.X, at.Y, at.Z);
+            if (!SessionBoard.Take(_claims, cell)) return;
+            link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, Spot("claim", at));
+            CoopScript.Log("claim: this carcass is taken");
+        }
+
+        static void Hideout(ServerLink link, int ped, Vector3 pos, long now)
+        {
+            if (MissionProbe.StoryMission || now - _hideScan < 5000) return;
+            _hideScan = now;
+            int dead = 0, live = 0, seen = 0;
+            foreach (int h in EntityScan.Peds(new[] { pos }, 22f))
+            {
+                if (++seen > 24) break;
+                if (!Peds.Exists(h) || PED.IS_PED_A_PLAYER(h) || !PED.IS_PED_HUMAN(h)) continue;
+                if (ENTITY.IS_ENTITY_DEAD(h)) dead++;
+                else if (PED.IS_PED_IN_COMBAT(h, ped)) live++;
+            }
+            if (dead < 3 || live > 0) return;
+            long cell = SessionBoard.Cell(pos.X, pos.Y, pos.Z);
+            if (_hides.TryGetValue(cell, out long at) && SessionBoard.HideoutHot(at, now)) return;
+            _hides[cell] = now;
+            link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, Spot("hide", pos));
+            CoopScript.Say("Co-op: this camp stays clear for 20 minutes.");
+        }
+
+        static void LootHere(string text)
+        {
+            if (!SpotOf(text, out Vector3 at)) return;
+            if (Held()) return;
+            foreach (int h in EntityScan.Peds(new[] { at }, 6f))
+            {
+                if (!Peds.Exists(h) || !ENTITY.IS_ENTITY_DEAD(h)) continue;
+                try { ENTITY._SET_ENTITY_FULLY_LOOTED(h, true); } catch (Exception) { }
+            }
+        }
+
+        static void RememberHide(string text, long now)
+        {
+            if (!SpotOf(text, out Vector3 at)) return;
+            _hides[SessionBoard.Cell(at.X, at.Y, at.Z)] = now;
+        }
+
+        static string Spot(string kind, Vector3 at) =>
+            kind + " " + at.X.ToString("0.##", CultureInfo.InvariantCulture)
+            + " " + at.Y.ToString("0.##", CultureInfo.InvariantCulture)
+            + " " + at.Z.ToString("0.##", CultureInfo.InvariantCulture);
+
+        static bool SpotOf(string text, out Vector3 at)
+        {
+            at = default;
+            var f = (text ?? "").Split(' ');
+            if (f.Length < 4) return false;
+            if (!float.TryParse(f[1], NumberStyles.Float, CultureInfo.InvariantCulture, out float x)
+                || !float.TryParse(f[2], NumberStyles.Float, CultureInfo.InvariantCulture, out float y)
+                || !float.TryParse(f[3], NumberStyles.Float, CultureInfo.InvariantCulture, out float z)) return false;
+            at = new Vector3(x, y, z);
+            return true;
         }
 
         static bool Pressed(uint control) =>

@@ -22,6 +22,13 @@ namespace RDR2Coop.Mod
         const int BringBackForMs = 5000;  // a death we can't undo in this long is let through (never stuck dead)
 
         public bool IsDown { get; private set; }
+
+        public int SecondsLeft(long now)
+        {
+            if (!IsDown || _downSince < 0) return 0;
+            int left = (int)((BleedOutMs - (now - _downSince)) / 1000);
+            return left < 0 ? 0 : left;
+        }
         /// <summary>Goes up each time we go down, so a revive from the previous fall is not applied to this one.</summary>
         public uint Episode { get; private set; }
         long _reviveHoldUntil = -1;

@@ -3,6 +3,12 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.26 - protocol 13
+
+- A headshot drops the person on the owner's screen, and a solid hit stumbles the copy. A kill you sent stays down for eight seconds before a later "alive" can stand it up.
+- The head-gore round waits out a mission ped, a ragdoll, and the quiet after a story script. A shot no longer talks over the gun. Your own wanted score stays for three minutes when the area owner's score is clear. The supplies line stays quiet while you are aiming or shooting. Ride-double waits longer before a flicker in the saddle throws you off.
+- Chat: /yes /no /help /wait /follow /enemy, /ready, /parley, /ff, /board, /daily, /event, /payout, /surrender, /pay. Skinning or gathering marks that spot taken on the other screen. Three dead with nobody still fighting marks that camp clear for 20 minutes. /board names today's three chores and the event on the hour. A kill with nobody nearby is still told to the player who did it. While you are down, your partner hears the bleed-out seconds. A Dead Eye tag in free roam shows on their map. A shotgun reload is two shells long.
+
 ## 0.9.1-beta.25 - protocol 13
 
 - Aiming or shooting from the seat behind a partner keeps the gun in your hand. The lasso stays on the wheel for when you pick it, and a lasso or a hogtie from the saddle still lands on the other screen without pulling the stand-in off the horse.

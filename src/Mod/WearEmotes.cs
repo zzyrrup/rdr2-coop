@@ -107,6 +107,9 @@ namespace RDR2Coop.Mod
             if (weapon != 0 && (WEAPON.IS_WEAPON_MELEE_WEAPON(weapon) || (!WEAPON.IS_WEAPON_A_GUN(weapon) && !WEAPON.IS_WEAPON_BOW(weapon))))
                 return;
             if (weapon == 0) weapon = 0x169F59F7;
+            if (MissionProbe.WeaponQuiet || ENTITY.IS_ENTITY_A_MISSION_ENTITY(ped)) return;
+            try { if (ENTITY.IS_ENTITY_DEAD(ped) || PED.IS_PED_RAGDOLL(ped)) return; }
+            catch (System.Exception) { return; }
             long now = Environment.TickCount;
             for (int i = 0; i < _cue.Length; i++)
                 if (_cue[i].Ped == ped && unchecked(now - _cue[i].Ms) < 800) return;

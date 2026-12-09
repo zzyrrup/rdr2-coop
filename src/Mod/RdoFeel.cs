@@ -297,6 +297,7 @@ namespace RDR2Coop.Mod
             _honorKnown = true;
             _lastHp = hp;
 
+            if (shot) cue = -1;
             if (cue < 0 || unchecked((int)now - (int)_sayMs) < GapMs) return;
             _sayMs = now;
             link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, "rdo " + cue.ToString());
