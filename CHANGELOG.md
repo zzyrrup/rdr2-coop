@@ -3,6 +3,10 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.50 - protocol 13
+
+- A catalogue counter is one take, said once. The stand-in is not parked at the door.
+
 ## 0.9.1-beta.49 - protocol 13
 
 - /hearty is $3 and fills the health core on both screens, outside a story mission.

@@ -2715,7 +2715,7 @@ namespace RDR2Coop.Mod
 
         static uint[] _doorShops, _otherShops;
 
-        // A lockbox, a general store, a doctor, a butcher, a fence, or the trapper.
+        // A lockbox, a general store, a doctor, a butcher, a fence, the trapper, or a catalogue.
         // Not the four door shops. One take, said once. The stand-in is not parked at the door.
         internal static bool OtherShop()
         {
@@ -2728,7 +2728,7 @@ namespace RDR2Coop.Mod
                     "shop_camp_lockbox", "shop_general", "shop_doctor", "shop_butcher",
                     "shop_fence", "shop_trapper", "shop_pearson", "shop_post_office", "shop_photo_studio",
                     "shop_train_station", "shop_newspaper_boy", "shop_hotel",
-                    "shop_market", "shop_bait",
+                    "shop_market", "shop_bait", "shop_dynamic",
                 }.Select(MISC.GET_HASH_KEY).ToArray();
             }
             foreach (uint h in _otherShops)
