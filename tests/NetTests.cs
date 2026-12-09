@@ -2331,6 +2331,7 @@ static class NetTests
         Check(FuseHeard.Lit(2, 2000) && !FuseHeard.Lit(2, 5000) && !FuseHeard.Lit(1, 2000) && FuseHeard.Hand(1, 9, true) == 9 && FuseHeard.Hand(9, 9, true) == 9 && FuseHeard.Hand(1, 9, false) == 1, "a lit fuse puts the dynamite in that partner's hand");
         Check(SwimShare.Stroke(false, 4f) == 2f && SwimShare.Stroke(false, 1f) == 1f && SwimShare.Stroke(true, 0.2f) == 1.2f && SwimShare.Stroke(true, 3f) == 3f && SwimShare.Stroke(true, 9f) == 4f, "a swimming horse keeps a horse pace");
         Check(!LawRegions.Say("Valentine", "Valentine", true) && LawRegions.Say("Valentine", "Valentine", false) && LawRegions.Say("Rhodes", "Valentine", true) && !LawRegions.Say(null, "Valentine", false) && !LawRegions.Say("", "Valentine", false), "riding out of a state and back says that heat again");
+        Check(HorseWatch.Ms == 12000, "the extra-horse watch stays open for a late spawn");
         Check(ThrowShare.Named("WEAPON_THROWN_TOMAHAWK") && ThrowShare.Named("WEAPON_THROWN_THROWING_KNIVES") && !ThrowShare.Named("WEAPON_REVOLVER"), "a knife and a tomahawk are throws");
         Check(PingShare.Read(PingShare.Line("Enemy", 10f, 20f, 1f), out string ping, out float px, out _, out _) && ping == "enemy" && px == 10f && PingShare.Word("nope") == "here" && !PingShare.Read("ping enemy", out _, out _, out _, out _), "a ping is here, an enemy, a downed friend, a horse, or a wagon");
         CoreHeard.Hear(2, "core 80 40 100");

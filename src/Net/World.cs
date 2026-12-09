@@ -476,6 +476,12 @@ namespace RDR2Coop.Net
     }
 
     // The saddle horse, the active horse, and the one being ridden stay. A handle change during a mount does not swap them.
+    // The extra horse sometimes appears a few seconds after the mount. The watch stays open for that.
+    public static class HorseWatch
+    {
+        public const int Ms = 12000;
+    }
+
     public static class HorseKeep
     {
         public static bool Spare(bool saddle, bool active, bool riding) => saddle || active || riding;

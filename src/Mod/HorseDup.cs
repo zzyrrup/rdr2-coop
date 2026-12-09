@@ -10,7 +10,7 @@ namespace RDR2Coop.Mod
 {
     static class HorseDup
     {
-        const int WatchMs = 8000;
+        const int WatchMs = HorseWatch.Ms;
         const float Near = 14f;
 
         struct Watch

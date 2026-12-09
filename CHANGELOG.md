@@ -3,6 +3,10 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.69 - protocol 13
+
+- The watch for the extra horse stays open for twelve seconds, so one the game creates a few seconds after the mount is still removed.
+
 ## 0.9.1-beta.68 - protocol 13
 
 - Riding out of a law region and back says that region's heat again. Staying in the region stays quiet.
