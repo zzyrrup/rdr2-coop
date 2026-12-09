@@ -3,6 +3,10 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.73 - protocol 13
+
+- A hogtie uses the rope that tied them when that rope is still a lasso. A person already on the horse is not pulled back into a ground drag.
+
 ## 0.9.1-beta.72 - protocol 13
 
 - A hogtied person carried on the shoulder is picked up on the copy. Putting that person on the horse stays the owner's screen. A story mission does not take them.

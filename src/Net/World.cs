@@ -511,8 +511,11 @@ namespace RDR2Coop.Net
     public static class ShoulderCarry
     {
         public const int ByPerson = 5;
+        public const int OnHorse = 7;
 
         public static bool OnShoulder(int state) => state == ByPerson;
+
+        public static bool StowedOnHorse(int state) => state == OnHorse;
 
         public static string Line(bool on) => on ? "shoulder" : "shoulder 0";
 

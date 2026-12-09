@@ -605,7 +605,14 @@ namespace RDR2Coop.Mod
                 if (!_hogtieTimed && !MissionProbe.StoryMission && PED.IS_PED_HOGTIED(_hogtieVictim))
                 {
                     _hogtieTimed = true;
-                    try { TASK._SET_HOGTIE_ESCAPE_TIMER(_hogtieVictim, LassoThrow.BreakSeconds(s.Weapon)); }
+                    uint rope = s.Weapon;
+                    try
+                    {
+                        uint tied = WEAPON._GET_PED_HOGTIE_WEAPON(_hogtieVictim);
+                        if (LassoThrow.IsLasso(tied)) rope = tied;
+                    }
+                    catch (System.Exception) { }
+                    try { TASK._SET_HOGTIE_ESCAPE_TIMER(_hogtieVictim, LassoThrow.BreakSeconds(rope)); }
                     catch (System.Exception) { }
                 }
                 return true;
@@ -732,6 +739,11 @@ namespace RDR2Coop.Mod
             int victim = LassoVictim(s, _dragVictim);
             if (victim == 0 || (!PED.IS_PED_HOGTIED(victim) && !PED.IS_PED_LASSOED(victim) && !PED.IS_PED_BEING_HOGTIED(victim)))
                 return false;
+            try
+            {
+                if (ShoulderCarry.StowedOnHorse(ENTITY.GET_CARRIABLE_ENTITY_STATE(victim))) return true;
+            }
+            catch (System.Exception) { }
             _dragVictim = victim;
             if (PED.IS_PED_BEING_DRAGGED(victim) && PED._GET_LASSOER_OF_PED(victim) == _ped)
             {
