@@ -109,6 +109,13 @@ namespace RDR2Coop.Net
             !mounted && hasTarget && (lunging || grappling);
     }
 
+    // A kit, a lantern, a torch, or binoculars still belong in the hand when the gun check says no.
+    public static class HeldKit
+    {
+        public static bool Show(bool valid, bool kit, bool lantern, bool torch, bool binoculars) =>
+            valid || kit || lantern || torch || binoculars;
+    }
+
     public static class LassoThrow
     {
         public const uint Lasso = 0x7A8A724A;

@@ -3,6 +3,10 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.75 - protocol 13
+
+- A kit, a lantern, a torch, or binoculars stays in the stand-in's hand when the gun check would have put it away.
+
 ## 0.9.1-beta.74 - protocol 13
 
 - A combat-ready walk, or a gun while the camera is first person, puts the stand-in in that same ready stance. Their camera stays where it is.

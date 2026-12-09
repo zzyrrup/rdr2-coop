@@ -79,10 +79,25 @@ namespace RDR2Coop.Mod
         // The weapon in their hand (0 or unarmed: empty hands). Given with no ammo:
         // it's for show, and the stand-in ignores threats anyway (Peds.Spawn).
         // False while the weapon's model is still loading.
+        static bool HeldInHand(uint weapon)
+        {
+            bool valid = false, kit = false, lantern = false, torch = false, binoculars = false;
+            try
+            {
+                valid = WEAPON.IS_WEAPON_VALID(weapon);
+                kit = WEAPON._IS_WEAPON_KIT(weapon);
+                lantern = WEAPON._IS_WEAPON_LANTERN(weapon);
+                torch = WEAPON._IS_WEAPON_TORCH(weapon);
+                binoculars = WEAPON._IS_WEAPON_BINOCULARS(weapon);
+            }
+            catch (System.Exception) { return valid; }
+            return HeldKit.Show(valid, kit, lantern, torch, binoculars);
+        }
+
         public bool ShowWeapon(uint weapon)
         {
             uint unarmed = MISC.GET_HASH_KEY("WEAPON_UNARMED");
-            if (weapon == 0 || weapon == unarmed || !WEAPON.IS_WEAPON_VALID(weapon))
+            if (weapon == 0 || weapon == unarmed || !HeldInHand(weapon))
             {
                 Peds.StowCoil(_ped);
                 if (_clearedFor != unarmed) { WEAPON.REMOVE_ALL_PED_WEAPONS(_ped, true, true); _clearedFor = unarmed; }   // empty hands: no default revolver to fall back on (#97)
