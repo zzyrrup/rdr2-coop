@@ -100,4 +100,24 @@ namespace RDR2Coop.Net
 
         public static int StarOf(string name) => name == "good" ? 1 : name == "perfect" ? 2 : 0;
     }
+
+    // One register. 1 = this player takes it, 0 = they already have it, -1 = the other player has it.
+    public static class ShopTill
+    {
+        public static int Claim(bool fromPartner, bool known, bool mine)
+        {
+            if (!known) return fromPartner ? -1 : 1;
+            if (mine && !fromPartner) return 0;
+            return -1;
+        }
+
+        public static string Line(long cell) => "till " + cell.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+        public static bool Read(string text, out long cell)
+        {
+            cell = 0;
+            if (text == null || !text.StartsWith("till ")) return false;
+            return long.TryParse(text.Substring(5), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out cell);
+        }
+    }
 }

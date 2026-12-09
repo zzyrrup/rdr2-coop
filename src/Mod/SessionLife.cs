@@ -96,6 +96,7 @@ namespace RDR2Coop.Mod
             if (text == "order stay") { CoopScript.Say("Co-op: they said to hold here."); return true; }
             if (text == "spook") { HorseSpook.Hear(from, now); return true; }
             if (LawRegions.Place(text, out string placeName)) { RememberPlace(placeName); return true; }
+            if (ShopTill.Read(text, out long till)) { Till(till, true); return true; }
             if (text == "order mount") { CoopScript.Say("Co-op: they said to get on the horse."); return true; }
             if (text != null && text.StartsWith("claim "))
             {
@@ -341,6 +342,16 @@ namespace RDR2Coop.Mod
         public static void RememberHeat(string name)
         {
             if (!string.IsNullOrEmpty(name)) _heat = name;
+        }
+
+        static readonly Dictionary<long, bool> _tills = new Dictionary<long, bool>();
+
+        public static int Till(long cell, bool fromPartner)
+        {
+            bool known = _tills.TryGetValue(cell, out bool mine);
+            int result = ShopTill.Claim(fromPartner, known, mine);
+            if (!known) _tills[cell] = !fromPartner;
+            return result;
         }
 
         public static bool RememberPlace(string place)

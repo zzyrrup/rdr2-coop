@@ -1096,6 +1096,15 @@ namespace RDR2Coop.Mod
                     _doorHeading = me.Heading;
                     _atDoor = true;
                     Log("shop: waiting at the door");
+                    var here = me.Position;
+                    long cell = SessionBoard.Cell(here.X, here.Y, here.Z);
+                    int till = SessionLife.Till(cell, false);
+                    if (till == 1)
+                    {
+                        _link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, ShopTill.Line(cell));
+                        Say("Co-op: the register is yours.");
+                    }
+                    else if (till < 0) Say("Co-op: that register is already taken.");
                 }
                 else if (!door) _atDoor = false;
             }

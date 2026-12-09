@@ -2300,6 +2300,8 @@ static class NetTests
         Check(HorseSpook.Action(true, false, false) == 1 && HorseSpook.Action(false, true, false) == 1 && HorseSpook.Action(false, false, false) == 0, "a spook is a rear on the horse already there");
         Check(ClipSync.Rounds(4, 6) == 4 && ClipSync.Rounds(255, 6) == 0 && ClipSync.Rounds(9, 6) == 6, "the clip shows the rounds that were sent");
         Check(LookPace.WaitMs(12, 11) == 400 && LookPace.WaitMs(12, 12) == 5000, "a hat that comes off is put on the copy sooner than a whole outfit");
+        Check(ShopTill.Claim(false, false, false) == 1 && ShopTill.Claim(false, true, true) == 0 && ShopTill.Claim(false, true, false) == -1, "a register is one take");
+        Check(ShopTill.Read(ShopTill.Line(42), out long tillCell) && tillCell == 42 && !ShopTill.Read("till", out _), "a register claim is the cell");
         Check(CampLife.DefenseOn(1000, 1000 + CampLife.DefenseMs - 1) && !CampLife.DefenseOn(1000, 1000 + CampLife.DefenseMs), "defensive lasts two minutes");
         Check(CampLife.Kings(1, 0) == 1 && CampLife.Kings(0, 1) == -1 && CampLife.Kings(1, 1) == 0, "the rider who stays mounted wins");
         Check(CampLife.Honor(1, 1) == 1 && CampLife.Honor(-1, -1) == -1 && CampLife.Honor(1, -1) == 0, "honor needs both votes");

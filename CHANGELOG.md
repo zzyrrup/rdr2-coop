@@ -3,6 +3,10 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.32 - protocol 13
+
+- Walking into a barber, tailor, gunsmith, or stable claims that register once. The partner hears it is taken. Coming back to your own register stays quiet.
+
 ## 0.9.1-beta.31 - protocol 13
 
 - A horse that rears, goes down, or bolts plays that rear on the copy's horse. No second horse is spawned, and the actions that throw a rider stay off.
