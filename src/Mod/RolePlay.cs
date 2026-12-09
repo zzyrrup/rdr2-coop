@@ -81,6 +81,7 @@ namespace RDR2Coop.Mod
             WatchStudy(link, ped, now);
             WatchTwirl(link, ped, now);
             WatchPat(link, ped, now);
+            WatchGrip(link, ped, now);
             WatchChest(link, ped, now);
             WatchKings(link, ped, now);
             if (link == null || _wrestleUntil == 0 || MissionProbe.StoryMission) return;
@@ -1075,6 +1076,39 @@ namespace RDR2Coop.Mod
             if (on == _patting) return;
             _patting = on;
             link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, HorsePat.Line(on));
+        }
+
+        static long _gripMs;
+        static uint _grip;
+        static uint _gsFace, _gsBack, _gsWall, _gsDrag, _gsMounted;
+
+        static void WatchGrip(ServerLink link, int ped, long now)
+        {
+            if (link == null || ped == 0 || now - _gripMs < 400) return;
+            _gripMs = now;
+            if (MissionProbe.StoryMission || MissionProbe.InMissionScene || MissionProbe.EntityHold
+                || MissionProbe.HostQuiet || MissionProbe.ReleaseTick) return;
+            if (_gsFace == 0)
+            {
+                _gsFace = MISC.GET_HASH_KEY("GS_FACE_TO_FACE");
+                _gsBack = MISC.GET_HASH_KEY("GS_FACE_TO_BACK");
+                _gsWall = MISC.GET_HASH_KEY("GS_FACE_TO_FACE_WALL");
+                _gsDrag = MISC.GET_HASH_KEY("GS_DRAGGING");
+                _gsMounted = MISC.GET_HASH_KEY("GS_MOUNTED");
+            }
+            uint style = 0;
+            try
+            {
+                if (PED.GET_PED_IS_GRAPPLING(ped))
+                {
+                    uint got = PED._GET_PED_GRAPPLE_STYLE(ped);
+                    if (GrappleHold.Known(got, _gsFace, _gsBack, _gsWall, _gsDrag, _gsMounted)) style = got;
+                }
+            }
+            catch (Exception) { return; }
+            if (style == _grip) return;
+            _grip = style;
+            link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, GrappleHold.Line(style));
         }
 
         static void WatchHorse(ServerLink link)

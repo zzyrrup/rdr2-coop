@@ -446,6 +446,7 @@ namespace RDR2Coop.Mod
             _aim.ShowShots(_ped, s, now);
             MatchAmmo(s.Weapon);
             ShowTwirl();
+            ShowGrip();
             MatchCores();
             MatchEye(now);
             if (vehicle != 0)
@@ -1109,6 +1110,17 @@ namespace RDR2Coop.Mod
             _twirlSet = true;
             _twirl = hash;
             try { WEAPON._SET_ACTIVE_GUN_SPINNING_EQUIP_KIT_EMOTE_TWIRL(_ped, hash); }
+            catch (System.Exception) { }
+        }
+
+        uint _gripped;
+
+        void ShowGrip()
+        {
+            uint style = GripHeard.Style(Who);
+            if (style == 0 || style == _gripped || MissionProbe.StoryMission || DragQuiet()) return;
+            _gripped = style;
+            try { PED._SET_PED_GRAPPLE_STYLE(_ped, style); }
             catch (System.Exception) { }
         }
 

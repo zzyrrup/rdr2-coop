@@ -786,6 +786,37 @@ namespace RDR2Coop.Net
         public static bool On(byte who) => who != 0 && who == _who && _on;
     }
 
+    // The five grapple styles named on the setter. Anything else stays local.
+    public static class GrappleHold
+    {
+        public static bool Known(uint style, uint face, uint back, uint wall, uint drag, uint mounted) =>
+            style != 0 && (style == face || style == back || style == wall || style == drag || style == mounted);
+
+        public static string Line(uint style) => "grip " + style;
+
+        public static bool Read(string text, out uint style)
+        {
+            style = 0;
+            if (text == null || !text.StartsWith("grip ")) return false;
+            return uint.TryParse(text.Substring(5), out style);
+        }
+    }
+
+    public static class GripHeard
+    {
+        static byte _who;
+        static uint _style;
+
+        public static void Hear(byte who, uint style)
+        {
+            if (who == 0) return;
+            _who = who;
+            _style = style;
+        }
+
+        public static uint Style(byte who) => who != 0 && who == _who ? _style : 0;
+    }
+
     public static class YieldHeard
     {
         const int HandsBit = 1, CowerBit = 2, DragBit = 4;

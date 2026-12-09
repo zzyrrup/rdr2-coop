@@ -3,6 +3,10 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.80 - protocol 13
+
+- A grapple uses the style the game already named: face to face, from behind, against a wall, a drag, or from the saddle. An unnamed style stays on the owner's screen. A story mission leaves it alone.
+
 ## 0.9.1-beta.79 - protocol 13
 
 - The gun-spin kit they already have equipped is the same kit on the stand-in. Taking it off sends 0. The spin is not played from a guess.
