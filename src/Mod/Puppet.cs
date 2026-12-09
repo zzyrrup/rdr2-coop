@@ -889,6 +889,20 @@ namespace RDR2Coop.Mod
             catch (System.Exception) { }
         }
 
+        // The horse keeps their pace while the reload owns the hands. A new steer task would cut it off.
+        void GlideMount(PlayerState s)
+        {
+            if (!Peds.Exists(_horse) || s.Velocity.Length < 0.5f) return;
+            var at = CoopScript.ToGame(s.MountPosition);
+            if (Peds.Position(_horse).DistanceTo(at) > 8f) return;
+            try
+            {
+                ENTITY.SET_ENTITY_VELOCITY(_horse, CoopScript.ToGame(s.Velocity));
+                ENTITY.SET_ENTITY_HEADING(_horse, s.MountHeading);
+            }
+            catch (System.Exception) { }
+        }
+
         // The reload stays on the hands. The body keeps their pace, without a new walk task.
         void GlideReload(PlayerState s)
         {
@@ -1053,11 +1067,11 @@ namespace RDR2Coop.Mod
                 return;
             }
             ShareWater(_horse, s, ref _horseWater);
-            _lastTaskMs = Peds.Steer(_horse, s.MountPosition, s.Velocity, s.MountHeading, true, _lastTaskMs, ref _horseStanding, now);
             bool pulling = (s.Pose & PoseFlags.Dragging) != 0 && Drag(s, now);
             if ((s.Pose & PoseFlags.Dragging) == 0) ReleaseDrag();
             if (pulling) return;
-            if (KeepReload(s, now)) return;
+            if (KeepReload(s, now)) { GlideMount(s); return; }
+            _lastTaskMs = Peds.Steer(_horse, s.MountPosition, s.Velocity, s.MountHeading, true, _lastTaskMs, ref _horseStanding, now);
             if ((s.Pose & PoseFlags.Hogtying) != 0) ShowHogtie(s, now);
             else if ((s.Pose & PoseFlags.Lassoing) != 0) ShowLasso(s, now);
             else if (!carrying) _aim.Mounted(_ped, s, now);

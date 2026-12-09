@@ -298,9 +298,17 @@ namespace RDR2Coop.Mod
             _lastHp = hp;
 
             if (shot) cue = -1;
+            if (GunOut(weapon) && FightQuiet.Holds(cue)) cue = -1;
             if (cue < 0 || unchecked((int)now - (int)_sayMs) < GapMs) return;
             _sayMs = now;
             link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, "rdo " + cue.ToString());
+        }
+
+        static bool GunOut(uint weapon)
+        {
+            if (weapon == 0) return false;
+            try { return WEAPON.IS_WEAPON_A_GUN(weapon) || WEAPON.IS_WEAPON_BOW(weapon); }
+            catch { return false; }
         }
 
         static bool Pressed(uint control) =>

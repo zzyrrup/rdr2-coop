@@ -153,6 +153,13 @@ namespace RDR2Coop.Net
             reloading && weapon != 0 && weapon != LassoThrow.Lasso && weapon != LassoThrow.Reinforced;
     }
 
+    // An aim, a fight, or getting on or off a horse. Those lines sit on top of a gunshot.
+    public static class FightQuiet
+    {
+        public static bool Holds(int cue) =>
+            cue == 8 || cue == 12 || cue == 15 || cue == 24 || cue == 31 || cue == 48;
+    }
+
     // A knife or a tomahawk. The throw is a shot. The windup stays the aim the game already plays.
     public static class ThrowShare
     {
@@ -161,6 +168,7 @@ namespace RDR2Coop.Net
             "WEAPON_THROWN_THROWING_KNIVES",
             "WEAPON_THROWN_TOMAHAWK",
             "WEAPON_THROWN_TOMAHAWK_ANCIENT",
+            "WEAPON_THROWN_BOLAS",
         };
 
         public static bool Named(string name)

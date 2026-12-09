@@ -3,6 +3,11 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.51 - protocol 13
+
+- With a gun or a bow out, starting to aim, starting a fight, or getting on or off the horse does not play a line over the shot. A greeting still does.
+- A reload on horseback keeps the hands. The horse keeps their pace without a new steer task. Bolas leave the hand as a throw, the same way a tomahawk does.
+
 ## 0.9.1-beta.50 - protocol 13
 
 - A catalogue counter is one take, said once. The stand-in is not parked at the door.
