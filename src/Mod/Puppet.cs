@@ -284,10 +284,10 @@ namespace RDR2Coop.Mod
         }
 
         // A smoke or a guitar: the upper body keeps that one task. Follow does not steer under it.
-        public void Upper(int ms)
+        public void Upper(long now, int ms)
         {
             if (ms < 500) ms = 500;
-            long until = System.Environment.TickCount + ms;
+            long until = now + ms;
             if (until > _upperUntil) _upperUntil = until;
         }
 

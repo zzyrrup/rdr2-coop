@@ -87,7 +87,12 @@ namespace RDR2Coop.Mod
                 }
                 _pending.Remove(p);
                 _missing.Remove(e.Dict);
-                if (p.Who != 0) { puppet.PlayEmote(e.Dict, e.Clip, e.Ms); continue; }
+                if (p.Who != 0)
+                {
+                    puppet.PlayEmote(e.Dict, e.Clip, e.Ms);
+                    if (EmoteList.Upper(p.Index)) puppet.Upper(now, e.Ms > 0 ? e.Ms : 4000);
+                    continue;
+                }
                 if (down || ENTITY.IS_ENTITY_DEAD(myPed) || PED.IS_PED_IN_ANY_VEHICLE(myPed, false) || PED.IS_PED_SWIMMING(myPed) || PED.IS_PED_RAGDOLL(myPed))
                 {
                     Say("Co-op: you can't emote right now");

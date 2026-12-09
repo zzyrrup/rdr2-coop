@@ -3,6 +3,10 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.56 - protocol 13
+
+- A guitar or a smoke on the stand-in keeps the hands for that clip. The steer waits it out. A wave still walks.
+
 ## 0.9.1-beta.55 - protocol 13
 
 - /photo marks where you stand, or the animal you are aiming at, for a minute on both screens. Nothing is spawned.
