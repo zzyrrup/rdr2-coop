@@ -3,6 +3,51 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.23-zzyrrup.1 - protocol 13
+
+BigCheese 0.9.1-beta.23, with this fork's fixes still in. Protocol stays 13.
+
+- Session tab: Server browser, Direct join, Host your own game here, and Stop hosting. The game list loads when the Games tab opens. Support the mod is the last Session row.
+- The installer asks which game folder to use, and it retries ScriptHookRDR2 from Downloads when the site will not resolve.
+- A guest copy that is dead in the host's game is told to die once. If it is still standing after 3 seconds it is removed and not spawned again while it stays dead.
+- The fixes through 0.9.1-beta.99 stay in this build. The notes below are that work.
+
+## 0.9.1-beta.23 (beta, 9 Dec 2026) - protocol 14
+- The co-op menu's Session tab is a proper start page: Server browser (the
+  Games tab), Direct join (type the host's address, then the password),
+  Host your own game here / Stop hosting (closes your game to partners until
+  you host or join again; the next game start hosts as usual), then your
+  partner actions.
+- The game list is only looked up when you open the Games tab (or press R),
+  not every time F10 opens: opening the menu sends nothing over the network.
+- "Support the mod" moved from the More tab to the end of the Session tab.
+  The installer's last screen mentions the Ko-fi page too. Tips stay optional
+  and buy nothing.
+
+## 0.9.1-beta.22 (beta, 9 Dec 2026) - protocol 14
+- Installer: when it can't download ScriptHookRDR2 (some PCs can't reach
+  dev-c.com: "The remote name could not be resolved"), it no longer stops
+  with "Something went wrong". It uses the zip if you've already saved it in
+  Downloads or next to the installer; otherwise it tells you where to get
+  it in your browser and waits for you to press Enter to try again.
+
+## 0.9.1-beta.21 (beta, 9 Dec 2026) - protocol 14
+- Installer: always asks which game folder to install to. It used to pick the
+  only copy it found without asking, so a leftover copy (or an old launcher
+  entry) on C: won even when the game is on another drive. Type or drag in
+  any folder with RDR2.exe (or RDR2.exe itself); a wrong folder asks again
+  instead of closing the installer.
+
+## 0.9.1-beta.20 (beta, 9 Dec 2026) - protocol 14
+- Guests' games could crash in a firefight when an enemy died in the host's
+  game: the guest's copy of that enemy was told to die and, in the same
+  moment, given its health back, every frame, so it never fell and the game
+  finally crashed. Copies now die once; one that still won't fall after 3 s
+  is removed (it doesn't come back while it stays dead). Thanks grosterr for
+  the report (#116). Not tested in game.
+- Crash logs ("crash trace:") now name which copied person the mod was
+  spawning, dressing, arming or killing when the game crashed.
+
 ## 0.9.1-beta.99 - protocol 13
 
 - Mud on the horse uses the same dirt read the rider's clothes already use. The copy horse gets that level. A small change is left alone. A story mission leaves the horse alone.

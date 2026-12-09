@@ -145,6 +145,7 @@ static class Setup
         }
         Console.WriteLine("\nDone. Start the game as usual; a subtitle says when you've joined.");
         Console.WriteLine("In game: Insert reloads the mod, F10 shows co-op status.");
+        Console.WriteLine("\nRDR2 Co-op is free and always will be. Enjoying it? Optional tips: ko-fi.com/rdr2_coop");
     }
 
     static void InstallScriptHook(string game)
@@ -158,11 +159,29 @@ static class Setup
             {
                 Console.WriteLine("  downloading ScriptHookRDR2 ...");
                 ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072;   // TLS 1.2
-                using (var wc = new WebClient())
+                while (true)
                 {
-                    wc.Headers.Add("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)");
-                    wc.Headers.Add("Referer", ShrPage);
-                    wc.DownloadFile(ShrUrl, zip);
+                    try
+                    {
+                        using (var wc = new WebClient())
+                        {
+                            wc.Headers.Add("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)");
+                            wc.Headers.Add("Referer", ShrPage);
+                            wc.DownloadFile(ShrUrl, zip);
+                        }
+                        break;
+                    }
+                    catch (WebException e)
+                    {
+                        // Some PCs can't reach dev-c.com (DNS or the provider blocks it): take the zip the player fetched by hand.
+                        string own = ShrZipNearby(Path.GetFileName(zip));
+                        if (own != null && Sha256(own) == ShrSha256) { File.Copy(own, zip, true); Console.WriteLine("  using " + own); break; }
+                        Console.WriteLine("  couldn't download ScriptHookRDR2 (" + e.Message + ").");
+                        Console.WriteLine("  Fix: open " + ShrPage + " in your browser, download " + Path.GetFileName(zip));
+                        Console.WriteLine("  into your Downloads folder (or next to this installer), then press Enter here.");
+                        Console.WriteLine("  (Browser can't open it either? Try again later, or with another DNS such as 1.1.1.1.)");
+                        Ask("Press Enter to try again", "");
+                    }
                 }
                 if (Sha256(zip) != ShrSha256)
                 {
@@ -176,6 +195,17 @@ static class Setup
                     z.GetEntry(name).ExtractToFile(Path.Combine(game, Path.GetFileName(name)), true);
             Console.WriteLine("  ScriptHookRDR2 1.0.1491.17 installed");
         }
+    }
+
+    static string ShrZipNearby(string name)
+    {
+        foreach (var dir in new[] { AppDomain.CurrentDomain.BaseDirectory,
+                                    Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads") })
+        {
+            string f = Path.Combine(dir, name);
+            if (File.Exists(f)) return f;
+        }
+        return null;
     }
 
     // Empties the mod's folder except backup\ (the player's save backups and their own story's checkpoint).
@@ -344,17 +374,32 @@ static class Setup
     // ------------------------------------------------------------ finding the game
     static string PickGame()
     {
+        // Always asks: a stale copy or launcher entry on C: used to win silently when it was the only one found.
         var games = FindGames().Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        if (games.Count == 1) return games[0];
-        if (games.Count > 1)
+        if (games.Count > 0)
         {
+            Console.WriteLine("RDR2 found:");
             for (int i = 0; i < games.Count; i++) Console.WriteLine("  " + (i + 1) + ". " + games[i]);
-            if (int.TryParse(Ask("Which one", "1"), out int n) && n >= 1 && n <= games.Count) return games[n - 1];
-            return games[0];
         }
-        string path = Ask("RDR2 not found. Path to the folder with RDR2.exe", "").Trim('"');
-        if (!File.Exists(Path.Combine(path, "RDR2.exe"))) throw new Exception("RDR2.exe isn't in that folder.");
-        return path;
+        else Console.WriteLine("RDR2 not found automatically.");
+        while (true)
+        {
+            string a = Ask(games.Count > 0 ? "Which one? Enter keeps 1, or type (or drag in) another folder with RDR2.exe"
+                                           : "Type (or drag in) the folder with RDR2.exe", games.Count > 0 ? "1" : "");
+            if (int.TryParse(a, out int n) && n >= 1 && n <= games.Count) return games[n - 1];
+            string path = GameFolderFrom(a);
+            if (path != null) return path;
+            Console.WriteLine("  RDR2.exe isn't in \"" + a + "\". Try again (it's the folder you'd open to see RDR2.exe).");
+        }
+    }
+
+    // A typed or dragged-in answer: quotes trimmed; RDR2.exe itself is fine too.
+    static string GameFolderFrom(string a)
+    {
+        a = (a ?? "").Trim().Trim('"').Trim();
+        if (a.Length == 0) return null;
+        if (a.EndsWith("RDR2.exe", StringComparison.OrdinalIgnoreCase)) a = Path.GetDirectoryName(a);
+        try { return File.Exists(Path.Combine(a, "RDR2.exe")) ? Path.GetFullPath(a) : null; } catch (Exception) { return null; }
     }
 
     static IEnumerable<string> FindGames()

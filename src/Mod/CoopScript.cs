@@ -266,7 +266,8 @@ namespace RDR2Coop.Mod
                                          () => _link != null && _link.IAmHost ? (_party.IsHosting ? "Mission party: on (switch off)" : "Mission party: off (switch on)") : null,
                                          () => _party.Toggle(_link), _browserKey != Keys.None ? _browserKey : _statusKey,
                                          () => _hostWorld?.InHostStory == true ? null : _updater?.MenuLabel,
-                                         () => { if (_hostWorld?.InHostStory != true) _updater?.Begin(); });
+                                         () => { if (_hostWorld?.InHostStory != true) _updater?.Begin(); },
+                                         StopHosting);
             _spectate.Key = _teleportKey; ServerBrowser.Extras.Add(new MenuExtra(() => _spectate.MenuLabel, () => _spectate.MenuAct(), help: () => "Watch a partner through their camera while you're down or dead."));
             ServerBrowser.Extras.Add(new MenuExtra(() => _emotes.MenuLabel(_link), () => _emotes.Open(), help: () => "Wave, tip your hat, point, clap and more. Your partners see it."));
             // Not while we're in the host's story as a guest: our own story comes back through this version's leave.
@@ -330,9 +331,9 @@ namespace RDR2Coop.Mod
             ServerBrowser.Extras.Add(new MenuExtra(() => "enRage (optional)",
                 () => Say("Co-op: enRage is optional. You do not need it to play. The host's copy can name people."),
                 MenuExtra.More, () => "enRage is optional. It is not required, and a missing copy is not an error."));
-            ServerBrowser.Extras.Add(new MenuExtra(() => "Support the mod (every tip goes to wildlife conservation)",
-                () => Say("Co-op is free. Tips at ko-fi.com/rdr2_coop go, every one, to the Wildlife Conservation Society. Thank you!"), MenuExtra.More,
-                () => "The mod is free. Every tip at ko-fi.com/rdr2_coop goes to the Wildlife Conservation Society."));
+            ServerBrowser.Extras.Add(new MenuExtra(() => "Support the mod (ko-fi.com/rdr2_coop)",
+                () => Say("Co-op is free. Tips at ko-fi.com/rdr2_coop go, every one, to the Wildlife Conservation Society. Thank you!"), MenuExtra.PlayTogether,
+                () => "The mod is free. Every tip at ko-fi.com/rdr2_coop goes to the Wildlife Conservation Society."));   // registered last: the Session tab's last row
             ServerBrowser.Status = () => _link == null ? null
                 : _link.State != LinkState.Connected ? "Not connected (" + _link.State + ")"
                 : string.Join(", ", _link.Roster.Select(p => p.Name + (p.Role == PlayerRole.Host ? " (host)" : "")))
@@ -739,6 +740,18 @@ namespace RDR2Coop.Mod
             }
             catch (Exception e) { Log("couldn't save hosting to the settings file: " + e.Message); }
             Connect("127.0.0.1", _hostPort, password);
+        }
+
+        // The menu's "Stop hosting": our server and the session close; we play on our own until we host or join again.
+        // shortcut: not saved to the settings file, so the next game start hosts again; save it if players ask.
+        void StopHosting()
+        {
+            Log("browser: stopped hosting");
+            _link?.Dispose();
+            ClearSession();
+            _builtIn?.Dispose();
+            _builtIn = null;
+            Say("Co-op: stopped hosting. You're playing on your own; F10 twice to host again or join a game.");
         }
 
         void SwitchTo(Room room, string password)

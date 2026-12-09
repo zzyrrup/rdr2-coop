@@ -55,6 +55,7 @@ namespace RDR2Coop.Mod
             public byte HealthPct = 100;                    // the owner's last word on its health
             public int LassoHolder;                         // the ped we had lasso it (a puppet), for letting go
             public bool LassoSent;                          // we roped it ourselves and the owner was told
+            public long KillSetMs;                          // the owner's NPC died: when we set this copy's health to 0 (once per death); -1 died here
             public long TalkSentMs;                         // our last greeting or taunt to it went out then
         }
 
@@ -164,6 +165,10 @@ namespace RDR2Coop.Mod
         readonly Dictionary<ushort, (int handle, int maxHealth)> _bound = new Dictionary<ushort, (int, int)>();
         readonly Dictionary<ushort, int> _sim = new Dictionary<ushort, int>();
         readonly HashSet<ushort> _released = new HashSet<ushort>();
+        // Copies that wouldn't die when the owner's NPC did: removed, not spawned again until the owner says alive or it
+        // leaves the stream. Health 0 every frame on a copy that wouldn't die crashed guests inside the native (#116).
+        readonly HashSet<ushort> _wontDie = new HashSet<ushort>();
+        const int CopyDieWaitMs = 3000;
         readonly HashSet<int> _horseLogged = new HashSet<int>();   // breeds already logged by the guest clear   // our own script-made people (camp, side quests), hidden while we show the owner's world
         static uint _neutralGroup, _hostileGroup, _allyGroup;   // the joaat of fixed names: the same for every instance; made on first use, owner or follower
         byte _myId;
@@ -252,6 +257,7 @@ namespace RDR2Coop.Mod
             }
             foreach (var id in _mirrors.Keys.Where(id => !seen.Contains(id)).ToList()) Remove(id);
             _released.RemoveWhere(id => !seen.Contains(id));   // the handback's stream entries stopped coming
+            _wontDie.RemoveWhere(id => !seen.Contains(id));
             SimTick(now);
             TalkScan(now);
 
@@ -275,7 +281,9 @@ namespace RDR2Coop.Mod
                     CoopScript.Log($"copy {kv.Key} ({kv.Value.Model:X8}) killed in our game by us (cause {how:X8}): told {owner}'s game to kill it");
                     continue;
                 }
-                if (ENTITY.IS_ENTITY_DEAD(kv.Value.Ped) || kv.Value.Guarded == true) continue;
+                // Dying because the owner's NPC died: its trap health set back to 1+ here undid that health 0 every
+                // frame, so the copy never died and got health 0 again each tick until the native crashed (#116).
+                if (ENTITY.IS_ENTITY_DEAD(kv.Value.Ped) || kv.Value.Guarded == true || kv.Value.KillSetMs != 0) continue;
                 bool incap = PED.IS_PED_INCAPACITATED(kv.Value.Ped);
                 bool grappled = PED.GET_PED_IS_BEING_GRAPPLED(kv.Value.Ped) && PED._GET_PED_GRAPPLER(kv.Value.Ped) == me;
                 var brawl = Brawl.Notice(incap, grappled, kv.Value.KnockoutSent, kv.Value.GrappleSent);
@@ -414,6 +422,8 @@ namespace RDR2Coop.Mod
             if (_taken.Contains(e.Id)) return;
             if (_taken.Contains(e.Id) || _released.Contains(e.Id) || _sim.ContainsKey(e.Id)) return;
             if (ServiceHere(e)) { if (_mirrors.ContainsKey(e.Id)) Remove(e.Id); return; }
+            if (!e.Dead) _wontDie.Remove(e.Id);
+            else if (_wontDie.Contains(e.Id)) return;   // dead in the owner's game and wouldn't die here: no new copy
             if (!_mirrors.TryGetValue(e.Id, out var m) || m.Model != e.Model || !Peds.Exists(m.Ped))
             {
                 if (m != null) Remove(e.Id);
@@ -428,10 +438,12 @@ namespace RDR2Coop.Mod
                 }
                 else
                 {
+                    CoopScript.Trace($"mirror {e.Id}: adopt");
                     ped = Adopt(e);   // a matching ambient ped of ours: bound, not deleted + spawned
                     if (ped == 0)
                     {
                         if (!ModelReady(e.Model, now) || !_spawns.Take()) return;
+                        CoopScript.Trace($"mirror {e.Id}: spawn {e.Model:X8}");
                         ped = Peds.Spawn(e.Model, CoopScript.ToGame(e.Position), e.Heading);
                         if (ped == 0)
                         {
@@ -460,12 +472,14 @@ namespace RDR2Coop.Mod
             // The same named outfit as in the owner's game (not a random one).
             if (e.Outfit != 0 && e.Outfit != m.Outfit)
             {
+                CoopScript.Trace($"mirror {e.Id}: outfit");
                 Looks.EquipOutfit(m.Ped, e.Outfit);
                 m.Outfit = e.Outfit;
                 m.LookSig = 0;   // the full look goes on top of the outfit again
             }
             if (_looks.TryGetValue(e.Id, out var look) && look.Model == e.Model && m.LookSig != look.Signature())
             {
+                CoopScript.Trace($"mirror {e.Id}: look");
                 Looks.Apply(m.Ped, look);
                 m.LookSig = look.Signature();
             }
@@ -570,7 +584,11 @@ namespace RDR2Coop.Mod
             {
                 m.SeenDead = true;
                 m.AliveReadings = 0;
-                if (!deadHere)
+                if (deadHere)
+                {
+                    if (m.KillSetMs > 0) { long took = now - m.KillSetMs; _deaths++; _deathMsSum += took; _deathMsMax = Math.Max(_deathMsMax, took); m.KillSetMs = -1; }
+                }
+                else if (m.KillSetMs == 0)
                 {
                     if (!MissionProbe.RestartHold && !MissionProbe.HostQuiet
                         && !MissionProbe.ReleaseTick && !MissionProbe.InMissionScene)
@@ -579,7 +597,18 @@ namespace RDR2Coop.Mod
                         PED.SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(m.Ped, false);
                         PED.SET_PED_TO_RAGDOLL(m.Ped, 3000, 6000, 0, false, false, null);
                     }
+                    CoopScript.Trace($"mirror {e.Id}: kill");
                     ENTITY.SET_ENTITY_HEALTH(m.Ped, 0, 0);
+                    m.KillSetMs = Math.Max(1, now);
+                }
+                else if (m.KillSetMs > 0 && now - m.KillSetMs > CopyDieWaitMs && ENTITY.GET_ENTITY_HEALTH(m.Ped) > 0)
+                {
+                    CoopScript.Log($"copy {e.Id} ({e.Model:X8}) is dead in the owner's game but still alive here {CopyDieWaitMs / 1000} s after health 0 " +
+                                   $"(health {ENTITY.GET_ENTITY_HEALTH(m.Ped)}, ragdoll {PED.IS_PED_RAGDOLL(m.Ped)}, on mount {PED.IS_PED_ON_MOUNT(m.Ped)}, " +
+                                   $"in vehicle {PED.IS_PED_IN_ANY_VEHICLE(m.Ped, false)}, guarded {m.Guarded}): removed, no new copy while it stays dead");
+                    Remove(e.Id);
+                    _wontDie.Add(e.Id);
+                    return;
                 }
                 if (!m.BloodPool && (e.Flags & (EntityFlags.Animal | EntityFlags.PlayerHorse | EntityFlags.Protected)) == 0)
                 {
@@ -601,10 +630,12 @@ namespace RDR2Coop.Mod
                 m.SeenDead = false;
                 m.KillSentMs = 0;
                 m.KillPending = false;
+                m.KillSetMs = 0;
                 if (Revive(m)) return;
                 Remove(e.Id);
                 return;
             }
+            m.KillSetMs = 0;
             if (deadHere && m.SeenDead && ++m.AliveReadings < CorpseAliveReadings) return;   // the owner's dead flag flickered: wait for a second reading
             bool ownerRevived = deadHere && m.SeenDead;   // the owner said dead, now says alive: not a death of ours
             m.SeenDead = false;
@@ -685,6 +716,7 @@ namespace RDR2Coop.Mod
             // or passenger shows them too (before v15 only foot soldiers were ever armed).
             if (e.Weapon != 0 && e.Weapon != m.Weapon && WEAPON.IS_WEAPON_VALID(e.Weapon))
             {
+                CoopScript.Trace($"mirror {e.Id}: weapon {e.Weapon:X8}");
                 WEAPON.GIVE_WEAPON_TO_PED(m.Ped, e.Weapon, 100, true, false, 0, false, 0.5f, 1f, 0, true, 0f, false);
                 WEAPON.SET_PED_INFINITE_AMMO(m.Ped, true, e.Weapon);
                 WEAPON.SET_CURRENT_PED_WEAPON(m.Ped, e.Weapon, true, 0, false, false);
@@ -1040,7 +1072,11 @@ namespace RDR2Coop.Mod
                 CoopScript.Log($"copies: {_mirrors.Count} shown; {_spawns.Deferred} new ones put off this 10 s (up to {_spawns.MostInOneFrame} waiting in one frame; {SpawnBudget.PerFrame} a frame, {_loadingSince.Count} models loading)");
             _spawns.Report();
             _gapSum = 0; _gapCount = 0; _gapMax = 0; _snaps = 0;
+            if (_deaths > 0)
+                CoopScript.Log($"copy deaths: {_deaths} copies died here after the owner's NPC, {_deathMsSum / _deaths} ms avg, max {_deathMsMax} ms after health 0");
+            _deaths = 0; _deathMsSum = 0; _deathMsMax = 0;
         }
+        int _deaths; long _deathMsSum, _deathMsMax;
 
         static bool CoachHeld() =>
             MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet

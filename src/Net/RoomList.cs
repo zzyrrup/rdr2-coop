@@ -29,6 +29,7 @@ namespace RDR2Coop.Net
         public bool Party;      // the browser's mission party row (host only)
         public bool Update;     // the browser's "Update to x" row
         public int Extra = -1;  // a row a feature added (its index in ServerBrowser.Extras), else -1
+        public bool Browse, Direct, StopHost;   // the Session tab's own rows: go to the Games tab, type an address, stop hosting
 
         // The online list is read with DataContractJsonSerializer, which skips field initialisers:
         // without this every online room had Extra 0 and Enter on it ran the first feature row
@@ -63,7 +64,7 @@ namespace RDR2Coop.Net
         public static List<Room> Filter(List<Room> rooms, string text)
         {
             if (string.IsNullOrEmpty(text)) return rooms;
-            return rooms.Where(r => r.HostHere || r.Party || r.Update || r.Extra >= 0 || (r.Name ?? "").IndexOf(text, StringComparison.OrdinalIgnoreCase) >= 0).ToList();
+            return rooms.Where(r => r.HostHere || r.Party || r.Update || r.Browse || r.Direct || r.StopHost || r.Extra >= 0 || (r.Name ?? "").IndexOf(text, StringComparison.OrdinalIgnoreCase) >= 0).ToList();
         }
 
         // Menu rows stay put. An empty search puts the last joined room first, then
@@ -72,7 +73,7 @@ namespace RDR2Coop.Net
         {
             int Rank(Room r)
             {
-                if (r.HostHere || r.Party || r.Update || r.Extra >= 0) return 0;
+                if (r.HostHere || r.Party || r.Update || r.Browse || r.Direct || r.StopHost || r.Extra >= 0) return 0;
                 if (!string.IsNullOrEmpty(lastJoined) && string.Equals((r.Name ?? "").Trim(), lastJoined.Trim(), StringComparison.OrdinalIgnoreCase)) return 1;
                 return r.Lan ? 2 : 3;
             }
@@ -85,7 +86,7 @@ namespace RDR2Coop.Net
         {
             name = (name ?? "").Trim();
             if (name.Length < 2) return null;
-            var real = rooms.Where(r => r != null && !r.HostHere && !r.Party && !r.Update && r.Extra < 0).ToList();
+            var real = rooms.Where(r => r != null && !r.HostHere && !r.Party && !r.Update && !r.Browse && !r.Direct && !r.StopHost && r.Extra < 0).ToList();
             var exact = real.FirstOrDefault(r => string.Equals((r.Name ?? "").Trim(), name, StringComparison.OrdinalIgnoreCase));
             if (exact != null) return exact;
             var some = real.Where(r => (r.Name ?? "").IndexOf(name, StringComparison.OrdinalIgnoreCase) >= 0).ToList();
@@ -95,7 +96,7 @@ namespace RDR2Coop.Net
         // What was typed into the search: no game formatting codes or control characters, trimmed, capped.
         public static long Now() => DateTimeOffset.UtcNow.ToUnixTimeSeconds();
 
-        static bool Menu(Room r) => r != null && (r.HostHere || r.Party || r.Update || r.Extra >= 0);
+        static bool Menu(Room r) => r != null && (r.HostHere || r.Party || r.Update || r.Browse || r.Direct || r.StopHost || r.Extra >= 0);
 
         // Four players is the room cap. A listed max below that counts too.
         public static bool Full(Room r) => r != null && !Menu(r) && (r.Players >= 4 || (r.Max > 0 && r.Players >= r.Max));
@@ -107,6 +108,20 @@ namespace RDR2Coop.Net
         // No heartbeat for two minutes: it is no longer a room.
         public static bool HeartbeatGone(Room r, long nowUnix) =>
             r != null && !Menu(r) && r.Seen > 0 && nowUnix - r.Seen > 120;
+
+        // "host" or "host:port" typed for Direct join; null when it isn't usable.
+        public static (string Host, int Port)? ParseAddress(string text, int defaultPort)
+        {
+            var t = CleanSearch(text, 80).Replace(" ", "");
+            if (t.Length == 0) return null;
+            int port = defaultPort, colon = t.LastIndexOf(':');
+            if (colon > 0 && t.IndexOf(':') == colon)   // one colon: host:port (IPv6 addresses aren't offered here)
+            {
+                if (!int.TryParse(t.Substring(colon + 1), out port)) return null;
+                t = t.Substring(0, colon);
+            }
+            return ServerLink.UsableServer(t) && ServerLink.UsablePort(port) && t.IndexOf(':') < 0 ? (t, port) : ((string, int)?)null;
+        }
 
         public static string CleanSearch(string text, int max)
         {
