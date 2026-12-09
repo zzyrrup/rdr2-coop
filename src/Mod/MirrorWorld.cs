@@ -700,7 +700,7 @@ namespace RDR2Coop.Mod
 
             int newShots = Shots.NewShots(m.LastShots, e.Shots);
             m.LastShots = e.Shots;
-            if (newShots > 0 && m.Weapon != 0 && (WEAPON.IS_WEAPON_A_GUN(m.Weapon) || WEAPON.IS_WEAPON_BOW(m.Weapon)))
+            if (newShots > 0 && m.Weapon != 0 && (WEAPON.IS_WEAPON_A_GUN(m.Weapon) || WEAPON.IS_WEAPON_BOW(m.Weapon) || Gunfire.Thrown(m.Weapon)))
                 m.Fire.Add(newShots);
             m.Fire.Tick(m.Ped, m.Weapon, TargetOf(e, puppets), 0.25f, now);   // real 0-damage bullets; the damage comes from the owner
 

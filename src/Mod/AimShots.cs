@@ -363,7 +363,7 @@ namespace RDR2Coop.Mod
             _fire.Add(fired);
             uint held = Peds.CurrentWeapon(ped);
             if (held == 0) held = s.Weapon;
-            if (held == 0 || !(WEAPON.IS_WEAPON_A_GUN(held) || WEAPON.IS_WEAPON_BOW(held))) { _fire.Clear(); return; }
+            if (held == 0 || !(WEAPON.IS_WEAPON_A_GUN(held) || WEAPON.IS_WEAPON_BOW(held) || Gunfire.Thrown(held))) { _fire.Clear(); return; }
             var target = (s.Pose & PoseFlags.Aiming) != 0 && (s.AimAt.X != 0f || s.AimAt.Y != 0f)
                 ? CoopScript.ToGame(s.AimAt)
                 : Gunfire.HipFireTarget(s.Position, s.Heading);

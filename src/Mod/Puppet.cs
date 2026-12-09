@@ -390,6 +390,7 @@ namespace RDR2Coop.Mod
                 return;
             }
             _aim.ShowShots(_ped, s, now);
+            MatchAmmo(s.Weapon);
             if (vehicle != 0)
             {
                 if (_wasMounted || _dismounting) Dismount(false, now);
@@ -719,6 +720,24 @@ namespace RDR2Coop.Mod
         }
 
         bool _pedWater, _horseWater;
+        uint _ammoSet, _ammoGun;
+
+        // The same ammo type, on the gun the stand-in is already holding.
+        void MatchAmmo(uint weapon)
+        {
+            if (!AmmoHeard.For(Who) || weapon == 0 || LassoThrow.IsLasso(weapon)) return;
+            if (MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet
+                || MissionProbe.InMissionScene || MissionProbe.ReleaseTick || MissionProbe.WeaponQuiet) return;
+            if (_ammoSet == AmmoHeard.Hash && _ammoGun == weapon) return;
+            _ammoSet = AmmoHeard.Hash;
+            _ammoGun = weapon;
+            try
+            {
+                if (!WEAPON._IS_AMMO_TYPE_VALID_FOR_WEAPON(weapon, AmmoHeard.Hash)) return;
+                WEAPON._SET_AMMO_TYPE_FOR_PED_WEAPON(_ped, weapon, AmmoHeard.Hash);
+            }
+            catch (System.Exception) { }
+        }
         long _leadMs;
 
         // Lead the copy horse that is already beside them. The steer waits it out.

@@ -153,6 +153,25 @@ namespace RDR2Coop.Net
             reloading && weapon != 0 && weapon != LassoThrow.Lasso && weapon != LassoThrow.Reinforced;
     }
 
+    // A knife or a tomahawk. The throw is a shot. The windup stays the aim the game already plays.
+    public static class ThrowShare
+    {
+        public static readonly string[] Names =
+        {
+            "WEAPON_THROWN_THROWING_KNIVES",
+            "WEAPON_THROWN_TOMAHAWK",
+            "WEAPON_THROWN_TOMAHAWK_ANCIENT",
+        };
+
+        public static bool Named(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return false;
+            for (int i = 0; i < Names.Length; i++)
+                if (Names[i] == name) return true;
+            return false;
+        }
+    }
+
     // What the other screen plays for a hit. A knife is the knife scene. A killing
     // head shot is the pop. Anything else is the shot's own flinch.
     public static class HitPlay

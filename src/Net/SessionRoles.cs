@@ -192,11 +192,11 @@ namespace RDR2Coop.Net
 
         public static bool CanDraw(int bank, int cents) => cents > 0 && bank >= cents;
 
-        // express, split point, or incendiary. Anything else is not a pamphlet we share.
+        // express, split point, incendiary, or small game. Anything else is not a pamphlet we share.
         public static string Pamphlet(string name)
         {
             name = (name ?? "").Trim().ToLowerInvariant();
-            if (name == "express" || name == "split" || name == "incendiary") return name;
+            if (name == "express" || name == "split" || name == "incendiary" || name == "small") return name;
             return null;
         }
     }

@@ -464,7 +464,7 @@ namespace RDR2Coop.Mod
             if (w.StartsWith("pamphlet "))
             {
                 string name = SessionWeek.Pamphlet(w.Substring(9));
-                if (name == null) { CoopScript.Say("Co-op: express, split, or incendiary."); return true; }
+                if (name == null) { CoopScript.Say("Co-op: express, split, incendiary, or small."); return true; }
                 if (_pamphlet == name) { CoopScript.Say("Co-op: the posse already knows " + name + "."); return true; }
                 _pamphlet = name;
                 link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, "pamphlet " + name);

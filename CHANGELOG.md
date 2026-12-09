@@ -3,6 +3,11 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.42 - protocol 13
+
+- The ammo in the gun you are holding is the ammo in the stand-in's gun, when that gun can take it. A story hold does not change it. /pamphlet small is a small-game pamphlet, with express, split, and incendiary.
+- A throwing knife or a tomahawk leaves the hand as a shot, the same way a bullet does. The windup stays the aim.
+
 ## 0.9.1-beta.41 - protocol 13
 
 - /lead walks the horse you already have, and the copy leads the horse already beside the stand-in. Nothing is spawned. A story ride keeps its own lead.

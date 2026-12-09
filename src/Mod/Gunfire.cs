@@ -36,6 +36,23 @@ namespace RDR2Coop.Mod
 
         // Fires at most one queued bullet this tick. A quiet hold drops the queue:
         // that tick does not shoot.
+        static uint[] _thrown;
+
+        // A throwing knife or a tomahawk. The names are the game's. A miss is just not a throw.
+        public static bool Thrown(uint weapon)
+        {
+            if (weapon == 0) return false;
+            if (_thrown == null)
+            {
+                _thrown = new uint[ThrowShare.Names.Length];
+                for (int i = 0; i < _thrown.Length; i++)
+                    _thrown[i] = MISC.GET_HASH_KEY(ThrowShare.Names[i]);
+            }
+            for (int i = 0; i < _thrown.Length; i++)
+                if (_thrown[i] == weapon) return true;
+            return false;
+        }
+
         public void Tick(int ped, uint weapon, Vector3 target, float spread, long now)
         {
             if (_pending <= 0 || now < _nextMs || !Peds.Exists(ped)) return;

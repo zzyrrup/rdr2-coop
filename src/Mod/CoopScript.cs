@@ -1990,6 +1990,7 @@ namespace RDR2Coop.Mod
                 s.Weapon = WeaponInHand(me.Handle);
                 NoteGunFell(me, s.Weapon);
                 NoteFuse(s.Weapon);
+                NoteAmmo(me.Handle, s.Weapon);
                 AimSender.Capture(ref s, horse != null && horse.Exists() ? horse.Handle : 0);
                 try
                 {
@@ -2111,7 +2112,7 @@ namespace RDR2Coop.Mod
             else if (!rag && !fall) _carriedGun = false;
         }
 
-        uint _dynamite;
+        uint _dynamite, _ammo;
 
         // The cook-off, said once when the stick comes out. The throw is still the explosion notice.
         void NoteFuse(uint weapon)
@@ -2123,6 +2124,20 @@ namespace RDR2Coop.Mod
             _fuse = true;
             _link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, "fuse");
             Say("Co-op: the fuse is lit.");
+        }
+
+        // The ammo type in the gun they are holding. Said when it changes, not every tick.
+        void NoteAmmo(int ped, uint weapon)
+        {
+            if (ped == 0 || weapon == 0 || LassoThrow.IsLasso(weapon) || _link == null) return;
+            if (MissionProbe.StoryMission || MissionProbe.EntityHold || MissionProbe.InMissionScene
+                || MissionProbe.ReleaseTick || MissionProbe.WeaponQuiet) return;
+            uint ammo = 0;
+            try { ammo = WEAPON.GET_PED_AMMO_TYPE_FROM_WEAPON(ped, weapon); }
+            catch (Exception) { return; }
+            if (ammo == 0 || ammo == _ammo) return;
+            _ammo = ammo;
+            _link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, AmmoShare.Line(ammo));
         }
 
         static byte ClipNow(int ped, uint gun)

@@ -142,6 +142,34 @@ namespace RDR2Coop.Net
         }
     }
 
+    // The ammo in the gun, as the game names it. 0 is not a type.
+    public static class AmmoShare
+    {
+        public static string Line(uint hash) => "ammo " + hash.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+        public static bool Read(string text, out uint hash)
+        {
+            hash = 0;
+            if (string.IsNullOrEmpty(text) || !text.StartsWith("ammo ")) return false;
+            return uint.TryParse(text.Substring(5), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out hash) && hash != 0;
+        }
+    }
+
+    public static class AmmoHeard
+    {
+        public static byte Who;
+        public static uint Hash;
+
+        public static void Hear(byte who, uint hash)
+        {
+            if (who == 0 || hash == 0) return;
+            Who = who;
+            Hash = hash;
+        }
+
+        public static bool For(byte who) => who != 0 && who == Who && Hash != 0;
+    }
+
     // A hat or a gun on the ground. It stays at that spot until someone stands on it.
     public static class DropStay
     {

@@ -2312,7 +2312,9 @@ static class NetTests
         Check(SessionWeek.NazarTown(0) == "Valentine" && SessionWeek.NazarTown(7) == "Rhodes" && SessionWeek.KnownTown("valentine", out _), "Madam Nazar stays in one town all week");
         Check(SessionWeek.Spray(8) && !SessionWeek.Spray(7) && SessionWeek.Rank(6) == 2 && SessionWeek.Rank(2) == 0, "eight animals is a spray, and three jobs is a rank");
         Check(SessionWeek.Apply(0, 500) == 500 && SessionWeek.CanDraw(500, 200) && SessionWeek.Apply(500, -200) == 300 && !SessionWeek.CanDraw(100, 200), "the posse bank takes a deposit and a draw");
-        Check(SessionWeek.Pamphlet("Express") == "express" && SessionWeek.Pamphlet("dynamite") == null, "a pamphlet is express, split, or incendiary");
+        Check(SessionWeek.Pamphlet("Express") == "express" && SessionWeek.Pamphlet("small") == "small" && SessionWeek.Pamphlet("dynamite") == null, "a pamphlet is express, split, incendiary, or small");
+        Check(AmmoShare.Read(AmmoShare.Line(99), out uint ammo) && ammo == 99 && !AmmoShare.Read("ammo 0", out _) && !AmmoShare.Read("ammo no", out _), "an ammo type is the game's own hash");
+        Check(ThrowShare.Named("WEAPON_THROWN_TOMAHAWK") && ThrowShare.Named("WEAPON_THROWN_THROWING_KNIVES") && !ThrowShare.Named("WEAPON_REVOLVER"), "a knife and a tomahawk are throws");
         string school = FishSchool.Line(12.2f, -4f, 8f);
         Check(FishSchool.Read(school, out var schoolAt) && schoolAt.X == 12.2f && schoolAt.Y == -4f && !FishSchool.Read("school far", out _), "a school of fish is one spot");
         Check(FishSchool.Step(6.4f) == 6 && FishSchool.Step(0.4f) == 0 && FishSchool.Step(80f) == 0, "a saddle stride counts, a teleport does not");
