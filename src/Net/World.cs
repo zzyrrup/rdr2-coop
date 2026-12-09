@@ -344,6 +344,23 @@ namespace RDR2Coop.Net
         }
     }
 
+    // A knocked-off hat is fewer pieces. That rebuild waits less than a whole outfit change.
+    public static class LookPace
+    {
+        public static int WaitMs(int had, int have) => have < had ? 400 : 5000;
+    }
+
+    // A herd that is already running keeps its pace. One that has only turned takes the owner's heading.
+    public static class HerdRun
+    {
+        public static Vec3 Run(Vec3 velocity, float headingDeg, bool fleeing)
+        {
+            if (!fleeing || velocity.Length >= 1f) return velocity;
+            double r = headingDeg * Math.PI / 180.0;
+            return new Vec3((float)Math.Sin(r) * 3f, (float)Math.Cos(r) * 3f, velocity.Z);
+        }
+    }
+
     // When to send our look: the first time, when it has changed and held for two looks in a
     // row, and now and then for late joiners. A look that reads differently every time (some
     // outfits do) is never sent twice a second: every send makes the others rebuild the

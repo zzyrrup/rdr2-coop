@@ -167,7 +167,15 @@ namespace RDR2Coop.Mod
             if (s.Scenario == 0 && act.Scenario == 0) return false;   // the usual case, and players before 0.8.0
             if (now - act.Ms < 500) return act.Scenario != 0;         // two changes a second at most, however their game flickers
             var at = CoopScript.ToGame(s.Position);
-            uint want = EmoteRules.Want(s.Scenario, s.Velocity.Length, Peds.Position(ped).DistanceTo(at));
+            bool spot = false;
+            try
+            {
+                int me = PLAYER.PLAYER_PED_ID();
+                uint mine = Ours(me, now);
+                if (mine != 0 && mine == s.Scenario && Peds.Exists(me) && Peds.Position(me).DistanceTo(at) < 1.5f) spot = true;
+            }
+            catch (System.Exception) { }
+            uint want = EmoteRules.Want(s.Scenario, s.Velocity.Length, Peds.Position(ped).DistanceTo(at), spot);
             if (want == act.Scenario) return want != 0;
             if (act.Scenario != 0) TASK.CLEAR_PED_TASKS(ped, false, false);   // stand up
             act.Scenario = want;

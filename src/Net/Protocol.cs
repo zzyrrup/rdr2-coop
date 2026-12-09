@@ -230,6 +230,8 @@ namespace RDR2Coop.Net
         public uint Offhand;
         // Sent after the offhand gun. 0 = the aim is only a point, or an older packet. The person that point belongs to.
         public ushort AimEntity;
+        // Sent after the aimed person. 0 = an empty clip, or an older packet. 255 = not a gun.
+        public byte Clip;
 
         public bool Mounted => (Flags & StateFlags.Mounted) != 0;
         public bool Dead => (Flags & StateFlags.Dead) != 0;
@@ -665,6 +667,7 @@ namespace RDR2Coop.Net
             w.Write((byte)(((uint)s.Pose & (uint)PoseFlags.CoverLeft) != 0 ? 1 : 0));
             w.Write(s.Offhand);
             w.Write(s.AimEntity);
+            w.Write(s.Clip);
         }
 
         static PlayerState ReadState(BinaryReader r)
@@ -707,6 +710,7 @@ namespace RDR2Coop.Net
                 if (r.BaseStream.Length - r.BaseStream.Position >= 1 && r.ReadByte() != 0) s.Pose |= PoseFlags.CoverLeft;
                 if (r.BaseStream.Length - r.BaseStream.Position >= 4) s.Offhand = r.ReadUInt32();   // absent before the offhand gun
                 if (r.BaseStream.Length - r.BaseStream.Position >= 2) s.AimEntity = r.ReadUInt16();   // absent before the aimed person
+                if (r.BaseStream.Length - r.BaseStream.Position >= 1) s.Clip = r.ReadByte();         // absent before the clip count
             }
             return s;
         }

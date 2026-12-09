@@ -3,6 +3,13 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.31 - protocol 13
+
+- A horse that rears, goes down, or bolts plays that rear on the copy's horse. No second horse is spawned, and the actions that throw a rider stay off.
+- A hat that comes off is fewer pieces of the look. The copy loses it sooner than a whole outfit change. Clothes are still not rebuilt on a loop or while the rebuild would freeze the pose.
+- The copy's gun shows the same rounds left in the clip while the one reload task runs. The shotgun and dual-wield times are unchanged.
+- A chair, hitch, or lean the player is already using is not taken by the stand-in. A herd that has only turned runs on the owner's heading. While the host is wanted, a change of law region is the name both screens keep for /heat.
+
 ## 0.9.1-beta.30 - protocol 13
 
 - The person you are aiming at travels with the aim point. The copy aims at that body while it is on their screen. An older packet with no id still aims at the point.

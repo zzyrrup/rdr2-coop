@@ -16,6 +16,7 @@ namespace RDR2Coop.Mod
         public int DragVictim => _dragVictim;
         public bool Lassoing { get; set; }
         public int HorseHandle => _horse;
+        public byte Who;
         public bool HasWaitingHorse => !_wasMounted && Peds.Exists(_horse);   // their horse stands where they got off
         public uint HorseModel => _horseModel;
         int _ped;
@@ -243,7 +244,7 @@ namespace RDR2Coop.Mod
             }
         }
 
-        long _lastRagdollMs, _upperUntil, _horseCallMs;
+        long _lastRagdollMs, _upperUntil, _horseCallMs, _spookMs;
         readonly Stance _stance = new Stance();   // their crouch, jumps, climbs and falls ([Visuals] Stance)
         readonly Emotes.Act _act = new Emotes.Act();   // the scenario it plays for its player
 
@@ -421,6 +422,7 @@ namespace RDR2Coop.Mod
                 Dismount(true, now);   // the get-off, on this screen
                 if (_dismounting || (_offMs != 0 && now - _offMs < 2800)) return;
             }
+            ShowSpook(now);
             if ((s.Pose & PoseFlags.Skinning) != 0 && ShowSkin(s, now)) return;
             if ((s.Pose & PoseFlags.Dragging) != 0)
             {
@@ -668,8 +670,8 @@ namespace RDR2Coop.Mod
             return false;
         }
 
-        // Their reload, on this screen. The clip is emptied so the game plays the whole
-        // animation. A walk keeps the body's pace. A new path task would cut the hands off.
+        // Their reload, on this screen. The clip shows the rounds they had, then one reload
+        // task plays. A walk keeps the body's pace. A new path task would cut the hands off.
         bool ShowReload(PlayerState s, long now)
         {
             if (ReloadQuiet()) return _reloading && now - _reloadMs < _reloadHold;
@@ -684,9 +686,10 @@ namespace RDR2Coop.Mod
                     if (!_reloadRetried && now - _reloadMs > 280 && !PED.IS_PED_RELOADING(_ped))
                     {
                         _reloadRetried = true;
-                        Peds.StartReload(_ped, gun);
+                        Peds.StartReload(_ped, gun, s.Clip);
                         if (s.Offhand != 0 && s.Offhand != gun) Peds.EmptyClip(_ped, s.Offhand);
                     }
+                    MatchClip(s, gun, now);
                     GlideReload(s);
                     return true;
                 }
@@ -697,16 +700,46 @@ namespace RDR2Coop.Mod
             try
             {
                 if (!WEAPON.IS_WEAPON_A_GUN(gun) || WEAPON.IS_WEAPON_BOW(gun)) return false;
-                Peds.StartReload(_ped, gun);
+                Peds.StartReload(_ped, gun, s.Clip);
                 if (s.Offhand != 0 && s.Offhand != gun) Peds.EmptyClip(_ped, s.Offhand);
             }
             catch (System.Exception) { return false; }
             _reloading = true;
             _reloadRetried = false;
+            _clipShown = s.Clip;
+            _clipMs = now;
             _reloadMs = now;
             _reloadHold = DualWield.ReloadMs(Peds.ReloadKind(gun), s.Offhand != 0);
             GlideReload(s);
             return true;
+        }
+
+        // Their horse rears on the one already beside the stand-in. The steer waits out the rear.
+        bool ShowSpook(long now)
+        {
+            if (!HorseSpook.Live(Who, now) || !Peds.Exists(_horse)) return false;
+            if (MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet
+                || MissionProbe.InMissionScene || MissionProbe.ReleaseTick || MissionProbe.WeaponQuiet) return false;
+            if (now - _spookMs >= 3000)
+            {
+                _spookMs = now;
+                try { TASK.TASK_HORSE_ACTION(_horse, HorseSpook.Rear, 0, 0); }
+                catch (System.Exception) { }
+            }
+            return true;
+        }
+
+        byte _clipShown = 255;
+        long _clipMs;
+
+        // Shells going in, on the same reload. The task is not started again for the count.
+        void MatchClip(PlayerState s, uint gun, long now)
+        {
+            if (s.Clip == 255 || s.Clip == _clipShown || now - _reloadMs < 500 || now - _clipMs < 800) return;
+            _clipShown = s.Clip;
+            _clipMs = now;
+            try { Peds.ShowClip(_ped, gun, s.Clip); }
+            catch (System.Exception) { }
         }
 
         // The reload stays on the hands. The body keeps their pace, without a new walk task.
@@ -850,6 +883,7 @@ namespace RDR2Coop.Mod
                 }
                 CoopScript.Log($"ride double: our player {(carrying ? "sits behind" : "left")} a partner's stand-in (steer {CarrySteer}{(CarryGroup ? ", in our group" : "")})");
             }
+            if (ShowSpook(now)) { _lastTaskMs = 0; _horseStanding = false; return; }
             if (carrying && (CarrySteer == "none" || CarrySteer == "rider"))
             {
                 if ((s.Pose & PoseFlags.Dragging) != 0)

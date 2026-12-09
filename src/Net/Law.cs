@@ -113,6 +113,18 @@ namespace RDR2Coop.Net
                 default: return null;
             }
         }
+
+        // "place Valentine" from the host. Anything else is not a region line.
+        public static bool Place(string text, out string name)
+        {
+            name = null;
+            if (text == null || !text.StartsWith("place ")) return false;
+            name = text.Substring(6).Trim();
+            if (name.Length < 2 || name.Length > 40) return false;
+            foreach (char c in name)
+                if (c < ' ' || c > '~') return false;
+            return true;
+        }
     }
 
     // NoticeKind.Law text: "<crime hex> <x> <y> <z>" (where it happened), from the

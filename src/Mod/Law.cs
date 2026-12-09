@@ -252,7 +252,8 @@ namespace RDR2Coop.Mod
             try
             {
                 string place = LawRegions.Name(LAW._0x148E7AC8141C9E64(PLAYER.PLAYER_ID()));
-                if (place != null) SessionLife.RememberPlace(place);
+                if (place != null && link != null && link.IAmHost && SessionLife.RememberPlace(place))
+                    link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, "place " + place);
             }
             catch (Exception) { }
             if (link != null)

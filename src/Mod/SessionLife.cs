@@ -85,7 +85,7 @@ namespace RDR2Coop.Mod
             link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, Field(Peds.Position(aimed)));
         }
 
-        public static bool Take(string text, long now)
+        public static bool Take(string text, long now, byte from = 0)
         {
             if (RolePlay.Take(text, now)) return true;
             if (text == "ready")
@@ -94,6 +94,8 @@ namespace RDR2Coop.Mod
                 return true;
             }
             if (text == "order stay") { CoopScript.Say("Co-op: they said to hold here."); return true; }
+            if (text == "spook") { HorseSpook.Hear(from, now); return true; }
+            if (LawRegions.Place(text, out string placeName)) { RememberPlace(placeName); return true; }
             if (text == "order mount") { CoopScript.Say("Co-op: they said to get on the horse."); return true; }
             if (text != null && text.StartsWith("claim "))
             {
@@ -341,9 +343,11 @@ namespace RDR2Coop.Mod
             if (!string.IsNullOrEmpty(name)) _heat = name;
         }
 
-        public static void RememberPlace(string place)
+        public static bool RememberPlace(string place)
         {
-            if (!string.IsNullOrEmpty(place)) _place = place;
+            if (string.IsNullOrEmpty(place) || place == _place) return false;
+            _place = place;
+            return true;
         }
 
         public static void Bleed(ServerLink link, int seconds, long now)

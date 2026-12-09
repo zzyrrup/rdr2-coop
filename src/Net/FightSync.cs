@@ -194,4 +194,19 @@ namespace RDR2Coop.Net
 
         public static int ReloadMs(bool dual) => ReloadMs(Sidearm, dual);
     }
+
+    // Rounds left in the clip, on the end of player state. 255 means the packet
+    // did not say, and the reload still starts from an empty gun.
+    public static class ClipSync
+    {
+        public const int Unknown = 255;
+
+        public static int Rounds(int sent, int max)
+        {
+            if (sent < 0 || sent >= Unknown) return 0;
+            if (max < 1) max = 1;
+            if (sent > max) return max;
+            return sent;
+        }
+    }
 }

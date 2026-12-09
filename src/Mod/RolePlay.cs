@@ -59,6 +59,7 @@ namespace RDR2Coop.Mod
                 if (!_defenseNoted) { _defenseNoted = true; CoopScript.Say("Co-op: defensive is off."); }
             }
             WatchHorse(link);
+            WatchSpook(link, ped, now);
             WatchKings(link, ped, now);
             if (link == null || _wrestleUntil == 0 || MissionProbe.StoryMission) return;
             if (_interact == 0) _interact = MISC.GET_HASH_KEY("INPUT_CONTEXT_A");
@@ -422,6 +423,30 @@ namespace RDR2Coop.Mod
             }
             catch (Exception) { }
             return null;
+        }
+
+        static long _spookMs;
+
+        static void WatchSpook(ServerLink link, int ped, long now)
+        {
+            if (link == null || ped == 0 || now - _spookMs < 4000) return;
+            if (MissionProbe.StoryMission || MissionProbe.InMissionScene || MissionProbe.EntityHold
+                || MissionProbe.HostQuiet || MissionProbe.ReleaseTick) return;
+            int horse = 0;
+            bool rag = false, writhe = false, flee = false;
+            try
+            {
+                if (!PED.IS_PED_ON_MOUNT(ped)) return;
+                horse = PED.GET_MOUNT(ped);
+                if (horse == 0) return;
+                rag = PED.IS_PED_RAGDOLL(horse);
+                writhe = TASK.IS_PED_IN_WRITHE(horse);
+                flee = PED.IS_PED_FLEEING(horse);
+            }
+            catch (Exception) { return; }
+            if (HorseSpook.Action(rag, writhe, flee) == 0) return;
+            _spookMs = now;
+            link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, "spook");
         }
 
         static void WatchHorse(ServerLink link)

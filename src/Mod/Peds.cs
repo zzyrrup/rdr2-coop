@@ -310,7 +310,7 @@ namespace RDR2Coop.Mod
 
         // A reload the other screen can see. Infinite ammo makes the task do nothing,
         // so the clip is emptied first and the game's own reload is started once.
-        public static void StartReload(int ped, uint gun)
+        public static void StartReload(int ped, uint gun, int rounds = 0)
         {
             if (ped == 0 || gun == 0 || LassoThrow.IsLasso(gun)) return;
             try
@@ -319,7 +319,7 @@ namespace RDR2Coop.Mod
                 if (!WEAPON.HAS_PED_GOT_WEAPON(ped, gun, 0, false))
                     WEAPON.GIVE_WEAPON_TO_PED(ped, gun, 12, false, true, 0, false, 0.5f, 1f, 0, false, 0f, false);
                 WEAPON.SET_CURRENT_PED_WEAPON(ped, gun, false, 0, false, false);
-                EmptyClip(ped, gun);
+                ShowClip(ped, gun, rounds);
                 PED.SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(ped, false);
                 TASK.TASK_RELOAD_WEAPON(ped, true);
                 WEAPON._MAKE_PED_RELOAD(ped);
@@ -327,13 +327,16 @@ namespace RDR2Coop.Mod
             catch (System.Exception) { }
         }
 
-        public static void EmptyClip(int ped, uint gun)
+        public static void EmptyClip(int ped, uint gun) => ShowClip(ped, gun, 0);
+
+        public static void ShowClip(int ped, uint gun, int rounds)
         {
             WEAPON.SET_PED_INFINITE_AMMO(ped, false, gun);
             int clip = WEAPON.GET_MAX_AMMO_IN_CLIP(ped, gun, true);
             if (clip < 1) clip = 6;
+            int show = ClipSync.Rounds(rounds, clip);
             WEAPON.SET_PED_AMMO(ped, gun, clip);
-            WEAPON.SET_AMMO_IN_CLIP(ped, gun, 0);
+            WEAPON.SET_AMMO_IN_CLIP(ped, gun, show);
         }
 
         public static int ReloadKind(uint gun)

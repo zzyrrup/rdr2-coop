@@ -2297,6 +2297,9 @@ static class NetTests
         Check(HorseYard.Keep(3) == 4 && HorseYard.Keep(4) == 4 && HorseYard.Covers(true, true) && !HorseYard.Covers(false, true), "the book holds four and a paid death is covered");
         Check(HorseYard.PremiumCents == 500 && HorseYard.CoverCents == 2000, "insurance is five dollars and pays twenty");
         Check(SeatShare.Taken(4, 0, 4, 0) && !SeatShare.Taken(4, 1, 4, 0) && !SeatShare.Taken(0, -1, 0, -1), "a seat someone already has stays theirs");
+        Check(HorseSpook.Action(true, false, false) == 1 && HorseSpook.Action(false, true, false) == 1 && HorseSpook.Action(false, false, false) == 0, "a spook is a rear on the horse already there");
+        Check(ClipSync.Rounds(4, 6) == 4 && ClipSync.Rounds(255, 6) == 0 && ClipSync.Rounds(9, 6) == 6, "the clip shows the rounds that were sent");
+        Check(LookPace.WaitMs(12, 11) == 400 && LookPace.WaitMs(12, 12) == 5000, "a hat that comes off is put on the copy sooner than a whole outfit");
         Check(CampLife.DefenseOn(1000, 1000 + CampLife.DefenseMs - 1) && !CampLife.DefenseOn(1000, 1000 + CampLife.DefenseMs), "defensive lasts two minutes");
         Check(CampLife.Kings(1, 0) == 1 && CampLife.Kings(0, 1) == -1 && CampLife.Kings(1, 1) == 0, "the rider who stays mounted wins");
         Check(CampLife.Honor(1, 1) == 1 && CampLife.Honor(-1, -1) == -1 && CampLife.Honor(1, -1) == 0, "honor needs both votes");
@@ -2311,6 +2314,10 @@ static class NetTests
         Check(EmoteRules.Want(0xFEA62BA1, 1.4f, 0.4f) == 0, "they walk off: stands up");
         Check(EmoteRules.Want(0xFEA62BA1, 0f, 5f) == 0, "still on its way to them: walks there first");
         Check(EmoteRules.Want(0, 0f, 0f) == 0, "no scenario (or a player before 0.8.0): nothing");
+        Check(EmoteRules.Want(0xFEA62BA1, 0f, 0.4f, true) == 0, "a chair someone is using stays theirs");
+        var herd = HerdRun.Run(new Vec3(0, 0, 0), 0f, true);
+        Check(herd.Y > 2f && herd.X == 0f, "a herd that has turned runs the owner's heading");
+        Check(HerdRun.Run(new Vec3(4, 0, 0), 90f, true).X == 4f, "a herd already running keeps that pace");
         Check(CampPlay.Hash("CRIME_MURDER") == LawRules.Murder, "the camp hash is the game's joaat");
         Check(CampPlay.OnGround(CampPlay.Hash("WORLD_CAMP_FIRE_SIT_GROUND")), "a campfire sit plays on the ground");
         Check(CampPlay.OnGround(CampPlay.Hash("WORLD_HUMAN_SLEEP_GROUND_ARM")), "sleeping on the ground is a camp act");
@@ -2351,6 +2358,7 @@ static class NetTests
             Wanted = 40,
             Offhand = 0x169F59F7,
             AimEntity = 77,
+            Clip = 4,
         };
         var bytes = Protocol.State(s);
         var p = Protocol.Read(bytes, bytes.Length);
@@ -2370,21 +2378,23 @@ static class NetTests
         Check(r.HorseHealth == PossePlay.HorseVitals.Pack(0.5f) && r.HorseStamina == PossePlay.HorseVitals.Pack(1f)
               && PossePlay.HorseVitals.Core(r.HorseHealth) > 0 && PossePlay.HorseVitals.Core(r.HorseStamina) == 100, "horse health and stamina");
         Check(r.Wanted == 40 && r.WantedKnown, "wanted score");
-        Check(r.Offhand == 0x169F59F7 && r.AimEntity == 77, "left-hand gun and the person in the sights");
+        Check(r.Offhand == 0x169F59F7 && r.AimEntity == 77 && r.Clip == 4, "left-hand gun, the person in the sights, and the rounds left");
         Check(PossePlay.HorseVitals.Pack(0f) == 1 && PossePlay.HorseVitals.Core(0) == 0, "an empty bar is sent, an old packet is not");
-        var noAim = Protocol.Read(bytes, bytes.Length - 2);
-        Check(noAim != null && noAim.State.Offhand == 0x169F59F7 && noAim.State.AimEntity == 0, "a state without the aimed person leaves that id empty");
-        var noOffhand = Protocol.Read(bytes, bytes.Length - 6);
+        var noClip = Protocol.Read(bytes, bytes.Length - 1);
+        Check(noClip != null && noClip.State.AimEntity == 77 && noClip.State.Clip == 0, "a state without the clip count leaves it empty");
+        var noAim = Protocol.Read(bytes, bytes.Length - 3);
+        Check(noAim != null && noAim.State.Offhand == 0x169F59F7 && noAim.State.AimEntity == 0 && noAim.State.Clip == 0, "a state without the aimed person leaves that id empty");
+        var noOffhand = Protocol.Read(bytes, bytes.Length - 7);
         Check(noOffhand != null && noOffhand.State.Wanted == 40 && noOffhand.State.WantedKnown && noOffhand.State.Offhand == 0 && noOffhand.State.AimEntity == 0, "a state without the offhand gun leaves it empty");
-        var noWanted = Protocol.Read(bytes, bytes.Length - 8);
+        var noWanted = Protocol.Read(bytes, bytes.Length - 9);
         Check(noWanted != null && noWanted.State.HorseStamina == PossePlay.HorseVitals.Pack(1f) && noWanted.State.Wanted == 0 && !noWanted.State.WantedKnown && noWanted.State.Offhand == 0, "a state without the wanted byte leaves it clear");
-        var noHorse = Protocol.Read(bytes, bytes.Length - 10);
+        var noHorse = Protocol.Read(bytes, bytes.Length - 11);
         Check(noHorse != null && noHorse.State.Drunk == 128 && noHorse.State.HorseHealth == 0 && noHorse.State.HorseStamina == 0 && noHorse.State.Wanted == 0, "a state without the horse cores reads them as 0");
-        var noDrunk = Protocol.Read(bytes, bytes.Length - 11);   // the packet from before the drunk byte
+        var noDrunk = Protocol.Read(bytes, bytes.Length - 12);   // the packet from before the drunk byte
         Check(noDrunk != null && noDrunk.State.Honor == HonorTag.Pack(6) && noDrunk.State.Drunk == 0, "a state without drunk reads it as 0");
-        var noHonor = Protocol.Read(bytes, bytes.Length - 12);   // the packet from before the honor byte
+        var noHonor = Protocol.Read(bytes, bytes.Length - 13);   // the packet from before the honor byte
         Check(noHonor != null && noHonor.State.VehicleOwner == 2 && noHonor.State.Honor == 0, "a state without honor reads it as 0");
-        var v080 = Protocol.Read(bytes, bytes.Length - 13);   // a 0.8.0 - 0.9.0-beta.8 state: no vehicle owner on the end
+        var v080 = Protocol.Read(bytes, bytes.Length - 14);   // a 0.8.0 - 0.9.0-beta.8 state: no vehicle owner on the end
         var cover = s;
         cover.Pose = PoseFlags.Cover | PoseFlags.CoverLeft | PoseFlags.Aiming;
         var coverBytes = Protocol.State(cover);
@@ -2392,10 +2402,10 @@ static class NetTests
         Check(v080 != null && v080.State.RidingWith == 3 && v080.State.VehicleOwner == 0, "a state without the vehicle owner reads it as 0");
         Near(r.AimAt.Z, 120.5f, "aim point");
         // A state from 0.7.1 (weapon, no pose block) reads with default poses.
-        var v071 = Protocol.Read(bytes, bytes.Length - 41);
+        var v071 = Protocol.Read(bytes, bytes.Length - 42);
         Check(v071 != null && v071.State.Weapon == 0x169F59F7 && v071.State.Pose == PoseFlags.None && v071.State.Carrying == 0 && v071.State.Offhand == 0, "0.7.1 state");
         // A state from before 0.7.1 (no weapon on the end) still reads, with empty hands.
-        var old = Protocol.Read(bytes, bytes.Length - 41 - 4);
+        var old = Protocol.Read(bytes, bytes.Length - 42 - 4);
         Check(old != null && old.State.Seq == 42 && old.State.Weapon == 0 && old.State.Offhand == 0, "old state without the weapon");
     }
 
@@ -2403,7 +2413,7 @@ static class NetTests
     {
         Check(Protocol.Read(new byte[] { 1, 2, 3, 4, 5, 6 }, 6) == null, "bad magic");
         var bytes = Protocol.State(At(1, 5));
-        Check(Protocol.Read(bytes, bytes.Length - 4 - 30 - 4 - 3 - 2 - 1 - 2) == null, "truncated state");   // into the fields every version sends (the weapon, the offhand, and the aimed person on the end are optional)
+        Check(Protocol.Read(bytes, bytes.Length - 4 - 30 - 4 - 3 - 2 - 1 - 2 - 1) == null, "truncated state");   // into the fields every version sends (the weapon, the offhand, the aimed person, and the clip on the end are optional)
         var hello = Protocol.Hello("Alice", false);
         Check(Protocol.Read(hello, hello.Length - 2) == null, "truncated name");
         var bad = (byte[])hello.Clone();
@@ -4684,6 +4694,7 @@ static class NetTests
         Check(LawDispatch.Near < LawDispatch.Ideal && LawDispatch.Ideal < LawDispatch.Far, "riders spawn out of arm's reach and inside a short ride");
         Check(LawDispatch.BribeCents(0) == 500 && LawDispatch.BribeCents(40) == 1000 && LawDispatch.BribeCents(10000) == 10000, "a bribe is a quarter of the poster, at least five dollars, and at most a hundred");
         Check(LawRegions.Name(0xA7A3F0C3) == "Valentine" && LawRegions.Name(0x5CF7C268) == "Saint Denis" && LawRegions.Name(1) == null, "a law region is a place");
+        Check(LawRegions.Place("place Valentine", out string region) && region == "Valentine" && !LawRegions.Place("place ", out _), "the host's region is the name both screens keep");
         Check(LawRules.Name(LawRules.Murder) != null && LawRules.Name(Joaat("CRIME_ASSAULT")) == null, "only the passed-on crimes have names");
     }
 

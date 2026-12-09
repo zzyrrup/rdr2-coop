@@ -42,6 +42,7 @@ namespace RDR2Coop.Net
     {
         // The scenario a stand-in plays: its player's, while they stand still and it is with them
         // (walking up to them first, standing up when they walk off). 0 = none.
-        public static uint Want(uint scenario, float speed, float gap) => speed <= 0.6f && gap < 3f ? scenario : 0;
+        public static uint Want(uint scenario, float speed, float gap, bool spotTaken = false) =>
+            spotTaken || speed > 0.6f || gap >= 3f ? 0 : scenario;
     }
 }

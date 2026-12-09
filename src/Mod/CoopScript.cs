@@ -39,6 +39,7 @@ namespace RDR2Coop.Mod
             public long LookAppliedMs = long.MinValue / 2;   // "long ago": now - long.MinValue overflows to a negative and the clothes never went on
             public bool HasLook;
             public uint AppliedLook;
+            public int AppliedTags;
             public uint AppliedWeapon;     // the weapon their puppet holds
             public uint AppliedOffhand;    // the left-hand gun, 0 = one gun
             public long WeaponTryMs, WeaponWaitSince = -1;
@@ -554,7 +555,7 @@ namespace RDR2Coop.Mod
                 if (n.Kind == NoticeKind.Chat) { _chat.OnNotice(from, n, _link, _clock.ElapsedMilliseconds); return; }
                 if (n.Kind == NoticeKind.Atmosphere && n.Text == "parley") { PlayerTruce.Start(); Say("Co-op: hold fire for 60 seconds"); return; }
                 if (n.Kind == NoticeKind.Atmosphere && PartyLines.ReadCores(n.Text, out string cores)) { _partyList.Note(from, cores); return; }
-                if (n.Kind == NoticeKind.Atmosphere && SessionLife.Take(n.Text, _clock.ElapsedMilliseconds)) return;
+                if (n.Kind == NoticeKind.Atmosphere && SessionLife.Take(n.Text, _clock.ElapsedMilliseconds, from)) return;
                 if (n.Kind == NoticeKind.Atmosphere && n.Text != null && n.Text.StartsWith("rdo ")) { _feel.OnNotice(from, n.Text, _link); return; }
                 if (n.Kind == NoticeKind.Clock) { if (from == _link.HostId && !_link.IAmHost) _env.OnClock(n.Text, _owner == _link.HostId); return; }
                 if (n.Kind == NoticeKind.Waypoint) { _waypoints.OnNotice(from, n.Text, _link); return; }
@@ -1301,6 +1302,7 @@ namespace RDR2Coop.Mod
                     r.Puppet?.Delete();
                     r.Puppet = Puppet.Spawn(st.PedModel, ENTITY.GET_ENTITY_MODEL(me.Handle), ToGame(st.Position), st.Heading, _link.NameOf(kv.Key));
                     r.AppliedLook = 0;
+                    r.AppliedTags = 0;
                     r.AppliedWeapon = 0;
                     r.AppliedOffhand = 0;
                     if (r.Puppet == null) continue;   // model still streaming; try next tick
@@ -1314,7 +1316,8 @@ namespace RDR2Coop.Mod
                 // every 8 s, so the stand-in froze in a T-pose on a loop, and a rider came off.
                 bool ridingNow = r.HasLast && (r.Last.Flags & StateFlags.Mounted) != 0;
                 bool wornAgain = r.HasLook && (r.Look.Signature() != r.AppliedLook || (!ridingNow && now - r.LookAppliedMs > 60000));
-                if (!wornHeld && wornAgain && r.Look.Model == r.Puppet.PedModel && now - r.LookAppliedMs > 5000)
+                int pieceWait = LookPace.WaitMs(r.AppliedTags, r.Look.Tags == null ? 0 : r.Look.Tags.Count);
+                if (!wornHeld && wornAgain && r.Look.Model == r.Puppet.PedModel && now - r.LookAppliedMs > pieceWait)
                 {
                     Trace($"puppet {kv.Key}: look");
                     Looks.Apply(r.Puppet.Handle, r.Look);
@@ -1322,6 +1325,7 @@ namespace RDR2Coop.Mod
                         && !MissionProbe.EntityHold && !MissionProbe.RestartHold && !MissionProbe.HostQuiet && !MissionProbe.InMissionScene)
                         PED._SET_PED_CROUCH_MOVEMENT(r.Puppet.Handle, true, 0, false);   // a rebuild stands them up
                     r.AppliedLook = r.Look.Signature();
+                    r.AppliedTags = r.Look.Tags == null ? 0 : r.Look.Tags.Count;
                     r.LookAppliedMs = now;
                     Log($"{_link.NameOf(kv.Key)}'s look applied ({r.Look.Tags.Count} pieces)");
                 }
@@ -1393,6 +1397,7 @@ namespace RDR2Coop.Mod
                     }
                 }
                 Activities.ShowFire(r.Puppet, st, ref r.Fire);
+                r.Puppet.Who = kv.Key;
                 if (missingCarriage && !hold)
                 {
                     var beside = Peds.Position(vehicle);
@@ -1932,6 +1937,7 @@ namespace RDR2Coop.Mod
                 s.Shots = _sentState.Shots;
                 s.AimAt = _sentState.AimAt;
                 s.AimEntity = _sentState.AimEntity;
+                s.Clip = _sentState.Clip;
                 s.Pose = (s.Pose & ~(PoseFlags.Aiming | PoseFlags.Tackling | PoseFlags.Lassoing | PoseFlags.Hogtying | PoseFlags.Reloading | PoseFlags.Skinning | PoseFlags.Dragging)) | (_sentState.Pose & (PoseFlags.Aiming | PoseFlags.Tackling | PoseFlags.Lassoing | PoseFlags.Hogtying | PoseFlags.Reloading | PoseFlags.Skinning | PoseFlags.Dragging));
             }
             else
@@ -2026,9 +2032,27 @@ namespace RDR2Coop.Mod
                 }
                 catch (Exception) { }
                 s.AimEntity = AimId(me.Handle);
+                s.Clip = ClipNow(me.Handle, s.Weapon);
             }
             NoteHands(me.Handle);
             return s;
+        }
+
+        static byte ClipNow(int ped, uint gun)
+        {
+            if (ped == 0 || gun == 0 || LassoThrow.IsLasso(gun)) return 255;
+            try
+            {
+                if (!WEAPON.IS_WEAPON_A_GUN(gun)) return 255;
+                int ammo = 0;
+                unsafe
+                {
+                    if (!WEAPON.GET_AMMO_IN_CLIP(ped, &ammo, gun) || ammo < 0) ammo = 0;
+                }
+                if (ammo > 60) ammo = 60;
+                return (byte)ammo;
+            }
+            catch (Exception) { return 255; }
         }
 
         ushort AimId(int self)

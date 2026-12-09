@@ -80,4 +80,19 @@ namespace RDR2Coop.Net
             -753f, -1285f, 43f,
         };
     }
+
+    // A rear on the horse that is already there. Throw-rider actions stay off this path.
+    public static class HorseSpook
+    {
+        public const int Rear = 1;
+        public static long Until;
+        public static byte Who;
+
+        public static int Action(bool ragdoll, bool writhe, bool fleeing) =>
+            ragdoll || writhe || fleeing ? Rear : 0;
+
+        public static void Hear(byte who, long now) { Who = who; Until = now + 1200; }
+
+        public static bool Live(byte who, long now) => who != 0 && who == Who && now < Until;
+    }
 }
