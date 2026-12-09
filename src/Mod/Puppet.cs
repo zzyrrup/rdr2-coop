@@ -1011,6 +1011,22 @@ namespace RDR2Coop.Mod
         bool _wildKnown;
         int _bond = -1;
         int _paceC = -1, _paceA = -1, _paceS = -1, _paceX = -1;
+        int _ringH = -1, _ringS = -1;
+
+        void ShowRings()
+        {
+            if (!RingsHeard.For(Who, out int health, out int stamina)) return;
+            if (health == _ringH && stamina == _ringS) return;
+            if (!Peds.Exists(_horse) || MissionProbe.StoryMission || DragQuiet()) return;
+            _ringH = health;
+            _ringS = stamina;
+            try
+            {
+                ATTRIBUTE.SET_ATTRIBUTE_BASE_RANK(_horse, HorseRings.Health, health);
+                ATTRIBUTE.SET_ATTRIBUTE_BASE_RANK(_horse, HorseRings.Stamina, stamina);
+            }
+            catch (System.Exception) { }
+        }
 
         void ShowPace()
         {
@@ -1619,6 +1635,7 @@ namespace RDR2Coop.Mod
             ShowWild();
             ShowBond();
             ShowPace();
+            ShowRings();
             if (ShowBuck(now)) { _lastTaskMs = 0; _horseStanding = false; return; }
             if (ShowSpook(now)) { _lastTaskMs = 0; _horseStanding = false; return; }
             if (ShowHop(now)) { _lastTaskMs = 0; _horseStanding = false; return; }

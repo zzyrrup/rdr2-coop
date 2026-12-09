@@ -3,6 +3,10 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.98 - protocol 13
+
+- A horse's health and stamina rings, each 0 through 10, are the same ranks on the copy horse. The fill inside those rings is still the byte already sent. A story mission leaves the horse alone.
+
 ## 0.9.1-beta.97 - protocol 13
 
 - Using an item on foot holds the stand-in so the walk does not cut it. A drink or a bite still plays its clip. The item task stays out. A dead partner, a rider, and a scene are left alone.

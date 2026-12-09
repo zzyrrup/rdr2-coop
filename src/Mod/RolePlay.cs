@@ -88,6 +88,7 @@ namespace RDR2Coop.Mod
             WatchWild(link, ped, now);
             WatchBond(link, ped, now);
             WatchPace(link, ped, now);
+            WatchRings(link, ped, now);
             WatchUse(link, ped, now);
             WatchSheath(link, ped, now);
             WatchPlant(link, ped, now);
@@ -1270,6 +1271,33 @@ namespace RDR2Coop.Mod
             _paceS = speed;
             _paceX = accel;
             link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, HorsePace.Line(courage, agility, speed, accel));
+        }
+
+        static long _ringMs;
+        static int _ringH = -1, _ringS = -1;
+
+        static void WatchRings(ServerLink link, int ped, long now)
+        {
+            if (link == null || ped == 0 || now - _ringMs < 2000) return;
+            _ringMs = now;
+            if (MissionProbe.StoryMission || MissionProbe.InMissionScene || MissionProbe.EntityHold
+                || MissionProbe.HostQuiet || MissionProbe.ReleaseTick) return;
+            int health = -1, stamina = -1;
+            try
+            {
+                int horse = PED.IS_PED_ON_MOUNT(ped) ? PED.GET_MOUNT(ped) : 0;
+                if (horse != 0)
+                {
+                    health = ATTRIBUTE.GET_ATTRIBUTE_RANK(horse, HorseRings.Health);
+                    stamina = ATTRIBUTE.GET_ATTRIBUTE_RANK(horse, HorseRings.Stamina);
+                }
+            }
+            catch (Exception) { return; }
+            if (!HorseRings.Pair(health, stamina)) return;
+            if (health == _ringH && stamina == _ringS) return;
+            _ringH = health;
+            _ringS = stamina;
+            link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, HorseRings.Line(health, stamina));
         }
 
         static long _useMs;

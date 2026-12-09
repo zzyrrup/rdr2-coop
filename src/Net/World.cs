@@ -1058,6 +1058,54 @@ namespace RDR2Coop.Net
         }
     }
 
+    // The health and stamina rings. The fill is already a byte. These are PA_HEALTH and PA_STAMINA, 0 through 10.
+    public static class HorseRings
+    {
+        public const int Health = 0, Stamina = 1;
+        public const int Max = 10;
+
+        public static bool Known(int rank) => rank >= 0 && rank <= Max;
+
+        public static bool Pair(int health, int stamina) => Known(health) && Known(stamina);
+
+        public static string Line(int health, int stamina) => "rings " + health + " " + stamina;
+
+        public static bool Read(string text, out int health, out int stamina)
+        {
+            health = stamina = -1;
+            if (string.IsNullOrEmpty(text) || !text.StartsWith("rings ")) return false;
+            string[] bits = text.Substring(6).Split(' ');
+            if (bits.Length != 2) return false;
+            return int.TryParse(bits[0], out health) && int.TryParse(bits[1], out stamina) && Pair(health, stamina);
+        }
+    }
+
+    public static class RingsHeard
+    {
+        static byte _who;
+        static int _health = -1, _stamina = -1;
+
+        public static void Hear(byte who, int health, int stamina)
+        {
+            if (who == 0 || !HorseRings.Pair(health, stamina)) return;
+            _who = who;
+            _health = health;
+            _stamina = stamina;
+        }
+
+        public static bool For(byte who, out int health, out int stamina)
+        {
+            if (who != 0 && who == _who && HorseRings.Pair(_health, _stamina))
+            {
+                health = _health;
+                stamina = _stamina;
+                return true;
+            }
+            health = stamina = -1;
+            return false;
+        }
+    }
+
     // Using an item on foot. The item task stays out. The stand-in holds still for it.
     public static class ItemUse
     {
