@@ -3,6 +3,10 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.58 - protocol 13
+
+- While a partner is fishing, the stand-in holds the fishing rod for the cast and the wait. A fish in their hands is still the catch, and the stand-in stays on the bank with them.
+
 ## 0.9.1-beta.57 - protocol 13
 
 - A carcass or a fish the game says you are carrying while mounted is the saddle load, on both screens. On foot it stays in the hands. A drink or a bite on the stand-in keeps the hands for that clip, the same way a guitar does.

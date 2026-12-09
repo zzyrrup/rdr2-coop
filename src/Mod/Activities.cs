@@ -131,15 +131,34 @@ namespace RDR2Coop.Mod
                 _catch = MISC.GET_HASH_KEY("WORLD_HUMAN_CROUCH_INSPECT");
             }
             if (!FishShown.TryGetValue(ped, out var fish)) fish = new Fish();
+            var at = CoopScript.ToGame(s.Position);
+            if (Peds.Position(ped).DistanceTo(at) > 6f)
+            {
+                ENTITY.SET_ENTITY_COORDS(ped, at, false, false, false, false);
+                fish.Phase = 0;
+            }
             int phase = s.Carrying != 0 ? 3 : fish.Phase == 0 ? 1 : fish.Phase == 1 && now - fish.Ms > 2000 ? 2 : fish.Phase;
             if (phase != fish.Phase)
             {
+                if (phase != 3) HoldRod(ped);
                 uint scenario = phase == 3 ? _catch : phase == 2 ? _wait : _cast;
                 TASK.TASK_START_SCENARIO_IN_PLACE_HASH(ped, scenario, 0, true, 0, s.Heading, false);
                 fish.Phase = phase;
                 fish.Ms = now;
             }
             FishShown[ped] = fish;   // the fish itself is what they carry: nothing is made up
+        }
+
+        static void HoldRod(int ped)
+        {
+            if (_rod == 0) _rod = MISC.GET_HASH_KEY("WEAPON_FISHINGROD");
+            try
+            {
+                if (!WEAPON.HAS_PED_GOT_WEAPON(ped, _rod, 0, false))
+                    WEAPON.GIVE_WEAPON_TO_PED(ped, _rod, 1, true, false, 0, false, 0.5f, 1f, 0, true, 0f, false);
+                WEAPON.SET_CURRENT_PED_WEAPON(ped, _rod, true, 0, false, false);
+            }
+            catch { }
         }
 
         public static void ShowFire(Puppet puppet, PlayerState s, ref int prop)

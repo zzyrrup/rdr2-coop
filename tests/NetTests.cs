@@ -2332,6 +2332,7 @@ static class NetTests
         Check(PhotoShot.Read(PhotoShot.Line(3f, 4f, 5f), out Vec3 photoAt) && photoAt.X == 3f && photoAt.Y == 4f && !PhotoShot.Read("photo", out _), "a photograph is a mark, and nothing is spawned");
         Check(EmoteList.Upper(EmoteList.Index("Guitar")) && EmoteList.Upper(EmoteList.Index("Smoke")) && !EmoteList.Upper(EmoteList.Index("Wave")) && !EmoteList.Upper(EmoteList.Index("Drink")), "a guitar and a smoke keep the hands off the steer");
         Check(Carry.CapturedPlace(true, true) == Carry.Horse && Carry.CapturedPlace(false, true) == Carry.Shoulder && Carry.CapturedPlace(true, false) == Carry.Nothing, "on a horse the load is the saddle, and on foot it is the shoulder");
+        Check(Fish.Is(LawRules.Joaat("A_C_FISHBLUEGIL_01_MS")) && !Fish.Is(0) && !Fish.Is(LawRules.Joaat("A_C_DEER_01")), "a bluegill is a fish, and a deer is not");
         Check(EmoteList.OneShot(EmoteList.Index("Drink")) && EmoteList.OneShot(EmoteList.Index("Eat")) && !EmoteList.OneShot(EmoteList.Index("Wave")), "a drink and a bite keep the hands for that clip");
         string school = FishSchool.Line(12.2f, -4f, 8f);
         Check(FishSchool.Read(school, out var schoolAt) && schoolAt.X == 12.2f && schoolAt.Y == -4f && !FishSchool.Read("school far", out _), "a school of fish is one spot");
