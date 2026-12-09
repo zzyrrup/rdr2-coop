@@ -44,5 +44,28 @@ namespace RDR2Coop.Mod
             PED._EQUIP_META_PED_OUTFIT(ped, outfit);
             PED._UPDATE_PED_VARIATION(ped, false, true, true, true, false);
         }
+
+        // A law rider the dispatch left with no clothes stays invisible. Give them
+        // a body and show them. Someone already dressed is left in that outfit.
+        public static void ShowDressed(int ped)
+        {
+            if (ped == 0) return;
+            int parts = 1;
+            bool visible = true;
+            try { parts = PED._GET_NUM_COMPONENTS_IN_PED(ped); } catch (System.Exception) { }
+            try { visible = ENTITY.IS_ENTITY_VISIBLE(ped); } catch (System.Exception) { }
+            if (!PedDress.Reveal(visible, parts)) return;
+            try
+            {
+                ENTITY.SET_ENTITY_VISIBLE(ped, true);
+                ENTITY.RESET_ENTITY_ALPHA(ped);
+                if (PedDress.Randomize(parts))
+                {
+                    PED._SET_RANDOM_OUTFIT_VARIATION(ped, true);
+                    PED._UPDATE_PED_VARIATION(ped, false, true, true, true, false);
+                }
+            }
+            catch (System.Exception) { }
+        }
     }
 }

@@ -220,4 +220,19 @@ namespace RDR2Coop.Net
             }
         }
     }
+
+    // A copy's map mark. The enemy X is the game's own blip copied onto whoever
+    // happened to have one. Story targets keep it. Free-roam people do not.
+    public static class CopyMark
+    {
+        public static bool Show(bool story, bool marked, bool dead) => story && marked && !dead;
+    }
+
+    // An enemy with no clothes, or one the game left invisible, has to be shown.
+    public static class PedDress
+    {
+        public static bool Reveal(bool visible, int parts) => !visible || parts <= 0;
+
+        public static bool Randomize(int parts) => parts <= 0;
+    }
 }

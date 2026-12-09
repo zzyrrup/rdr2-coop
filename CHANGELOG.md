@@ -3,6 +3,10 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.23-zzyrrup.4 - protocol 13
+
+- A lawman or other enemy the game left invisible is given clothes and shown, on the screen that spawned them and on the copy. The yellow X on random people is no longer copied onto the map. A story target still keeps its mark.
+
 ## 0.9.1-beta.23-zzyrrup.3 - protocol 13
 
 - A player who is not running the area, and who has the law on them, sends those riders. The host and the other players get the same riders and can shoot them. A story mission still keeps its own law.

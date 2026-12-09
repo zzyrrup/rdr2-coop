@@ -4805,6 +4805,9 @@ static class NetTests
         Check(!LawRoster.IsLawId(5) && roster.HandleFor(5) == 0, "an area-owner id is not a guest lawman");
         roster.KeepOnly(new[] { 41 });
         Check(roster.HandleFor(lawA) == 41 && roster.HandleFor(lawB) == 0, "a rider who left is forgotten");
+        Check(CopyMark.Show(true, true, false) && !CopyMark.Show(false, true, false) && !CopyMark.Show(true, true, true) && !CopyMark.Show(true, false, false), "the enemy mark stays on a story target");
+        Check(PedDress.Reveal(false, 4) && PedDress.Reveal(true, 0) && !PedDress.Reveal(true, 3), "an invisible enemy or one with no clothes is shown");
+        Check(PedDress.Randomize(0) && !PedDress.Randomize(3), "clothes are added only when there are none");
     }
 
     static void LawCharges()

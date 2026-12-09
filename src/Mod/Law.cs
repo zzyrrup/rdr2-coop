@@ -255,6 +255,8 @@ namespace RDR2Coop.Mod
             if (MissionProbe.StoryMission) { KeepingRiders = false; return; }
             if (now - _watchMs < 2000) return;
             _watchMs = now;
+            var who = Game.Player.Character;
+            if (who != null && who.Exists() && !who.IsDead) DressGhosts(who.Position);
             int score = 0;
             try { score = LAW.GET_WANTED_SCORE(PLAYER.PLAYER_ID()); } catch (Exception) { return; }
             if (score <= 0 && !OwnHeat(now))
@@ -285,6 +287,25 @@ namespace RDR2Coop.Mod
                 }
             }
             AskRiders(score >= 80 ? LawRules.MurderLaw : LawRules.Murder, me.Position, now);
+        }
+
+        // Law the game spawned with no body, and other enemies left invisible.
+        // Clothes go on only when they have none. A story mission never reaches this.
+        void DressGhosts(Vector3 at)
+        {
+            int me = PLAYER.PLAYER_PED_ID();
+            int looked = 0;
+            foreach (int h in EntityScan.Peds(new[] { at }, 120f))
+            {
+                if (++looked > 40) break;
+                if (h == me || !Peds.Exists(h) || PED.IS_PED_A_PLAYER(h) || ENTITY.IS_ENTITY_DEAD(h) || !PED.IS_PED_HUMAN(h)) continue;
+                if (Peds.Ours.Contains(h) || MirrorWorld.IsCopyGroup(h)) continue;
+                bool law = IsLawman(h);
+                int rel = 0;
+                try { rel = PED.GET_RELATIONSHIP_BETWEEN_PEDS(h, me); } catch (Exception) { }
+                if (!law && rel < 4) continue;
+                Looks.ShowDressed(h);
+            }
         }
 
         void AskRiders(uint crime, Vector3 at, long now)

@@ -48,6 +48,7 @@ namespace RDR2Coop.Mod
             public bool Frozen;          // the copy is held where the owner's script froze it
             public byte NetState;        // the move-network state last asked for
             public bool ActionReady;     // combat-ready stance, the owner's action mode
+            public bool Shown;           // clothes are on and the ped is visible
             public bool Bound;           // migration: our own real ped, driven after the stream's copy — never deleted here
             public int OldMaxHealth;     // ... its real health pool, back on it when the loan ends
             public readonly Gunfire Fire = new Gunfire();   // its shots as real 0-damage bullets
@@ -485,6 +486,7 @@ namespace RDR2Coop.Mod
                 CoopScript.Trace($"mirror {e.Id}: outfit");
                 Looks.EquipOutfit(m.Ped, e.Outfit);
                 m.Outfit = e.Outfit;
+                m.Shown = false;   // a law outfit can strip the body; dress again if it did
                 m.LookSig = 0;   // the full look goes on top of the outfit again
             }
             if (_looks.TryGetValue(e.Id, out var look) && look.Model == e.Model && m.LookSig != look.Signature())
@@ -589,8 +591,15 @@ namespace RDR2Coop.Mod
             }
 
             bool hostile = (e.Flags & EntityFlags.Hostile) != 0;
-            Blips.Sync(ref m.Blip, m.Ped, (e.Flags & EntityFlags.Blipped) != 0 && !e.Dead,
+            // Free roam: the yellow X was the game's own blip copied onto random people.
+            // A story target still gets the mark the owner has.
+            Blips.Sync(ref m.Blip, m.Ped, CopyMark.Show(MissionProbe.StoryMission, (e.Flags & EntityFlags.Blipped) != 0, e.Dead),
                        hostile ? "BLIP_STYLE_ENEMY" : "BLIP_STYLE_COMPANION");
+            if (!e.Dead && !m.Shown && !MissionProbe.StoryMission && PED.IS_PED_HUMAN(m.Ped))
+            {
+                Looks.ShowDressed(m.Ped);
+                try { m.Shown = ENTITY.IS_ENTITY_VISIBLE(m.Ped); } catch (Exception) { m.Shown = true; }
+            }
 
             bool deadHere = ENTITY.IS_ENTITY_DEAD(m.Ped);
             if (e.Dead)
