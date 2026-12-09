@@ -37,7 +37,9 @@ namespace RDR2Coop.Mod
             if (s.Weapon == 0) return;   // aiming empty-handed only picks someone to talk to
             int player = Game.Player.Handle;
             bool locked = PLAYER.IS_PLAYER_TARGETTING_ANYTHING(player);
-            if (!locked && !PLAYER.IS_PLAYER_FREE_AIMING(player)) return;
+            bool fromCover = false;
+            try { fromCover = PED.IS_PED_AIMING_FROM_COVER(PLAYER.PLAYER_PED_ID()); } catch (System.Exception) { }
+            if (!Aim.Raised(locked, PLAYER.IS_PLAYER_FREE_AIMING(player), fromCover)) return;
             s.Pose |= PoseFlags.Aiming;
             int target = 0;
             bool on = locked ? PLAYER.GET_PLAYER_TARGET_ENTITY(player, &target) : PLAYER.GET_ENTITY_PLAYER_IS_FREE_AIMING_AT(player, &target);

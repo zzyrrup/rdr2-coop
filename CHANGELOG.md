@@ -3,6 +3,10 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.82 - protocol 13
+
+- A gun raised from cover is an aim, the same as a lock or a free aim. The stand-in already raises the gun for that pose.
+
 ## 0.9.1-beta.81 - protocol 13
 
 - Fatally hurt, before the downed flag, puts the stand-in on the ground with the same ragdoll a downed partner already uses. A scene leaves them to the scene.
