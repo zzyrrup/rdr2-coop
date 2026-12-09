@@ -2324,6 +2324,7 @@ static class NetTests
         Check(EyeShare.Live(3, 2000) && !EyeShare.Live(3, 1000 + EyeShare.LifeMs) && !EyeShare.Live(1, 2000), "eagle eye on a partner lasts eight seconds");
         EyeShare.Off(3);
         Check(!EyeShare.Live(3, 2000), "eagle eye ends when they stop");
+        Check(WheelShare.Read(WheelShare.Line(2, 4f, 5f, 1f), out int wheel, out float wx, out _, out _) && wheel == 2 && wx == 4f && !WheelShare.Read("wheel 4 1 2 3", out _, out _, out _, out _) && !WheelShare.Read("wheel", out _, out _, out _, out _), "a broken wheel is 0 through 3 at the wagon");
         string school = FishSchool.Line(12.2f, -4f, 8f);
         Check(FishSchool.Read(school, out var schoolAt) && schoolAt.X == 12.2f && schoolAt.Y == -4f && !FishSchool.Read("school far", out _), "a school of fish is one spot");
         Check(FishSchool.Step(6.4f) == 6 && FishSchool.Step(0.4f) == 0 && FishSchool.Step(80f) == 0, "a saddle stride counts, a teleport does not");

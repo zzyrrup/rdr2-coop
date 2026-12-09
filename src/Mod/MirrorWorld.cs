@@ -866,7 +866,34 @@ namespace RDR2Coop.Mod
                 try { VEHICLE.SET_VEHICLE_BODY_HEALTH(mv.Veh, CoachShare.Body(v.HealthPct, 1000f)); }
                 catch (Exception) { }
             }
+            if (!CoachHeld()) BreakHeardWheel(mv.Veh, v.Flags);
             Blips.Sync(ref mv.Blip, mv.Veh, (v.Flags & VehicleFlags.Blipped) != 0, "BLIP_STYLE_OBJECTIVE");
+
+        // A wheel the owner already lost, on the copy nearest that wagon. Once.
+        void BreakHeardWheel(int veh, VehicleFlags flags)
+        {
+            if (veh == 0 || WheelHeard.Count == 0) return;
+            var pos = Peds.Position(veh);
+            for (int i = 0; i < WheelHeard.Count; i++)
+            {
+                var w = WheelHeard.List[i];
+                if (w.Used) continue;
+                float dx = pos.X - w.X, dy = pos.Y - w.Y;
+                if (dx * dx + dy * dy > 64f) continue;
+                try
+                {
+                    if (!VEHICLE._IS_VEHICLE_WHEEL_DESTROYED(veh, w.Wheel))
+                    {
+                        if ((flags & VehicleFlags.Draft) != 0)
+                            VEHICLE._BREAK_OFF_DRAFT_WHEEL(veh, w.Wheel, 1f);
+                        else
+                            VEHICLE._BREAK_OFF_VEHICLE_WHEEL(veh, w.Wheel);
+                    }
+                }
+                catch (Exception) { }
+                WheelHeard.MarkUsed(i);
+            }
+        }
 
             // A free-roam wagon we drive is ours until we step off. A mission coach the host
             // drives is not: the copy keeps following, and we ride rather than take the reins.

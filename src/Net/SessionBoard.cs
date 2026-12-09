@@ -176,6 +176,66 @@ namespace RDR2Coop.Net
         }
     }
 
+    // A wheel that came off the wagon you are in. Index 0 through 3. The spot is the wagon.
+    public static class WheelShare
+    {
+        public static string Line(int wheel, float x, float y, float z) =>
+            "wheel " + wheel.ToString(System.Globalization.CultureInfo.InvariantCulture) + " "
+            + x.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " "
+            + y.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " "
+            + z.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
+
+        public static bool Read(string text, out int wheel, out float x, out float y, out float z)
+        {
+            wheel = 0;
+            x = y = z = 0f;
+            if (string.IsNullOrEmpty(text) || !text.StartsWith("wheel ")) return false;
+            var f = text.Split(' ');
+            if (f.Length < 5) return false;
+            return int.TryParse(f[1], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out wheel)
+                && wheel >= 0 && wheel <= 3
+                && float.TryParse(f[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out x)
+                && float.TryParse(f[3], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out y)
+                && float.TryParse(f[4], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out z)
+                && Math.Abs(x) < 20000f && Math.Abs(y) < 20000f;
+        }
+    }
+
+    public struct WheelBreak
+    {
+        public int Wheel;
+        public float X, Y, Z;
+        public bool Used;
+    }
+
+    public static class WheelHeard
+    {
+        public const int Max = 4;
+        public static WheelBreak[] List = new WheelBreak[Max];
+        public static int Count;
+
+        public static void Hear(int wheel, float x, float y, float z)
+        {
+            if (wheel < 0 || wheel > 3) return;
+            for (int i = 0; i < Count; i++)
+                if (List[i].Wheel == wheel && Math.Abs(List[i].X - x) < 4f && Math.Abs(List[i].Y - y) < 4f) return;
+            if (Count >= Max)
+            {
+                for (int i = 1; i < Max; i++) List[i - 1] = List[i];
+                Count = Max - 1;
+            }
+            List[Count++] = new WheelBreak { Wheel = wheel, X = x, Y = y, Z = z };
+        }
+
+        public static void MarkUsed(int i)
+        {
+            if (i < 0 || i >= Count) return;
+            var w = List[i];
+            w.Used = true;
+            List[i] = w;
+        }
+    }
+
     // Eagle eye on a partner, for a few seconds. The stand-in is the only body it paints.
     public static class EyeShare
     {

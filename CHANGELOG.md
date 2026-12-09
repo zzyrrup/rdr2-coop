@@ -3,6 +3,10 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.47 - protocol 13
+
+- A wheel that comes off the wagon you are in comes off the copy. It is said once per wheel. A story hold does not break it.
+
 ## 0.9.1-beta.46 - protocol 13
 
 - A market stall and a bait shop are one take, said once. The stand-in is not parked at the door.

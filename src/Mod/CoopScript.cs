@@ -1992,6 +1992,7 @@ namespace RDR2Coop.Mod
                 NoteFuse(s.Weapon);
                 NoteAmmo(me.Handle, s.Weapon);
                 NoteEye();
+                NoteWheel(me.Handle);
                 AimSender.Capture(ref s, horse != null && horse.Exists() ? horse.Handle : 0);
                 try
                 {
@@ -2114,6 +2115,7 @@ namespace RDR2Coop.Mod
         }
 
         uint _dynamite, _ammo;
+        int _wheelMask;
 
         // The cook-off, said once when the stick comes out. The throw is still the explosion notice.
         void NoteFuse(uint weapon)
@@ -2152,6 +2154,29 @@ namespace RDR2Coop.Mod
             if (on == _eye) return;
             _eye = on;
             _link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, on ? "eye" : "eye off");
+        }
+
+        // A wheel that is already off the wagon you are in. Said once per wheel until it is back.
+        void NoteWheel(int ped)
+        {
+            if (ped == 0 || _link == null || MissionProbe.StoryMission || MissionProbe.EntityHold
+                || MissionProbe.InMissionScene || MissionProbe.ReleaseTick) return;
+            int veh = 0;
+            try { veh = PED.GET_VEHICLE_PED_IS_IN(ped, false); }
+            catch (Exception) { return; }
+            if (veh == 0) { _wheelMask = 0; return; }
+            var pos = Peds.Position(veh);
+            for (int i = 0; i < 4; i++)
+            {
+                bool gone = false;
+                try { gone = VEHICLE._IS_VEHICLE_WHEEL_DESTROYED(veh, i); }
+                catch (Exception) { return; }
+                int bit = 1 << i;
+                if (!gone) { _wheelMask &= ~bit; continue; }
+                if ((_wheelMask & bit) != 0) continue;
+                _wheelMask |= bit;
+                _link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, WheelShare.Line(i, pos.X, pos.Y, pos.Z));
+            }
         }
 
         static byte ClipNow(int ped, uint gun)
