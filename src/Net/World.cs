@@ -411,6 +411,13 @@ namespace RDR2Coop.Net
         public static bool Wreck(bool destroyed, bool already) => destroyed && !already;
     }
 
+    // One person to a seat. The same vehicle and the same seat is already taken.
+    public static class SeatShare
+    {
+        public static bool Taken(ushort vehicle, int seat, ushort mine, int mySeat) =>
+            vehicle != 0 && vehicle == mine && seat == mySeat;
+    }
+
     // A player horse that is already dead, with no body left here, is not spawned again.
     public static class HorseStay
     {

@@ -228,6 +228,8 @@ namespace RDR2Coop.Net
         public bool WantedKnown;
         // Sent after the cover byte. 0 = one gun, or an older packet. The left-hand gun when they dual wield.
         public uint Offhand;
+        // Sent after the offhand gun. 0 = the aim is only a point, or an older packet. The person that point belongs to.
+        public ushort AimEntity;
 
         public bool Mounted => (Flags & StateFlags.Mounted) != 0;
         public bool Dead => (Flags & StateFlags.Dead) != 0;
@@ -662,6 +664,7 @@ namespace RDR2Coop.Net
             w.Write(s.Wanted);
             w.Write((byte)(((uint)s.Pose & (uint)PoseFlags.CoverLeft) != 0 ? 1 : 0));
             w.Write(s.Offhand);
+            w.Write(s.AimEntity);
         }
 
         static PlayerState ReadState(BinaryReader r)
@@ -703,6 +706,7 @@ namespace RDR2Coop.Net
                 if (r.BaseStream.Length - r.BaseStream.Position >= 1) { s.Wanted = r.ReadByte(); s.WantedKnown = true; }
                 if (r.BaseStream.Length - r.BaseStream.Position >= 1 && r.ReadByte() != 0) s.Pose |= PoseFlags.CoverLeft;
                 if (r.BaseStream.Length - r.BaseStream.Position >= 4) s.Offhand = r.ReadUInt32();   // absent before the offhand gun
+                if (r.BaseStream.Length - r.BaseStream.Position >= 2) s.AimEntity = r.ReadUInt16();   // absent before the aimed person
             }
             return s;
         }

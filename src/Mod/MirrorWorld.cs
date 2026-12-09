@@ -1214,6 +1214,14 @@ namespace RDR2Coop.Mod
         // other players' puppets in the copies.
         public int HandleOf(ushort id) => _mirrors.TryGetValue(id, out var m) && Peds.Exists(m.Ped) && !ENTITY.IS_ENTITY_DEAD(m.Ped) ? m.Ped : 0;
 
+        public ushort IdOfPed(int handle)
+        {
+            if (handle == 0) return 0;
+            foreach (var kv in _mirrors)
+                if (kv.Value.Ped == handle) return kv.Key;
+            return 0;
+        }
+
         public ushort NetId(int handle)
         {
             if (handle == 0) return 0;

@@ -28,6 +28,7 @@ namespace RDR2Coop.Mod
             public Interpolator Interp;
             public Puppet Puppet;
             public int FarBlip;            // their marker while too far for a puppet
+            public int HeatBlip;           // a mark while the law is on them
             public long FarBlipMs;
             public bool FarMission;        // friendly-objective modifier is on that blip
             public PlayerState Last;
@@ -673,7 +674,7 @@ namespace RDR2Coop.Mod
             _companions.Clear();
             _chat.Clear();
             if (_down.IsDown) _down.GetUp(null, "disconnected");
-            foreach (var r in _remotes.Values) { r.Puppet?.Delete(); Blips.Remove(ref r.FarBlip); }
+            foreach (var r in _remotes.Values) { r.Puppet?.Delete(); Blips.Remove(ref r.FarBlip); Blips.Remove(ref r.HeatBlip); }
             _remotes.Clear();
             _assist.Clear();
             _speech.Stop();
@@ -791,6 +792,7 @@ namespace RDR2Coop.Mod
                 _owned.DropGuest(id, _clock.ElapsedMilliseconds);   // its migration loans end (its mirror's Clear hands the peds back)
                 _remotes[id].Puppet?.Delete();
                 Blips.Remove(ref _remotes[id].FarBlip);
+                Blips.Remove(ref _remotes[id].HeatBlip);
                 _remotes.Remove(id);
             }
             _waypoints.OnRoster(ids);
@@ -1262,9 +1264,11 @@ namespace RDR2Coop.Mod
                     r.Puppet?.Delete();
                     r.Puppet = null;
                     FarMarker(r, kv.Key, now);
+                    ShowHeat(r);
                     continue;
                 }
                 Blips.Remove(ref r.FarBlip);   // close enough: the puppet carries their marker
+                ShowHeat(r);
                 r.FarMission = false;
                 var st = r.Interp.Sample(now);
                 st.Velocity = RideGuard.Calm(st.Velocity);
@@ -1373,6 +1377,7 @@ namespace RDR2Coop.Mod
                 }
                 else r.BindSince = 0;
                 Trace($"puppet {kv.Key}: follow");
+                AimAtBody(ref st);
                 int vehicle = VehicleFor(r.Last, kv.Key, owner, myId);
                 bool missingCarriage = false;
                 int ride = vehicle;
@@ -1405,6 +1410,9 @@ namespace RDR2Coop.Mod
                 {
                     if (!hold) Activities.ShowFishing(r.Puppet, st, now);
                 }
+                else if (SeatShare.Taken(aboard.VehicleId, aboard.Seat, _sentState.VehicleId, _sentState.Seat)
+                    && aboard.VehicleOwner == _sentState.VehicleOwner)
+                    r.Puppet.Follow(aboard, now, 0);   // that seat is ours
                 else if (!_tables.Sit(kv.Key, r.Puppet, st, now)) r.Puppet.Follow(aboard, now, ride);   // at a card table: seated there, not steered
                 r.Puppet.Carried.Show(r.Puppet, st, now);   // what they carry (Visuals.Carrying): no order of its own, it rides along whichever of those steered
                 // Their horse's saddle is the look already on the horse packet. The outfit
@@ -1923,6 +1931,7 @@ namespace RDR2Coop.Mod
                 s.Offhand = _sentState.Offhand;
                 s.Shots = _sentState.Shots;
                 s.AimAt = _sentState.AimAt;
+                s.AimEntity = _sentState.AimEntity;
                 s.Pose = (s.Pose & ~(PoseFlags.Aiming | PoseFlags.Tackling | PoseFlags.Lassoing | PoseFlags.Hogtying | PoseFlags.Reloading | PoseFlags.Skinning | PoseFlags.Dragging)) | (_sentState.Pose & (PoseFlags.Aiming | PoseFlags.Tackling | PoseFlags.Lassoing | PoseFlags.Hogtying | PoseFlags.Reloading | PoseFlags.Skinning | PoseFlags.Dragging));
             }
             else
@@ -2016,9 +2025,65 @@ namespace RDR2Coop.Mod
                     }
                 }
                 catch (Exception) { }
+                s.AimEntity = AimId(me.Handle);
             }
             NoteHands(me.Handle);
             return s;
+        }
+
+        ushort AimId(int self)
+        {
+            int aimed = 0;
+            try
+            {
+                unsafe
+                {
+                    if (!PLAYER.GET_ENTITY_PLAYER_IS_FREE_AIMING_AT(PLAYER.PLAYER_ID(), &aimed) || aimed == 0 || aimed == self)
+                        return 0;
+                }
+            }
+            catch (Exception) { return 0; }
+            if (!Peds.Exists(aimed)) return 0;
+            ushort id = _owned.IdOf(aimed);
+            if (id == 0) id = _mirror.IdOfPed(aimed);
+            if (id == 0)
+                foreach (var kv in _bubbleMirrors)
+                {
+                    id = kv.Value.IdOfPed(aimed);
+                    if (id != 0) break;
+                }
+            return id;
+        }
+
+        void AimAtBody(ref PlayerState st)
+        {
+            if (st.AimEntity == 0) return;
+            int body = _owned.PedOf(st.AimEntity);
+            if (body == 0) body = _mirror.BodyOf(st.AimEntity);
+            if (body == 0)
+                foreach (var kv in _bubbleMirrors)
+                {
+                    body = kv.Value.BodyOf(st.AimEntity);
+                    if (body != 0) break;
+                }
+            if (body != 0 && Peds.Exists(body)) st.AimAt = ToNet(Peds.Position(body));
+        }
+
+        void ShowHeat(Remote r)
+        {
+            bool hot = r.HasLast && r.Last.WantedKnown && r.Last.Wanted > 0 && !MissionProbe.StoryMission;
+            if (!hot) { Blips.Remove(ref r.HeatBlip); return; }
+            var at = ToGame(r.Last.Position);
+            try
+            {
+                if (r.HeatBlip == 0 || !MAP.DOES_BLIP_EXIST(r.HeatBlip))
+                {
+                    r.HeatBlip = MAP.BLIP_ADD_FOR_COORDS(MISC.GET_HASH_KEY("BLIP_STYLE_ENEMY"), at);
+                    if (r.HeatBlip != 0) { MAP._SET_BLIP_NAME(r.HeatBlip, "Law"); Blips.Mine.Add(r.HeatBlip); }
+                }
+                else MAP.SET_BLIP_COORDS(r.HeatBlip, at);
+            }
+            catch (Exception) { Blips.Remove(ref r.HeatBlip); }
         }
 
         // The horse's own bars. 0 stays "not sent". Empty is 1, full is 255.
@@ -2380,7 +2445,7 @@ namespace RDR2Coop.Mod
             AppDomain.CurrentDomain.FirstChanceException -= OnFirstChance;   // Insert loads a new copy of the mod: one trace each
             PickList.Close();
             _logs?.OnStop();
-            foreach (var r in _remotes.Values) { r.Puppet?.Delete(); Blips.Remove(ref r.FarBlip); }
+            foreach (var r in _remotes.Values) { r.Puppet?.Delete(); Blips.Remove(ref r.FarBlip); Blips.Remove(ref r.HeatBlip); }
             _mirror?.Clear();
             ClearBubbleMirrors();
             _waypoints.Clear();

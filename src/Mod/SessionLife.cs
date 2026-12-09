@@ -93,6 +93,8 @@ namespace RDR2Coop.Mod
                 CoopScript.Say("Co-op: your partner is ready.");
                 return true;
             }
+            if (text == "order stay") { CoopScript.Say("Co-op: they said to hold here."); return true; }
+            if (text == "order mount") { CoopScript.Say("Co-op: they said to get on the horse."); return true; }
             if (text != null && text.StartsWith("claim "))
             {
                 LootHere(text);
@@ -301,6 +303,12 @@ namespace RDR2Coop.Mod
                 catch (Exception) { }
                 link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, w);
                 CoopScript.Say(w == "pay" ? "Co-op: bounty cleared on your screen." : "Co-op: you surrendered.");
+                return true;
+            }
+            if (w == "stay" || w == "mount")
+            {
+                link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, "order " + w);
+                CoopScript.Say(w == "stay" ? "Co-op: hold here." : "Co-op: get on the horse.");
                 return true;
             }
             if (w == "step")

@@ -3,6 +3,11 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.30 - protocol 13
+
+- The person you are aiming at travels with the aim point. The copy aims at that body while it is on their screen. An older packet with no id still aims at the point.
+- While the law is on your partner in free roam, their mark on your map is the enemy colour. No extra lawmen are spawned. /stay and /mount are heard on both screens and do not order the host's gang. A wagon seat you already have is not given to their stand-in.
+
 ## 0.9.1-beta.29 - protocol 13
 
 - A body that drops out of a few world snapshots stays on the other screen. A living person still leaves after the short gap, so a walker who is gone does not linger.
