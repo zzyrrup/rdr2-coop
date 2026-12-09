@@ -62,7 +62,10 @@ namespace RDR2Coop.Mod
             {
                 long cell = SessionBoard.Cell(pos.X, pos.Y, pos.Z);
                 if (SessionBoard.Take(_claims, cell))
+                {
                     link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, Field(pos));
+                    RolePlay.Gathered(link);
+                }
                 else CoopScript.Say("Co-op: that spot is already gathered.");
             }
             _wasKneeling = kneeling;
@@ -72,6 +75,7 @@ namespace RDR2Coop.Mod
             HourRoad(link, ped, pos, now);
             ShareCores(link, ped, now);
             ClaimFish(link, pos);
+            RolePlay.Tick(link, ped, now);
             if (now - _eyeMs < 2500) return;
             _eyeMs = now;
             if (!PLAYER._IS_SECONDARY_SPECIAL_ABILITY_ACTIVE(PLAYER.PLAYER_ID())) return;
@@ -83,6 +87,7 @@ namespace RDR2Coop.Mod
 
         public static bool Take(string text, long now)
         {
+            if (RolePlay.Take(text, now)) return true;
             if (text == "ready")
             {
                 CoopScript.Say("Co-op: your partner is ready.");
@@ -298,7 +303,18 @@ namespace RDR2Coop.Mod
                 CoopScript.Say(w == "pay" ? "Co-op: bounty cleared on your screen." : "Co-op: you surrendered.");
                 return true;
             }
-            return false;
+            return RolePlay.Command(link, w, now);
+        }
+
+        public static bool NearestMark(Vector3 pos, out float metres)
+        {
+            metres = float.MaxValue;
+            foreach (var m in _marks)
+            {
+                float d = m.At.DistanceTo(pos);
+                if (d < metres) metres = d;
+            }
+            return metres < 500f;
         }
 
         public static string Heat => _heat;
@@ -361,6 +377,7 @@ namespace RDR2Coop.Mod
             {
                 try { quality = PED._GET_PED_QUALITY(target); } catch (Exception) { quality = -1; }
             }
+            if (quality >= 0) RolePlay.NoteStar(quality);
             string stars = quality >= 0 ? SessionBoard.Star(quality) : null;
             link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, Spot("claim", at, stars));
             CoopScript.Log("claim: this carcass is taken" + (stars == null ? "" : " (" + stars + ")"));
@@ -426,6 +443,7 @@ namespace RDR2Coop.Mod
                 return;
             }
             link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, Spot("fish", pos));
+            RolePlay.Caught(link);
             CoopScript.Log("fish: this spot is taken");
         }
 

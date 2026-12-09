@@ -2262,6 +2262,14 @@ static class NetTests
         Check(SessionBoard.Share(1000, 2) == 500 && SessionBoard.Share(1000, 1) == 1000 && SessionBoard.Share(-5, 2) == 0, "a take splits, a solo keeps it");
         Check(SessionBoard.Star(0) == "poor" && SessionBoard.Star(1) == "good" && SessionBoard.Star(2) == "perfect" && SessionBoard.StarOf("perfect") == 2 && SessionBoard.StarOf("nope") == 0, "a pelt keeps its stars");
         Check(Fish.Is(LawRules.Joaat("A_C_FISHBLUEGIL_01_MS")) && Fish.Is(LawRules.Joaat("A_C_FISHLAKESTURGEON_01_LG")) && !Fish.Is(0) && !Fish.Is(LawRules.Joaat("A_C_DEER_01")), "a fish model is a catch, a deer is not");
+        Check(SessionRoles.Donate(0, 0) == 1 && SessionRoles.Donate(0, 1) == 2 && SessionRoles.Donate(0, 2) == 3 && SessionRoles.Donate(99, 2) == 100, "a carcass fills the goods bar by its stars");
+        Check(SessionRoles.Stow(0, 1) == 1 && SessionRoles.Stow(5, 1) == 5 && SessionRoles.AfterStow(4) == 3 && SessionRoles.Prisoner(1) == 2 && SessionRoles.Prisoner(2) == 2, "a wagon holds five carcasses or two prisoners");
+        Check(SessionRoles.SaleCents(4) == 800 && SessionBoard.Share(800, 2) == 400, "a sale splits");
+        Check(!SessionRoles.MashReady(1000, 2000) && SessionRoles.MashReady(1000, 1000 + SessionRoles.MashMs) && SessionRoles.Bottle(0, false) == 0 && SessionRoles.Bottle(0, true) == 1 && SessionRoles.Drink(1) == 0, "a mash becomes a bottle");
+        Check(SessionRoles.Week(0) == "tarot" && SessionRoles.Week(7) == "coins" && SessionRoles.Collect(11) == 12 && SessionRoles.Collect(12) == 12, "a collector week fills to twelve");
+        Check(CampGames.Knife(0) == 1 && CampGames.HitKnife(0, 1) && !CampGames.HitKnife(0, 2), "the knife takes one finger");
+        Check(CampGames.Wrestle(4, 2) == 1 && CampGames.Wrestle(1, 3) == -1 && CampGames.Wrestle(2, 2) == 0, "more presses win the arm wrestle");
+        Check(CampGames.Shoes(1.2f, 3f) == 1 && CampGames.Shoes(4f, 1f) == -1 && CampGames.Shoes(1f, 1.04f) == 0, "the closer horseshoe wins");
     }
 
     static void EmoteWant()
