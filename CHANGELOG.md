@@ -3,6 +3,11 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.22 - protocol 13
+
+- BigCheese's 0.9.1-beta.19 (8 Dec 2026) is in this build. Shopkeepers, barbers and the people you talk to stay visible for a guest. Photo mode pauses everyone. Slow motion is everyone's or no one's, and the host's choice is the one that applies. A partner's gun shows even when this story has not unlocked it. A copy climbs into a wagon that is standing still. Running into a partner does not knock their stand-in down. An update into Program Files asks Windows for administrator rights. Appear as is his list: partners see the character you picked, and you see it too outside story missions. The game is not told that you are Arthur or John.
+- Erekle's 0.9.0-beta.27 is still that fork's latest, and it is already here: mission dialogue and objectives, nothing created during a story swap or a loading screen, hit marks, campfires, a stow onto a partner's horse, posse jobs, shared loot and team support. A fade is still not a shared pause.
+
 ## 0.9.1-beta.21 - protocol 13
 
 - The host no longer asks a mission ped if it can see the guest in the twenty seconds after a story script starts. That check, one second after the herbalist camp began, closed her game at 9:28 PM.

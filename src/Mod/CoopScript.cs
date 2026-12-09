@@ -227,6 +227,7 @@ namespace RDR2Coop.Mod
                 if (STREAMING.IS_MODEL_A_PED(named)) _appearAs = named;
                 else Log($"AppearAs={appearAs.Trim()} is not a ped model; using the player model");
             }
+            SelfLook.Want(_appearAs);
             _teleportKey = ParseKey(ini.Get("Keys", "TeleportToPartner", "F9"), Keys.F9);
             _statusKey = ParseKey(ini.Get("Keys", "ShowStatus", "F10"), Keys.F10);
             _spawnWagonKey = ParseKey(ini.Get("Keys", "SpawnWagon", ""), Keys.None);   // testing aids: off unless set in the ini
@@ -302,7 +303,16 @@ namespace RDR2Coop.Mod
                 _public = fresh.Get("Coop", "Public", "No").StartsWith("y", StringComparison.OrdinalIgnoreCase);
                 _upnpOn = !fresh.Get("Coop", "UPnP", "Yes").StartsWith("n", StringComparison.OrdinalIgnoreCase);
                 _preferHost = fresh.Get("Coop", "PreferHost", "No").StartsWith("y", StringComparison.OrdinalIgnoreCase);
-            });
+                string appear = fresh.Get("Coop", "AppearAs", "").Trim();
+                _appearAs = 0;
+                if (appear.Length > 0)
+                {
+                    uint named = MISC.GET_HASH_KEY(appear);
+                    if (STREAMING.IS_MODEL_A_PED(named)) _appearAs = named;
+                    else Log($"AppearAs={appear} is not a ped model; using the player model");
+                }
+                SelfLook.Want(_appearAs);
+            }, () => _link != null && _link.State == LinkState.Connected);
             ServerBrowser.Extras.Add(new MenuExtra(() => PlayerTruce.ParleyLabel,
                 () => { PlayerTruce.Start(); if (_link != null) _link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, "parley"); Say("Co-op: hold fire for 60 seconds"); },
                 help: () => "A 60 second truce between the two of you. You cannot hurt each other. Everyone else still can. A story mission ends it."));
@@ -557,7 +567,7 @@ namespace RDR2Coop.Mod
                 if (n.Kind == NoticeKind.WorldShare) { _hostWorld.OnNotice(from, n.Text, _link, _clock.ElapsedMilliseconds); return; }
                 if (n.Kind == NoticeKind.Cutscene) { _cutscenes.OnNotice(from, n.Text, _link, _clock.ElapsedMilliseconds); return; }
                 if (n.Kind == NoticeKind.Pause) { SlowMo.OnPause(from, n.Text, _link, _clock.ElapsedMilliseconds); return; }
-                if (n.Kind == NoticeKind.SlowMo) { SlowMo.OnNotice(from, n.Text, _clock.ElapsedMilliseconds); return; }
+                if (n.Kind == NoticeKind.SlowMo) { SlowMo.OnNotice(from, n.Text, _link, _clock.ElapsedMilliseconds); return; }
                 if (n.Kind == NoticeKind.Campfire) { _campfires.OnNotice(from, n.Text, _clock.ElapsedMilliseconds); return; }
                 if (n.Kind == NoticeKind.Conversation) { if (from == _link.HostId) _dialogue.OnNotice(from, n.Text, _link, _clock.ElapsedMilliseconds); return; }
                 if (n.Kind == NoticeKind.PosseJob) { _jobs.OnNotice(from, n.Text, _clock.ElapsedMilliseconds); return; }
@@ -1200,16 +1210,17 @@ namespace RDR2Coop.Mod
             }
 
             Trace("tick: look");
+            SelfLook.Tick(now);
             // A shop's preview changes every click. The worn set goes out when the shop closes.
             bool shopHeld = MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet || MissionProbe.InMissionScene;
             bool shop = shopHeld ? _shopOpen : ShopOpen();
             if (shop) _shopOpen = true;
             else if (_shopOpen) { _shopOpen = false; _lookSender.Resend(); }
-            // Our look, when it changes (and every few seconds, so clothes and facial hair stay matched).
-            // Not on a hold: capturing the look is a native.
+            // Our look, when it changes. Not on a hold: capturing the look is a native.
+            // With AppearAs, only while we are wearing that model.
             bool lookHeld = MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet
                 || MissionProbe.InMissionScene || MissionProbe.ReleaseTick;
-            if (!shop && !lookHeld && now - _lastLookCheck > 2000)
+            if (!shop && !lookHeld && (_appearAs == 0 || ENTITY.GET_ENTITY_MODEL(me.Handle) == _appearAs) && now - _lastLookCheck > 2000)
             {
                 _lastLookCheck = now;
                 var look = Looks.Capture(me.Handle);
@@ -2355,6 +2366,8 @@ namespace RDR2Coop.Mod
         void OnAborted(object sender, EventArgs e)
         {
             _hostWorld?.OnAbort();   // never leave the player frozen behind a restore's black screen
+            SelfLook.Stop();
+            SlowMo.Stop();
             AppDomain.CurrentDomain.FirstChanceException -= OnFirstChance;   // Insert loads a new copy of the mod: one trace each
             PickList.Close();
             _logs?.OnStop();
@@ -2543,13 +2556,14 @@ namespace RDR2Coop.Mod
         // Always on (beta): the tick's last steps, written when a native call crashes. The loader's "Caught fatal
         // unhandled exception: SEHException ... NativeCall ... DoTick" names no step of ours (64 players, 3 Dec).
         internal static readonly StepTrail Steps = new StepTrail(48);
-        static int _crashTraceAt = int.MinValue;
+        static int _crashTraceAt;
+        static bool _crashTraced;   // int.MinValue as "never" overflowed in TickCount - it, so no trace was ever written (8 Dec)
         static void OnFirstChance(object sender, System.Runtime.ExceptionServices.FirstChanceExceptionEventArgs e)
         {
             var ex = e.Exception;
             if (!(ex is System.Runtime.InteropServices.SEHException || ex is AccessViolationException)) return;
-            if (Environment.TickCount - _crashTraceAt < 60000) return;   // once a minute
-            _crashTraceAt = Environment.TickCount;
+            if (_crashTraced && Environment.TickCount - _crashTraceAt < 60000) return;   // once a minute
+            _crashTraced = true; _crashTraceAt = Environment.TickCount;
             Log($"crash trace: {ex.GetType().Name} ({ex.Message}); the tick's last steps: {Steps.Last(24)}");
         }
 

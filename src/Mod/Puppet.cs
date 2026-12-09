@@ -62,6 +62,9 @@ namespace RDR2Coop.Mod
             ENTITY.SET_ENTITY_INVINCIBLE(ped, true);
             PED.SET_PED_CAN_BE_KNOCKED_OFF_VEHICLE(ped, 1);   // never: on or off a horse is their game's call (it threw riders off at speed)
             ENTITY.SET_ENTITY_CAN_BE_DAMAGED(ped, false);
+            PED.SET_PED_CAN_BE_TARGETTED(ped, false);
+            // Running into a partner knocked their stand-in down in this game only. A real fall still comes over the wire.
+            PED.SET_PED_CAN_RAGDOLL_FROM_PLAYER_IMPACT(ped, false);
             PED.SET_PED_RELATIONSHIP_GROUP_HASH(ped, MISC.GET_HASH_KEY("PLAYER"));
             AllowLock(ped);
 
@@ -113,12 +116,12 @@ namespace RDR2Coop.Mod
                 _clearedFor = weapon;
                 if (!_clearLogged) { _clearLogged = true; CoopScript.Log($"stand-in weapons: everything taken away before showing {weapon:X8} (#97)"); }
             }
+            // bIgnoreUnlocks: a gun this story hasn't unlocked yet was refused, so the stand-in kept the default revolver.
             if (!WEAPON.HAS_PED_GOT_WEAPON(_ped, weapon, 0, false) || force)
-                WEAPON.GIVE_WEAPON_TO_PED(_ped, weapon, 100, force, false, 0, false, 0.5f, 1f, 0, false, 0f, false);
+                WEAPON.GIVE_WEAPON_TO_PED(_ped, weapon, 100, force, false, 0, false, 0.5f, 1f, 0, true, 0f, false);
             WEAPON.SET_PED_INFINITE_AMMO(_ped, true, weapon);
             WEAPON.SET_CURRENT_PED_WEAPON(_ped, weapon, force, 0, false, false);
             WEAPON.SET_PED_CURRENT_WEAPON_VISIBLE(_ped, true, false, false, false);
-            // The stand-in keeps the game's Cattleman when the gun we asked for did not take the hand.
             uint stuck = Peds.CurrentWeapon(_ped);
             if (stuck != weapon && stuck != 0 && stuck != unarmed)
             {
@@ -131,15 +134,19 @@ namespace RDR2Coop.Mod
                 if (_equipMisses > 0) CoopScript.Log($"stand-in weapons: {weapon:X8} in hand after {_equipMisses} miss(es)");
                 _equipMisses = 0; return true;
             }
-            _equipMisses++;
+            if (++_equipMisses >= 3 && weapon != _missLoggedFor)
+            {
+                _missLoggedFor = weapon;
+                CoopScript.Log($"stand-in weapons: {weapon:X8} not in hand after {_equipMisses} tries (has it {WEAPON.HAS_PED_GOT_WEAPON(_ped, weapon, 0, false)}, holds {Peds.CurrentWeapon(_ped):X8})");
+            }
+            if (_equipMisses % 3 == 0) WEAPON.REMOVE_WEAPON_FROM_PED(_ped, weapon, true, 0);
             return false;
         }
         int _equipMisses;
-        uint _clearedFor;
+        uint _clearedFor, _missLoggedFor;
         uint _offhandShown;
 
         // The left-hand gun. The same hash as the right hand is still a second revolver.
-        // False while that gun's model is still loading. 0 puts the left hand away.
         public bool ShowOffhand(uint primary, uint offhand)
         {
             uint unarmed = MISC.GET_HASH_KEY("WEAPON_UNARMED");
@@ -160,9 +167,7 @@ namespace RDR2Coop.Mod
             int left = WEAPON.GET_CURRENT_PED_WEAPON_ENTITY_INDEX(_ped, 1);
             if (_offhandShown != offhand || left == 0)
             {
-                // Left holster, then the left hand. A second copy of the same gun needs the multiple-copy flag
-                // or the give replaces the one already in the right hand.
-                WEAPON.GIVE_WEAPON_TO_PED(_ped, offhand, 100, true, false, 3, primary == offhand, 0.5f, 1f, 0, false, 0f, false);
+                WEAPON.GIVE_WEAPON_TO_PED(_ped, offhand, 100, true, false, 3, primary == offhand, 0.5f, 1f, 0, true, 0f, false);
                 WEAPON.SET_PED_INFINITE_AMMO(_ped, true, offhand);
                 if (primary != 0 && primary != offhand && primary != unarmed)
                     WEAPON.SET_CURRENT_PED_WEAPON(_ped, primary, true, 0, false, false);
@@ -384,7 +389,7 @@ namespace RDR2Coop.Mod
             if (vehicle != 0)
             {
                 if (_wasMounted || _dismounting) Dismount(false, now);
-                if (!Peds.SitIn(_ped, vehicle, s.Seat)
+                if (!Peds.SitIn(_ped, vehicle, s.Seat, now)
                     && !Peds.Boarding(_ped)
                     && !MissionProbe.EntityHold && !MissionProbe.RestartHold && !MissionProbe.HostQuiet
                     && !MissionProbe.InMissionScene && !MissionProbe.ReleaseTick

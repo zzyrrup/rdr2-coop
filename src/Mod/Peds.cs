@@ -407,34 +407,55 @@ namespace RDR2Coop.Mod
         public static bool Boarding(int ped) => _boarding.ContainsKey(ped);
 
         // Puts `ped` in a seat unless it is already there; false while the seat is taken.
-        // Off a hold, the get-in plays first. If it does not take, they are put in the seat.
-        public static bool SitIn(int ped, int vehicle, int seat)
+        const float BoardWithin = 8f, StillBelow = 1f;
+        const int BoardMs = 6000;
+        static int _walkedIn, _putIn, _seatTaken;
+        static long _boardLogMs;
+
+        // Next to a still wagon the copy climbs in. Far off, moving, or still out after BoardMs, they are put in the seat.
+        // An invisible occupant is cleared so a mission seat can be taken. True while they are on the way in.
+        public static bool SitIn(int ped, int vehicle, int seat, long now)
         {
             if (!Exists(ped) || !Exists(vehicle)) return false;
-            if (seat < -1 || seat >= VEHICLE.GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS(vehicle)) return false;   // a seat from the network it hasn't got
+            if (seat < -1 || seat >= VEHICLE.GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS(vehicle)) return false;
             int there = VEHICLE.GET_PED_IN_VEHICLE_SEAT(vehicle, seat);
             if (there == ped)
             {
-                _boarding.Remove(ped);
+                if (_boarding.Remove(ped)) _walkedIn++;
                 PED.SET_PED_CAN_BE_KNOCKED_OFF_VEHICLE(ped, 1);
                 if (!PED.IS_PED_SITTING_IN_VEHICLE(ped, vehicle)) SeatPose(ped, vehicle, seat);
                 return true;
             }
             if (there != 0)
             {
-                if (there == PLAYER.PLAYER_PED_ID() || ENTITY.IS_ENTITY_VISIBLE(there)) return false;
+                if (there == PLAYER.PLAYER_PED_ID() || ENTITY.IS_ENTITY_VISIBLE(there))
+                {
+                    if (_seatTaken++ % 50 == 0) CoopScript.Log($"boarding: seat {seat} of {ENTITY.GET_ENTITY_MODEL(vehicle):X8} is taken by {(Ours.Contains(there) ? "another copy" : "one of this game's own people")} ({ENTITY.GET_ENTITY_MODEL(there):X8}); {ENTITY.GET_ENTITY_MODEL(ped):X8} stays out ({_seatTaken}x)");
+                    return false;
+                }
                 Delete(there);
             }
-            // The owner already has them in this seat. Put the sit on them. A walk up
-            // onto a moving wagon leaves them stepping in place on the bench.
+            bool near = Position(ped).DistanceTo(ENTITY.GET_ENTITY_COORDS(vehicle, true, true)) < BoardWithin && ENTITY.GET_ENTITY_SPEED(vehicle) < StillBelow;
+            if (near && !PED.IS_PED_IN_ANY_VEHICLE(ped, false))
+            {
+                if (!_boarding.TryGetValue(ped, out long since))
+                {
+                    if (_boarding.Count > 256) _boarding.Clear();
+                    _boarding[ped] = now;
+                    TASK.TASK_ENTER_VEHICLE(ped, vehicle, BoardMs, seat, 1f, 1, 0);
+                    return true;
+                }
+                if (now - since < BoardMs) return true;
+            }
             _boarding.Remove(ped);
+            _putIn++;
             PED.SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(ped, true);
             PED.SET_PED_INTO_VEHICLE(ped, vehicle, seat);
             if (VEHICLE.GET_PED_IN_VEHICLE_SEAT(vehicle, seat) != ped)
                 TASK.TASK_WARP_PED_INTO_VEHICLE(ped, vehicle, seat);
             PED.SET_PED_CAN_BE_KNOCKED_OFF_VEHICLE(ped, 1);
-            return VEHICLE.GET_PED_IN_VEHICLE_SEAT(vehicle, seat) == ped
-                || PED.IS_PED_IN_VEHICLE(ped, vehicle, false);
+            if (now - _boardLogMs > 60000) { _boardLogMs = now; CoopScript.Log($"boarding: copies climbed in {_walkedIn}x, put in their seat {_putIn}x (far, moving or stuck), seat taken {_seatTaken}x"); }
+            return VEHICLE.GET_PED_IN_VEHICLE_SEAT(vehicle, seat) == ped || PED.IS_PED_IN_VEHICLE(ped, vehicle, false);
         }
 
         // Damage trap: a huge health pool so the local game never kills the
