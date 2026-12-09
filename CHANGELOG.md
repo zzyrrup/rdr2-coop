@@ -3,6 +3,10 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.44 - protocol 13
+
+- The health, stamina, and dead eye cores already on the party list are set on the stand-in. A story hold does not change them. A core past 100 is ignored.
+
 ## 0.9.1-beta.43 - protocol 13
 
 - /ping marks a spot for both, for a minute. The words are here, enemy, down, horse, and wagon. Aiming marks that body. Otherwise it marks where you stand.

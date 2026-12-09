@@ -391,6 +391,7 @@ namespace RDR2Coop.Mod
             }
             _aim.ShowShots(_ped, s, now);
             MatchAmmo(s.Weapon);
+            MatchCores();
             if (vehicle != 0)
             {
                 if (_wasMounted || _dismounting) Dismount(false, now);
@@ -721,6 +722,26 @@ namespace RDR2Coop.Mod
 
         bool _pedWater, _horseWater;
         uint _ammoSet, _ammoGun;
+        int _coreH = -1, _coreS = -1, _coreD = -1;
+
+        // Health, stamina, and dead eye on the stand-in, from the cores they already send.
+        void MatchCores()
+        {
+            if (!CoreHeard.For(Who)) return;
+            if (MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet
+                || MissionProbe.InMissionScene || MissionProbe.ReleaseTick) return;
+            if (_coreH == CoreHeard.Health && _coreS == CoreHeard.Stamina && _coreD == CoreHeard.DeadEye) return;
+            _coreH = CoreHeard.Health;
+            _coreS = CoreHeard.Stamina;
+            _coreD = CoreHeard.DeadEye;
+            try
+            {
+                ATTRIBUTE._SET_ATTRIBUTE_CORE_VALUE(_ped, 0, _coreH);
+                ATTRIBUTE._SET_ATTRIBUTE_CORE_VALUE(_ped, 1, _coreS);
+                ATTRIBUTE._SET_ATTRIBUTE_CORE_VALUE(_ped, 2, _coreD);
+            }
+            catch (System.Exception) { }
+        }
 
         // The same ammo type, on the gun the stand-in is already holding.
         void MatchAmmo(uint weapon)

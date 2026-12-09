@@ -62,4 +62,23 @@ namespace RDR2Coop.Net
             return string.IsNullOrEmpty(cores) ? body : body + "   " + cores;
         }
     }
+
+    // The last cores a partner sent. The stand-in uses them. A bad line leaves the last good ones.
+    public static class CoreHeard
+    {
+        public static byte Who;
+        public static int Health = -1, Stamina = -1, DeadEye = -1;
+
+        public static void Hear(byte who, string text)
+        {
+            if (who == 0 || !PartyLines.ReadCores(text, out _)) return;
+            var f = (text ?? "").Split(' ');
+            Who = who;
+            Health = int.Parse(f[1], CultureInfo.InvariantCulture);
+            Stamina = int.Parse(f[2], CultureInfo.InvariantCulture);
+            DeadEye = int.Parse(f[3], CultureInfo.InvariantCulture);
+        }
+
+        public static bool For(byte who) => who != 0 && who == Who && Health >= 0;
+    }
 }

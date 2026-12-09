@@ -2316,6 +2316,10 @@ static class NetTests
         Check(AmmoShare.Read(AmmoShare.Line(99), out uint ammo) && ammo == 99 && !AmmoShare.Read("ammo 0", out _) && !AmmoShare.Read("ammo no", out _), "an ammo type is the game's own hash");
         Check(ThrowShare.Named("WEAPON_THROWN_TOMAHAWK") && ThrowShare.Named("WEAPON_THROWN_THROWING_KNIVES") && !ThrowShare.Named("WEAPON_REVOLVER"), "a knife and a tomahawk are throws");
         Check(PingShare.Read(PingShare.Line("Enemy", 10f, 20f, 1f), out string ping, out float px, out _, out _) && ping == "enemy" && px == 10f && PingShare.Word("nope") == "here" && !PingShare.Read("ping enemy", out _, out _, out _, out _), "a ping is here, an enemy, a downed friend, a horse, or a wagon");
+        CoreHeard.Hear(2, "core 80 40 100");
+        Check(CoreHeard.For(2) && CoreHeard.Health == 80 && CoreHeard.Stamina == 40 && CoreHeard.DeadEye == 100 && !CoreHeard.For(1), "the stand-in keeps those cores");
+        CoreHeard.Hear(2, "core 200 0 0");
+        Check(CoreHeard.Health == 80 && CoreHeard.DeadEye == 100, "a core past 100 is ignored");
         string school = FishSchool.Line(12.2f, -4f, 8f);
         Check(FishSchool.Read(school, out var schoolAt) && schoolAt.X == 12.2f && schoolAt.Y == -4f && !FishSchool.Read("school far", out _), "a school of fish is one spot");
         Check(FishSchool.Step(6.4f) == 6 && FishSchool.Step(0.4f) == 0 && FishSchool.Step(80f) == 0, "a saddle stride counts, a teleport does not");
