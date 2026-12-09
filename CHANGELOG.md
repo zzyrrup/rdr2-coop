@@ -3,6 +3,10 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.59 - protocol 13
+
+- A partner who is swimming or diving, on foot or on the horse, is moved with a task that can enter the water. A hold still uses the ordinary steer.
+
 ## 0.9.1-beta.58 - protocol 13
 
 - While a partner is fishing, the stand-in holds the fishing rod for the cast and the wait. A fish in their hands is still the catch, and the stand-in stays on the bank with them.

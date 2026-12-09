@@ -377,6 +377,38 @@ namespace RDR2Coop.Mod
             return now;
         }
 
+        // In the water the walk task stays on the surface. This one may swim. A hold keeps the walk.
+        public static long SwimTo(int ped, Vec3 position, Vec3 velocity, float heading, long lastTaskMs, ref bool standing, long now)
+        {
+            if (!Exists(ped) || LocalRide(ped)) return lastTaskMs;
+            var target = CoopScript.ToGame(position);
+            float gap = Position(ped).DistanceTo(target);
+            float speed = velocity.Length;
+            if (gap > 12f)
+            {
+                ENTITY._SET_ENTITY_COORDS_AND_HEADING(ped, target, heading, false, false, false);
+                standing = false;
+                return 0;
+            }
+            if (speed < 0.3f && gap < 1.2f)
+            {
+                if (!standing) TASK.TASK_STAND_STILL(ped, -1);
+                standing = true;
+                return now;
+            }
+            if (lastTaskMs != 0 && now - lastTaskMs < 800 && gap < 6f)
+            {
+                var v = CoopScript.ToGame(velocity);
+                ENTITY.SET_ENTITY_VELOCITY(ped, new Vector3(v.X, v.Y, v.Z));
+                return lastTaskMs;
+            }
+            var ahead = CoopScript.ToGame(position + velocity * 0.35f);
+            float blend = speed > 3.5f ? 2f : 1f;
+            TASK.TASK_GO_TO_COORD_ANY_MEANS(ped, ahead, blend, 0, false, 0, 0.5f);
+            standing = false;
+            return now;
+        }
+
         // The vehicle a ped sits in, or 0.
         public static int VehicleOf(int ped) =>
             Exists(ped) && PED.IS_PED_IN_ANY_VEHICLE(ped, false) ? PED.GET_VEHICLE_PED_IS_IN(ped, false) : 0;

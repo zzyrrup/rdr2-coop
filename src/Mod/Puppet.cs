@@ -446,7 +446,12 @@ namespace RDR2Coop.Mod
             else if (_aim.OnFoot(_ped, s, now, ref _lastTaskMs)) return;   // aiming: its order walks it (a move that started plays out first)
             if (ShowLead(now)) { _lastTaskMs = 0; _standing = false; return; }
             ShareWater(_ped, s, ref _pedWater);
-            _lastTaskMs = Peds.Steer(_ped, s.Position, s.Velocity, s.Heading, false, _lastTaskMs, ref _standing, now);
+            bool quiet = MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet
+                || MissionProbe.InMissionScene || MissionProbe.ReleaseTick;
+            if (!quiet && SwimShare.In(s.Pose))
+                _lastTaskMs = Peds.SwimTo(_ped, s.Position, s.Velocity, s.Heading, _lastTaskMs, ref _standing, now);
+            else
+                _lastTaskMs = Peds.Steer(_ped, s.Position, s.Velocity, s.Heading, false, _lastTaskMs, ref _standing, now);
         }
 
         // Damage our NPCs did to the puppet since the last call (our own shots
@@ -1071,7 +1076,12 @@ namespace RDR2Coop.Mod
             if ((s.Pose & PoseFlags.Dragging) == 0) ReleaseDrag();
             if (pulling) return;
             if (KeepReload(s, now)) { GlideMount(s); return; }
-            _lastTaskMs = Peds.Steer(_horse, s.MountPosition, s.Velocity, s.MountHeading, true, _lastTaskMs, ref _horseStanding, now);
+            bool quietRide = MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet
+                || MissionProbe.InMissionScene || MissionProbe.ReleaseTick;
+            if (!quietRide && SwimShare.In(s.Pose))
+                _lastTaskMs = Peds.SwimTo(_horse, s.MountPosition, s.Velocity, s.MountHeading, _lastTaskMs, ref _horseStanding, now);
+            else
+                _lastTaskMs = Peds.Steer(_horse, s.MountPosition, s.Velocity, s.MountHeading, true, _lastTaskMs, ref _horseStanding, now);
             if ((s.Pose & PoseFlags.Hogtying) != 0) ShowHogtie(s, now);
             else if ((s.Pose & PoseFlags.Lassoing) != 0) ShowLasso(s, now);
             else if (!carrying) _aim.Mounted(_ped, s, now);
