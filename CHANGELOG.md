@@ -3,6 +3,10 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.89 - protocol 13
+
+- A bow drawn to shoot is an aim, the same as a lock, a free aim, or a gun raised from cover. The aim pose already raises the weapon.
+
 ## 0.9.1-beta.88 - protocol 13
 
 - A fistfight uses the human brawling style the game already named. An animal style is not put on the stand-in. A scene leaves the style alone.
