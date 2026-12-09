@@ -72,6 +72,7 @@ namespace RDR2Coop.Mod
             WatchHorse(link);
             WatchSpook(link, ped, now);
             WatchHop(link, ped, now);
+            WatchTeam(link, ped, now);
             WatchChest(link, ped, now);
             WatchKings(link, ped, now);
             if (link == null || _wrestleUntil == 0 || MissionProbe.StoryMission) return;
@@ -820,6 +821,33 @@ namespace RDR2Coop.Mod
             if (!HorseHop.Takeoff(mounted, jumping)) return;
             _hopMs = now;
             link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, "hop");
+        }
+
+        static long _teamMs;
+        static bool _teamShort;
+
+        static void WatchTeam(ServerLink link, int ped, long now)
+        {
+            if (link == null || ped == 0 || now - _teamMs < 2000) return;
+            _teamMs = now;
+            if (MissionProbe.StoryMission || MissionProbe.InMissionScene || MissionProbe.EntityHold
+                || MissionProbe.HostQuiet || MissionProbe.ReleaseTick) return;
+            int expected = 0, actual = 0;
+            bool counted = false;
+            try
+            {
+                if (!PED.IS_PED_IN_ANY_VEHICLE(ped, false)) { _teamShort = false; return; }
+                int veh = PED.GET_VEHICLE_PED_IS_IN(ped, false);
+                if (veh == 0 || !VEHICLE.IS_DRAFT_VEHICLE(veh)) { _teamShort = false; return; }
+                unsafe { counted = VEHICLE.GET_DRAFT_ANIMAL_COUNT(veh, &expected, &actual); }
+            }
+            catch (Exception) { return; }
+            if (!counted) return;
+            int index = TeamLoose.LooseIndex(expected, actual);
+            if (index < 0) { _teamShort = false; return; }
+            if (_teamShort) return;
+            _teamShort = true;
+            link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, TeamLoose.Line(index));
         }
 
         static void WatchHorse(ServerLink link)

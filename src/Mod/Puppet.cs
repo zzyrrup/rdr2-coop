@@ -588,7 +588,7 @@ namespace RDR2Coop.Mod
             return Peds.Position(who).DistanceTo(target) < 3f;
         }
 
-        bool _hogtying;
+        bool _hogtying, _hogtieTimed;
         int _hogtieVictim;
         long _hogtieMs;
 
@@ -600,7 +600,15 @@ namespace RDR2Coop.Mod
                 return _hogtying && now - _hogtieMs < 1500;
             if (_hogtying && _hogtieVictim != 0 && Peds.Exists(_hogtieVictim)
                 && (PED.IS_PED_BEING_HOGTIED(_hogtieVictim) || PED.IS_PED_HOGTIED(_hogtieVictim)))
+            {
+                if (!_hogtieTimed && !MissionProbe.StoryMission && PED.IS_PED_HOGTIED(_hogtieVictim))
+                {
+                    _hogtieTimed = true;
+                    try { TASK._SET_HOGTIE_ESCAPE_TIMER(_hogtieVictim, LassoThrow.BreakSeconds(s.Weapon)); }
+                    catch (System.Exception) { }
+                }
                 return true;
+            }
             if (Peds.CurrentWeapon(_ped) != s.Weapon && !Peds.DrawLasso(_ped, s.Weapon)) return false;
             int victim = 0;
             float best = s.Mounted ? 8f : 3.5f;
@@ -617,6 +625,7 @@ namespace RDR2Coop.Mod
             if (victim == 0) return false;
             TASK.TASK_HOGTIE_TARGET_PED(_ped, victim);
             _hogtying = true;
+            if (victim != _hogtieVictim) _hogtieTimed = false;
             _hogtieVictim = victim;
             _hogtieMs = now;
             return true;

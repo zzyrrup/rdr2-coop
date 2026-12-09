@@ -1435,6 +1435,20 @@ namespace RDR2Coop.Mod
                 Trace($"puppet {kv.Key}: follow");
                 AimAtBody(ref st);
                 int vehicle = VehicleFor(r.Last, kv.Key, owner, myId);
+                if (!hold && !MissionProbe.ReleaseTick && !MissionProbe.StoryMission && vehicle != 0
+                    && TeamHeard.For(kv.Key, now, out int looseHarness))
+                {
+                    try
+                    {
+                        if (VEHICLE.IS_DRAFT_VEHICLE(vehicle))
+                        {
+                            VEHICLE._SET_DRAFT_VEHICLE_ANIMALS_CAN_DETACH(vehicle, true);
+                            VEHICLE._DETACH_DRAFT_VEHICLE_HARNESS_FROM_INDEX(vehicle, looseHarness);
+                            TeamHeard.Spent(kv.Key);
+                        }
+                    }
+                    catch (Exception) { }
+                }
                 bool missingCarriage = false;
                 int ride = vehicle;
                 var aboard = st;

@@ -480,6 +480,59 @@ namespace RDR2Coop.Net
             seat >= -1 && seat <= LastPassenger(boat, maxPassengers);
     }
 
+    // A draft team that is short a horse. The harness index is the one that is gone.
+    public static class TeamLoose
+    {
+        public static bool Short(int expected, int actual) =>
+            expected > 0 && actual >= 0 && actual < expected;
+
+        public static int LooseIndex(int expected, int actual)
+        {
+            if (!Short(expected, actual)) return -1;
+            int index = expected - 1;
+            if (index > 3) index = 3;
+            return index;
+        }
+
+        public static string Line(int index) =>
+            "team " + index.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+        public static bool Read(string text, out int index)
+        {
+            index = -1;
+            if (string.IsNullOrEmpty(text) || !text.StartsWith("team ")) return false;
+            if (!int.TryParse(text.Substring(5), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out index))
+                return false;
+            return index >= 0 && index <= 3;
+        }
+    }
+
+    public static class TeamHeard
+    {
+        public static byte Who;
+        public static int Index = -1;
+        public static long Until;
+
+        public static void Hear(byte who, int index, long now)
+        {
+            if (who == 0 || index < 0 || index > 3) return;
+            Who = who;
+            Index = index;
+            Until = now + 8000;
+        }
+
+        public static bool For(byte who, long now, out int index)
+        {
+            index = Index;
+            return who != 0 && who == Who && index >= 0 && now < Until;
+        }
+
+        public static void Spent(byte who)
+        {
+            if (who == Who) Until = 0;
+        }
+    }
+
     // A player horse that is already dead, with no body left here, is not spawned again.
     public static class HorseStay
     {

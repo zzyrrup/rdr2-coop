@@ -3,6 +3,11 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.71 - protocol 13
+
+- A hogtie holds for four seconds on an ordinary rope and eight on a reinforced one. The break times stay 4000 and 8000.
+- A draft team that is short a horse lets that harness animal off the copy wagon. A story mission leaves the team as it is.
+
 ## 0.9.1-beta.70 - protocol 13
 
 - A canoe that reports no passenger seats still seats the second person. A wagon uses the seat count it reports.

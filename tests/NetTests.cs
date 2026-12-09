@@ -2335,6 +2335,8 @@ static class NetTests
         Check(SeatShare.LastPassenger(false, 4) == 3 && SeatShare.LastPassenger(true, 0) == 0 && SeatShare.LastPassenger(false, 0) == -1 && SeatShare.Fits(true, 0, 0) && !SeatShare.Fits(false, 0, 0) && SeatShare.Fits(false, -1, 0) && !SeatShare.Fits(true, 1, 0), "a canoe keeps the second seat");
         Check(LawRules.FaceCovered(true, false) && LawRules.FaceCovered(false, true) && !LawRules.FaceCovered(false, false), "a bandana or the mask chat covers the face");
         Check(HorseHop.Takeoff(true, true) && !HorseHop.Takeoff(false, true) && !HorseHop.Takeoff(true, false), "a horse jump is the one they are riding");
+        Check(LassoThrow.BreakSeconds(LassoThrow.Lasso) == 4f && LassoThrow.BreakSeconds(LassoThrow.Reinforced) == 8f && LassoThrow.BreakMs(LassoThrow.Lasso) == 4000 && LassoThrow.BreakMs(LassoThrow.Reinforced) == 8000, "a hogtie holds for the rope's seconds");
+        Check(TeamLoose.Short(2, 1) && !TeamLoose.Short(2, 2) && !TeamLoose.Short(0, 0) && TeamLoose.LooseIndex(2, 1) == 1 && TeamLoose.LooseIndex(2, 2) == -1 && TeamLoose.Read(TeamLoose.Line(1), out int harness) && harness == 1 && !TeamLoose.Read("team", out _), "a short team names the harness that came loose");
         Check(ThrowShare.Named("WEAPON_THROWN_TOMAHAWK") && ThrowShare.Named("WEAPON_THROWN_THROWING_KNIVES") && !ThrowShare.Named("WEAPON_REVOLVER"), "a knife and a tomahawk are throws");
         Check(PingShare.Read(PingShare.Line("Enemy", 10f, 20f, 1f), out string ping, out float px, out _, out _) && ping == "enemy" && px == 10f && PingShare.Word("nope") == "here" && !PingShare.Read("ping enemy", out _, out _, out _, out _), "a ping is here, an enemy, a downed friend, a horse, or a wagon");
         CoreHeard.Hear(2, "core 80 40 100");

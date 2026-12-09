@@ -97,6 +97,7 @@ namespace RDR2Coop.Mod
             if (text == "order stay") { CoopScript.Say("Co-op: they said to hold here."); return true; }
             if (text == "spook") { HorseSpook.Hear(from, now); return true; }
             if (text == "hop") { HorseHop.Hear(from, now); return true; }
+            if (TeamLoose.Read(text, out int harness)) { TeamHeard.Hear(from, harness, now); return true; }
             if (LawRegions.Place(text, out string placeName)) { RememberPlace(placeName); return true; }
             if (ShopTill.Read(text, out long till)) { Till(till, true); return true; }
             if (DropStay.Read(text, out char fellKind, out Vec3 fellAt)) { GroundDrops.Hear(fellKind, fellAt); return true; }

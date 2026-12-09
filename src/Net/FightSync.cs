@@ -127,6 +127,9 @@ namespace RDR2Coop.Net
         // Seconds the catch holds. Reinforced takes longer to break. The ordinary rope is four seconds.
         public static int BreakMs(uint weapon) => weapon == Reinforced ? 8000 : 4000;
 
+        // The hogtie escape timer is in seconds. The ordinary rope is four. Reinforced is eight.
+        public static float BreakSeconds(uint weapon) => BreakMs(weapon) / 1000f;
+
         // The pose bit. Only a lasso that already has someone, not the gun or an empty throw.
         public static bool Send(uint weapon, bool hasTarget) =>
             hasTarget && (weapon == Lasso || weapon == Reinforced);
