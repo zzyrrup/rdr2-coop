@@ -103,6 +103,7 @@ namespace RDR2Coop.Mod
                 if (dead && (crime == LawRules.Murder || crime == LawRules.MurderLaw))
                 {
                     link.SendNotice(v.By, NoticeKind.Law, LawNotice.Format(crime, CoopScript.ToNet(Peds.Position(ped))));
+                    SessionLife.RememberHeat(LawRules.Name(crime));
                     CoopScript.Log($"law: {who} killed {model:X8} with nobody near: still told their game");
                     Say($"Co-op: {who} was seen {LawRules.Name(crime)}");
                     return;
@@ -114,6 +115,7 @@ namespace RDR2Coop.Mod
             foreach (int cop in lawmen)
                 if (!PED.IS_PED_IN_COMBAT(cop, culprit.Handle)) { TASK.TASK_COMBAT_PED(cop, culprit.Handle, 0, 16); sent++; }
             link.SendNotice(v.By, NoticeKind.Law, LawNotice.Format(crime, CoopScript.ToNet(Peds.Position(ped))));
+            SessionLife.RememberHeat(LawRules.Name(crime));
             CoopScript.Log($"law: {who} was seen {LawRules.Name(crime)} ({model:X8}): told their game; {lawmen.Count} lawmen saw it, {sent} newly after them");
             Say($"Co-op: {who} was seen {LawRules.Name(crime)}" + (lawmen.Count > 0 ? ": the law is after them" : ""));
         }
@@ -188,6 +190,7 @@ namespace RDR2Coop.Mod
                 CoopScript.Log($"law: wanted score was clear after the report, set to {floor}");
             }
             _ownHeatUntil = now + 180000;
+            SessionLife.RememberHeat(LawRules.Name(crime));
             CoopScript.Log($"law: {who}'s world saw us {LawRules.Name(crime)}: reported to our game (bounty before {bounty})");
             Say($"Co-op: you were seen {LawRules.Name(crime)} in {who}'s world: the bounty is yours");
         }

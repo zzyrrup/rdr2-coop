@@ -223,6 +223,11 @@ namespace RDR2Coop.Mod
                 CoopScript.Say("Co-op: a $10 take splits to " + (SessionBoard.Share(1000, 2) / 100f).ToString("0.00") + " each.");
                 return true;
             }
+            if (w == "heat")
+            {
+                CoopScript.Say(string.IsNullOrEmpty(_heat) ? "Co-op: no heat on you." : "Co-op: last heat was " + _heat + ".");
+                return true;
+            }
             if (w == "surrender" || w == "pay")
             {
                 try
@@ -236,6 +241,14 @@ namespace RDR2Coop.Mod
                 return true;
             }
             return false;
+        }
+
+        public static string Heat => _heat;
+        static string _heat;
+
+        public static void RememberHeat(string name)
+        {
+            if (!string.IsNullOrEmpty(name)) _heat = name;
         }
 
         public static void Bleed(ServerLink link, int seconds, long now)
