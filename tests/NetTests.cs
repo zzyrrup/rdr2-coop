@@ -2272,6 +2272,30 @@ static class NetTests
         Check(CampGames.Shoes(1.2f, 3f) == 1 && CampGames.Shoes(4f, 1f) == -1 && CampGames.Shoes(1f, 1.04f) == 0, "the closer horseshoe wins");
         Check(SessionRoles.Card(0) == "Focus" && SessionRoles.Card(1) == "Iron Lung" && SessionRoles.TonicCost == 300, "the day picks a card and a tonic has a price");
         Check(SessionRoles.FeudOn(1000, 1000 + SessionRoles.FeudMs - 1) && !SessionRoles.FeudOn(1000, 1000 + SessionRoles.FeudMs), "a feud lasts three minutes");
+        var show = new Showdown();
+        show.Begin(new byte[] { 1, 2 }, "4", 0);
+        show.OnReport(2, "s 3", 1000);
+        show.OnReport(1, "s 1", 2000);
+        show.Tick(1000);
+        Check(!show.Over, "a showdown waits out its ninety seconds");
+        show.Tick(Showdown.LengthMs);
+        Check(show.Over && show.Winner(show.Results()) == 2, "the higher showdown score wins");
+        var tied = new Showdown();
+        tied.Begin(new byte[] { 1, 2 }, "1", 0);
+        tied.OnReport(1, "s 4", 1);
+        tied.OnReport(2, "s 4", 2);
+        tied.Tick(Showdown.LengthMs);
+        Check(tied.Winner(tied.Results()) == 0, "a tied showdown is a draw");
+        Check(Showdown.Formats.Length == 8 && Showdown.LiveScore(2) && !Showdown.LiveScore(4), "eight showdown formats");
+        Check(Showdown.Point(0, true, false, false, false) == 0 && Showdown.Point(0, true, true, false, false) == 2, "name your weapon scores the named gun");
+        Check(Showdown.Point(4, false, true, true, true) == 0 && Showdown.Point(6, true, false, true, false) == 2, "public enemy is people and smoke is a blast");
+        RideFormation.Slot("line", 1, out float right, out float back);
+        var behind = RideFormation.Place(new Vec3(10, 20, 5), 0f, right, back);
+        Check(right == 0f && back == 4f && Math.Abs(behind.X - 10f) < 0.01f && Math.Abs(behind.Y - 16f) < 0.01f, "line formation sits four metres behind");
+        Check(RideFormation.Known("wedge") && !RideFormation.Known("circle"), "the formation names");
+        Check(HorseYard.AtYard(-365f, 791f, 116f) && !HorseYard.AtYard(0f, 0f, 0f), "a stable yard is a place, the prairie is not");
+        Check(HorseYard.Keep(3) == 4 && HorseYard.Keep(4) == 4 && HorseYard.Covers(true, true) && !HorseYard.Covers(false, true), "the book holds four and a paid death is covered");
+        Check(HorseYard.PremiumCents == 500 && HorseYard.CoverCents == 2000, "insurance is five dollars and pays twenty");
     }
 
     static void EmoteWant()

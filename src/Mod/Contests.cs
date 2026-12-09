@@ -43,7 +43,7 @@ namespace RDR2Coop.Mod
 
         static bool On(string kind)
         {
-            switch (kind) { case "race": return Games.Race; case "duel": return Games.Duel; case "shooting": return Games.Shooting; case "hunting": return Games.Hunting; default: return true; }
+            switch (kind) { case "race": return Games.Race; case "duel": return Games.Duel; case "shooting": return Games.Shooting; case "hunting": return Games.Hunting; case "showdown": return Games.Showdown; default: return true; }
         }
 
         static IEnumerable<Kind> Open => Kinds.Where(k => On(k.Name));

@@ -53,6 +53,7 @@ namespace RDR2Coop.Mod
         public static bool HasFeed { get; private set; }     // her objective or a yellow pin is on this screen
         public static bool GuestRoute { get; private set; }  // the yellow line owns the GPS, not a map waypoint
         public static string FeedScript { get; private set; } = "";   // her script id, for the Chapter 1 gate
+        public static string Shown { get; private set; } = "";        // the sentence last drawn from her card
         public static bool CardShown { get; private set; }
         public static float CardTop { get; private set; }
         static bool _objectiveBand, _completeBand;
@@ -378,6 +379,7 @@ namespace RDR2Coop.Mod
             string detail = n < 0 ? "" : raw.Substring(n + 1).Trim();
             if (line == _objective && detail == _detail) return;
             _objective = line;
+            Shown = line;
             _detail = detail;
             var script = detail.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
             FeedScript = script.Length > 0 ? script[0] : "";

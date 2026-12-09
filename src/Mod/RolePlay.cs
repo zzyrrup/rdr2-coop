@@ -2,6 +2,7 @@
 // Notices stay atmosphere text. No new packet, and no ped is created for the law.
 using System;
 using System.Globalization;
+using RDR2;
 using RDR2.Math;
 using RDR2.Native;
 using RDR2Coop.Net;
@@ -10,7 +11,8 @@ namespace RDR2Coop.Mod
 {
     static class RolePlay
     {
-        static int _goods, _wagon, _prisoners, _bottles, _collects, _caught, _stars;
+        static int _goods, _wagon, _prisoners, _bottles, _collects, _caught, _stars, _insured, _stabled;
+        public static int Goods => _goods;
         static long _mashAt, _soldMs, _wrestleUntil, _feudAt;
         static bool _feudPrev, _feudNoted;
         static int _wrestlePress, _myWrestle = -1, _theirWrestle = -1;
@@ -48,6 +50,7 @@ namespace RDR2Coop.Mod
                 PlayerTruce.FriendlyFire = _feudPrev;
                 if (!_feudNoted) { _feudNoted = true; CoopScript.Say("Co-op: the feud is over."); }
             }
+            WatchHorse(link);
             if (link == null || _wrestleUntil == 0 || MissionProbe.StoryMission) return;
             if (_interact == 0) _interact = MISC.GET_HASH_KEY("INPUT_CONTEXT_A");
             if (now < _wrestleUntil)
@@ -237,8 +240,73 @@ namespace RDR2Coop.Mod
                 JudgeShoes();
                 return true;
             }
+            if (w == "line" || w == "pair" || w == "wedge")
+            {
+                int ped = PLAYER.PLAYER_PED_ID();
+                if (ped == 0) return true;
+                var pos = Peds.Position(ped);
+                float heading = 0f;
+                try { heading = ENTITY.GET_ENTITY_HEADING(ped); } catch (Exception) { heading = 0f; }
+                RideFormation.Slot(w, 1, out float right, out float back);
+                var slot = RideFormation.Place(new Vec3(pos.X, pos.Y, pos.Z), heading, right, back);
+                var at = new Vector3(slot.X, slot.Y, slot.Z);
+                SessionLife.MarkAt(at, now, 90_000);
+                link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, Spot("form " + w, at));
+                CoopScript.Say("Co-op: " + w + " formation. The mark is your partner's place.");
+                return true;
+            }
+            if (w == "insure")
+            {
+                if (MissionProbe.StoryMission) { CoopScript.Say("Co-op: a story horse is not on this policy."); return true; }
+                int horse = 0;
+                try { horse = Game.Player.ActiveHorse?.Handle ?? 0; } catch (Exception) { horse = 0; }
+                if (horse == 0) { CoopScript.Say("Co-op: whistle your horse first."); return true; }
+                if (_insured == horse) { CoopScript.Say("Co-op: that horse is already covered."); return true; }
+                if (!Money.Take(HorseYard.PremiumCents)) { CoopScript.Say("Co-op: insurance is " + Money.Dollars(HorseYard.PremiumCents) + "."); return true; }
+                _insured = horse;
+                link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, "insure");
+                CoopScript.Say("Co-op: covered. A death pays " + Money.Dollars(HorseYard.CoverCents) + ".");
+                return true;
+            }
+            if (w == "stable")
+            {
+                int ped = PLAYER.PLAYER_PED_ID();
+                var pos = ped == 0 ? new Vector3() : Peds.Position(ped);
+                if (!HorseYard.AtYard(pos.X, pos.Y, pos.Z)) { CoopScript.Say("Co-op: ride to a stable."); return true; }
+                int next = HorseYard.Keep(_stabled);
+                if (next == _stabled) { CoopScript.Say("Co-op: the stable book is full."); return true; }
+                _stabled = next;
+                SendCount(link, "stable", _stabled);
+                CoopScript.Say("Co-op: the book holds " + _stabled.ToString(CultureInfo.InvariantCulture) + ".");
+                return true;
+            }
+            if (w == "yard")
+            {
+                CoopScript.Say("Co-op: the stable book holds " + _stabled.ToString(CultureInfo.InvariantCulture) + " of " + HorseYard.Slots.ToString(CultureInfo.InvariantCulture) + ".");
+                return true;
+            }
             return false;
         }
+
+        static void WatchHorse(ServerLink link)
+        {
+            if (link == null || _insured == 0 || MissionProbe.StoryMission) return;
+            try
+            {
+                if (!ENTITY.DOES_ENTITY_EXIST(_insured) || !ENTITY.IS_ENTITY_DEAD(_insured)) return;
+                if (!HorseYard.Covers(true, true)) return;
+                _insured = 0;
+                if (!Money.Give(HorseYard.CoverCents)) return;
+                link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, "cover");
+                CoopScript.Say("Co-op: the policy paid " + Money.Dollars(HorseYard.CoverCents) + ".");
+            }
+            catch (Exception) { _insured = 0; }
+        }
+
+        static string Spot(string kind, Vector3 at) =>
+            kind + " " + at.X.ToString("0.##", CultureInfo.InvariantCulture)
+            + " " + at.Y.ToString("0.##", CultureInfo.InvariantCulture)
+            + " " + at.Z.ToString("0.##", CultureInfo.InvariantCulture);
 
         public static bool Take(string text, long now)
         {
@@ -300,6 +368,22 @@ namespace RDR2Coop.Mod
             if (text.StartsWith("wire "))
             {
                 CoopScript.Say("Co-op: a wire — " + text.Substring(5).Trim());
+                return true;
+            }
+            if (text == "insure") { CoopScript.Say("Co-op: they covered a horse."); return true; }
+            if (text == "cover") { CoopScript.Say("Co-op: their policy paid out."); return true; }
+            if (TakeCount(text, "stable ", ref _stabled)) return true;
+            if (text.StartsWith("form "))
+            {
+                var bits = text.Split(' ');
+                if (bits.Length >= 5
+                    && float.TryParse(bits[2], NumberStyles.Float, CultureInfo.InvariantCulture, out float x)
+                    && float.TryParse(bits[3], NumberStyles.Float, CultureInfo.InvariantCulture, out float y)
+                    && float.TryParse(bits[4], NumberStyles.Float, CultureInfo.InvariantCulture, out float z))
+                {
+                    SessionLife.MarkAt(new Vector3(x, y, z), now, 90_000);
+                    CoopScript.Say("Co-op: " + bits[1] + " formation. Ride to the mark.");
+                }
                 return true;
             }
             if (text.StartsWith("shoes "))

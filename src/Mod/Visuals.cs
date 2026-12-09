@@ -120,11 +120,12 @@ namespace RDR2Coop.Mod
         public static bool Duel = true;       // a quick-draw duel
         public static bool Shooting = true;   // a shooting contest: bottles, on the clock
         public static bool Hunting = true;    // a hunting contest: most points in the time
+        public static bool Showdown = true;   // a timed format: the higher score wins
 
         public static void Load(Ini ini)
         {
             Poker = On(ini, "Poker"); Blackjack = On(ini, "Blackjack"); Dominoes = On(ini, "Dominoes"); Dice = On(ini, "Dice");
-            Race = On(ini, "Race"); Duel = On(ini, "Duel"); Shooting = On(ini, "Shooting"); Hunting = On(ini, "Hunting");
+            Race = On(ini, "Race"); Duel = On(ini, "Duel"); Shooting = On(ini, "Shooting"); Hunting = On(ini, "Hunting"); Showdown = On(ini, "Showdown");
         }
 
         static bool On(Ini ini, string key) => !ini.Get("Games", key, "Yes").StartsWith("n", StringComparison.OrdinalIgnoreCase);

@@ -18,7 +18,7 @@ abstract class ContestBot
 static class ContestBots
 {
     static readonly Dictionary<string, Func<ContestBot>> Bots = new Dictionary<string, Func<ContestBot>> { { "race", () => new RaceBot() },
-        { "hunting", () => new HuntBot() }, { "shooting", () => new ShootingBot() }, { "duel", () => new DuelBot() } };
+        { "hunting", () => new HuntBot() }, { "shooting", () => new ShootingBot() }, { "duel", () => new DuelBot() }, { "showdown", () => new ShowdownBot() } };
 
     public static ContestBot For(string kind) => Bots.TryGetValue(kind ?? "", out var make) ? make() : null;
 }
@@ -139,5 +139,19 @@ static class ContestMode
         if (r == null) return;
         link.SendNotice(_host, NoticeKind.Contest, $"report {_id} {r}");
         Console.WriteLine($"{DateTime.Now:HH:mm:ss} report: {r}");
+    }
+}
+
+// showdown: reports a rising score so the host has something to rank.
+sealed class ShowdownBot : ContestBot
+{
+    long _saidMs = -2000;
+
+    public override string Report(string prms, long t)
+    {
+        if (t - _saidMs < 2000) return null;
+        _saidMs = t;
+        int score = (int)Math.Min(t / 1000, 90);
+        return "s " + score;
     }
 }

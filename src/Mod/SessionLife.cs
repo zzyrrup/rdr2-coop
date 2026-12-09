@@ -303,6 +303,12 @@ namespace RDR2Coop.Mod
                 CoopScript.Say(w == "pay" ? "Co-op: bounty cleared on your screen." : "Co-op: you surrendered.");
                 return true;
             }
+            if (w == "step")
+            {
+                string line = MissionAssist.Shown;
+                CoopScript.Say(string.IsNullOrEmpty(line) ? "Co-op: there is no objective on the host's card." : "Co-op: " + line);
+                return true;
+            }
             return RolePlay.Command(link, w, now);
         }
 
@@ -489,6 +495,8 @@ namespace RDR2Coop.Mod
             CoopScript.Say("Co-op: this hour — " + SessionBoard.EventAt(hour) + ".");
             CoopScript.Log("hour: " + SessionBoard.EventAt(hour));
         }
+
+        public static void MarkAt(Vector3 at, long now, int lifeMs) => PlaceMark(at, now, lifeMs);
 
         static void PlaceMark(Vector3 at, long now, int lifeMs)
         {

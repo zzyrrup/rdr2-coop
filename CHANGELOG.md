@@ -3,6 +3,11 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.27 - protocol 13
+
+- The contest list has a showdown. The host picks Name Your Weapon, Make It Count, Most Wanted, Plunder, Public Enemy, Overrun, Up in Smoke, or Hostile Territory. Ninety seconds, the higher score wins, and a tie is a draw.
+- /line, /pair, and /wedge mark the partner's place behind or beside you for a minute and a half. /insure is $5 on the horse you are whistling; if that horse dies in free roam the policy pays $20. /stable at a town stable writes the horse into a shared book of four, and /yard reads it. /step repeats the objective on the host's card.
+
 ## 0.9.1-beta.26 - protocol 13
 
 - A headshot drops the person on the owner's screen, and a solid hit stumbles the copy. A kill you sent stays down for eight seconds before a later "alive" can stand it up.
