@@ -1385,6 +1385,10 @@ namespace RDR2Coop.Mod
                 bool fuseLit = !fuseQuiet && FuseHeard.Lit(kv.Key, now);
                 uint hand = FuseHeard.Hand(r.Last.Weapon, _dynamite, fuseLit);
                 uint offhand = fuseLit && hand != r.Last.Weapon ? 0u : r.Last.Offhand;
+                bool aimingNow = (st.Pose & PoseFlags.Aiming) != 0;
+                if (!weaponQuiet && !lassoFlicker)
+                    r.Puppet.ShowSheath(SheathHeard.On(kv.Key), aimingNow);
+                if (r.Puppet.PullWeapon) { r.AppliedWeapon = 0; r.Puppet.TookWeapon(); }
                 if (!weaponQuiet && !lassoFlicker && (hand != r.AppliedWeapon || offhand != r.AppliedOffhand) && now - r.WeaponTryMs > 300)
                 {
                     r.WeaponTryMs = now;

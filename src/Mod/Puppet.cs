@@ -199,6 +199,25 @@ namespace RDR2Coop.Mod
             return true;
         }
         static bool _clearLogged;
+        bool _sheathed;
+        public bool PullWeapon { get; private set; }
+
+        // p0 is 2 in the scripts that hide the gun, and the change is not immediate, so the holster plays.
+        public void ShowSheath(bool on, bool aiming)
+        {
+            if (!on || aiming)
+            {
+                if (_sheathed) PullWeapon = true;
+                _sheathed = false;
+                return;
+            }
+            if (_sheathed) return;
+            _sheathed = true;
+            try { WEAPON._HIDE_PED_WEAPONS(_ped, 2, false); }
+            catch (System.Exception) { }
+        }
+
+        public void TookWeapon() => PullWeapon = false;
         uint _slung;
 
         // A long arm or a bow they are not holding. The hand weapon is left where it is.

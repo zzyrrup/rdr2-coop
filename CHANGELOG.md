@@ -3,6 +3,10 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.85 - protocol 13
+
+- A holstered gun is put away on the stand-in. Aiming brings it back to the hand. The put-away uses the script pair that plays the holster.
+
 ## 0.9.1-beta.84 - protocol 13
 
 - The hide on an animal being skinned is poor, good, or perfect on the copy, using the cleanliness the game already names. A person and a story mission are left alone.

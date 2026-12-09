@@ -85,6 +85,7 @@ namespace RDR2Coop.Mod
             WatchFatal(link, ped, now);
             WatchJack(link, ped, now);
             WatchHide(link, ped, now);
+            WatchSheath(link, ped, now);
             WatchChest(link, ped, now);
             WatchKings(link, ped, now);
             if (link == null || _wrestleUntil == 0 || MissionProbe.StoryMission) return;
@@ -1174,6 +1175,27 @@ namespace RDR2Coop.Mod
             if (clean < 0 || clean == _hide) return;
             _hide = clean;
             link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, PeltWear.Line(clean));
+        }
+
+        static long _sheathMs;
+        static bool _sheathed;
+
+        static void WatchSheath(ServerLink link, int ped, long now)
+        {
+            if (link == null || ped == 0 || now - _sheathMs < 300) return;
+            _sheathMs = now;
+            if (MissionProbe.InMissionScene || MissionProbe.EntityHold || MissionProbe.HostQuiet
+                || MissionProbe.ReleaseTick || MissionProbe.WeaponQuiet) return;
+            bool on = false;
+            try
+            {
+                bool aiming = PLAYER.IS_PLAYER_FREE_AIMING(PLAYER.PLAYER_ID()) || PED.IS_PED_AIMING_FROM_COVER(ped);
+                on = Holstered.Away(WEAPON._IS_PED_CURRENT_WEAPON_HOLSTERED(ped), aiming);
+            }
+            catch (Exception) { return; }
+            if (on == _sheathed) return;
+            _sheathed = on;
+            link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, Holstered.Line(on));
         }
 
         static void WatchHorse(ServerLink link)

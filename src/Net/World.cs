@@ -908,6 +908,35 @@ namespace RDR2Coop.Net
         public static int Clean(byte who) => who != 0 && who == _who ? _clean : -1;
     }
 
+    // The gun is in the holster. Aiming has it back in the hand.
+    public static class Holstered
+    {
+        public static bool Away(bool holstered, bool aiming) => holstered && !aiming;
+
+        public static string Line(bool on) => on ? "sheath" : "sheath 0";
+
+        public static bool Read(string text, out bool on)
+        {
+            on = text == "sheath";
+            return on || text == "sheath 0";
+        }
+    }
+
+    public static class SheathHeard
+    {
+        static byte _who;
+        static bool _on;
+
+        public static void Hear(byte who, bool on)
+        {
+            if (who == 0) return;
+            _who = who;
+            _on = on;
+        }
+
+        public static bool On(byte who) => who != 0 && who == _who && _on;
+    }
+
     public static class YieldHeard
     {
         const int HandsBit = 1, CowerBit = 2, DragBit = 4;
