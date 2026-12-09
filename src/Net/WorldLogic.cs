@@ -187,6 +187,7 @@ namespace RDR2Coop.Net
                 }
                 if (i > 0) KeepRecent(_buffer, i, shown, result, MissedPackets);
                 if (a.Entities.Count >= WorldSnapshot.MaxEntities) KeepAnimals(_buffer, i, shown, result);
+                if (i > 0) KeepDead(_buffer, i, shown, result);
                 return result;
             }
 
@@ -210,6 +211,7 @@ namespace RDR2Coop.Net
             }
             KeepRecent(_buffer, i + 1, shown, result, MissedPackets);
             if (b.Entities.Count >= WorldSnapshot.MaxEntities) KeepAnimals(_buffer, i + 1, shown, result);
+            KeepDead(_buffer, i + 1, shown, result);
             return result;
         }
 
@@ -223,6 +225,16 @@ namespace RDR2Coop.Net
 
         // A missed packet, and the next few, still show the ped. Absent from this many in a row, it left.
         const int MissedPackets = 4;
+        // A body stays through a longer gap. A living ped still leaves after MissedPackets.
+        const int DeadPackets = 12;
+
+        // The last time this id was a body, if the newer snapshots left it out.
+        static void KeepDead(List<Entry> buffer, int newest, HashSet<ushort> shown, List<EntityState> result)
+        {
+            for (int j = newest - 1; j >= 0 && j >= newest - DeadPackets; j--)
+                foreach (var e in buffer[j].Entities.Values)
+                    if (e.Dead && shown.Add(e.Id)) result.Add(e);
+        }
 
         static void KeepRecent(List<Entry> buffer, int newest, HashSet<ushort> shown, List<EntityState> result, int back)
         {

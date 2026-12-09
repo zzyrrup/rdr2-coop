@@ -3395,10 +3395,14 @@ static class NetTests
         b.Push(Snap(6, Ent(1, 1)), 1250);
         var gone = b.Sample(1260);
         Check(gone.Count == 1 && gone[0].Id == 1, "gone after it has been missing from several packets");
+        b.Push(Snap(7, Ent(1, 1), Ent(9, 4, EntityFlags.Dead)), 1300);
+        for (uint n = 8; n <= 16; n++) b.Push(Snap(n, Ent(1, 1)), 1300 + (n - 7) * 50);
+        var body = b.Sample(1800);
+        Check(body.Exists(e => e.Id == 9 && e.Dead), "a dead body stays through snapshots that left it out");
         var dead = Ent(1, 1, EntityFlags.Dead);
-        b.Push(Snap(7, dead), 1300);
-        var d = b.Sample(1600);
-        Near(d[0].Position.X, 1, "dead bodies are not extrapolated");
+        b.Push(Snap(17, dead), 1850);
+        var d = b.Sample(1900);
+        Near(d.Find(e => e.Id == 1).Position.X, 1, "dead bodies are not extrapolated");
     }
 
     static void ShotCounter()

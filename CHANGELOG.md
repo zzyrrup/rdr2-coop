@@ -3,6 +3,10 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.29 - protocol 13
+
+- A body that drops out of a few world snapshots stays on the other screen. A living person still leaves after the short gap, so a walker who is gone does not linger.
+
 ## 0.9.1-beta.28 - protocol 13
 
 - /stew is a dollar and fills both players' cores. /defense holds friendly fire off for two minutes. /posse names the pair, and /name names the horse on both screens. /honor up or /honor down counts only when you both vote the same way. /butcher at a town counter sells the goods bar and splits the cash. /eagle marks whatever you are aiming at for twenty seconds. /kings is a minute in the saddle: the one who stays mounted wins.
