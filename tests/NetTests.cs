@@ -3653,6 +3653,8 @@ static class NetTests
         Check(g.Update(PoseFlags.Ragdoll, false, 100) == StanceStep.None && g.Update(PoseFlags.Ragdoll, true, 200) == StanceStep.None,
               "knocked over out of reach: no ragdoll, not even once back in reach");
         Check(StanceTracker.KnockedOver(true, false, false) && StanceTracker.KnockedOver(false, true, false) && StanceTracker.KnockedOver(false, false, true) && !StanceTracker.KnockedOver(false, false, false), "a stumble or a ragdoll task is the same limp as a ragdoll");
+        Check(StanceTracker.Dodging(true, false) && StanceTracker.Dodging(false, true) && !StanceTracker.Dodging(false, false), "a combat roll is the same dive as diving out of the way");
+        Check(StanceTracker.Low(true, false) && StanceTracker.Low(false, true) && !StanceTracker.Low(false, false), "stealth movement is the crouch the stand-in already uses");
     }
 
     // ---- protocol v3 + server ----

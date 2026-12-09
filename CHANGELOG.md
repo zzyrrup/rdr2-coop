@@ -3,6 +3,10 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.93 - protocol 13
+
+- A combat roll is the dive the stand-in already uses when someone dives out of the way. Stealth movement is the crouch it already uses. The stealth setter stays out.
+
 ## 0.9.1-beta.92 - protocol 13
 
 - A stumble, or the ragdoll task, is the same limp the stand-in already uses for a ragdoll. A short drop still waits. A scene is unchanged.

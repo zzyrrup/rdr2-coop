@@ -24,7 +24,7 @@ namespace RDR2Coop.Mod
             if (now - _readMs < 100) return _pose;
             _readMs = now;
             var f = PoseFlags.None;
-            if (PED.GET_PED_CROUCH_MOVEMENT(ped)) f |= PoseFlags.Crouching;
+            if (StanceTracker.Low(PED.GET_PED_CROUCH_MOVEMENT(ped), PED.GET_PED_STEALTH_MOVEMENT(ped))) f |= PoseFlags.Crouching;
             if (PED.IS_PED_JUMPING(ped)) f |= PoseFlags.Jumping;
             if (PED.IS_PED_CLIMBING(ped) || PED.IS_PED_VAULTING(ped) || PED._IS_PED_CLIMBING_LADDER(ped)) f |= PoseFlags.Climbing;
             if (SwimShare.StrokePose(PED.IS_PED_SWIMMING(ped), PED.IS_PED_SWIMMING_UNDER_WATER(ped))) f |= PoseFlags.Swimming;
@@ -35,7 +35,7 @@ namespace RDR2Coop.Mod
             if (!MissionProbe.EntityHold && !MissionProbe.RestartHold && !MissionProbe.HostQuiet && !MissionProbe.InMissionScene
                 && PED.IS_PED_IN_COVER(ped, false, false)) f |= PoseFlags.Cover;
             int from = 0;
-            if (PED.IS_PED_EVASIVE_DIVING(ped, &from)) f |= PoseFlags.Evading;
+            if (StanceTracker.Dodging(PED.IS_PED_EVASIVE_DIVING(ped, &from), PED.GET_PED_IS_DOING_COMBAT_ROLL(ped))) f |= PoseFlags.Evading;
             if (PED.IS_PED_IN_COVER(ped, false, false) || PED.IS_PED_GOING_INTO_COVER(ped))   // aiming from cover counts too
             {
                 f |= PoseFlags.Cover;

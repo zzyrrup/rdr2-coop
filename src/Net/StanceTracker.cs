@@ -28,6 +28,12 @@ namespace RDR2Coop.Net
         // A ragdoll, a stumble, or the ragdoll task. A plain fall still waits out FallMs on its own flag.
         public static bool KnockedOver(bool ragdoll, bool fallingOver, bool ragdollTask) =>
             ragdoll || fallingOver || ragdollTask;
+
+        // Diving out of the way, or a combat roll. Both use the evade the stand-in already plays.
+        public static bool Dodging(bool evasive, bool combatRoll) => evasive || combatRoll;
+
+        // A crouch, or stealth movement. The stealth setter stays out. The crouch the stand-in already uses is the pose.
+        public static bool Low(bool crouch, bool stealth) => crouch || stealth;
         public const int ClimbMaxMs = 8000;   // steering waits while they climb (a ladder), but no longer
         public const int FallMs = 800;        // falling this long (about 3 m) is a real fall, not a step down
         public const int SettleMs = 1000;     // after a move: then see whether it made their level
