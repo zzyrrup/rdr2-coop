@@ -2728,7 +2728,8 @@ namespace RDR2Coop.Mod
                     "shop_camp_lockbox", "shop_general", "shop_doctor", "shop_butcher",
                     "shop_fence", "shop_trapper", "shop_pearson", "shop_post_office", "shop_photo_studio",
                     "shop_train_station", "shop_newspaper_boy", "shop_hotel",
-                    "shop_market", "shop_bait", "shop_dynamic",
+                    "shop_market", "shop_bait", "shop_dynamic", "vanhorntradingpost",
+                    "bigvalleytrapper", "dakotarivertrapper", "roanoketrapper", "talltreestrapper",
                 }.Select(MISC.GET_HASH_KEY).ToArray();
             }
             foreach (uint h in _otherShops)

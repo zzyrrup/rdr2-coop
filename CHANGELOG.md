@@ -3,6 +3,10 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.54 - protocol 13
+
+- Van Horn's trading post and the four trapper camps are one take, said once. The stand-in is not parked at the door.
+
 ## 0.9.1-beta.53 - protocol 13
 
 - A rabbit, a bird, or another small animal shot with an ordinary gun is a poor pelt on both screens. A bow or a varmint rifle keeps the stars. A deer is not small game. A story hold does not ask.
