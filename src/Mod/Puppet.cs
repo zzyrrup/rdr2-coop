@@ -423,6 +423,8 @@ namespace RDR2Coop.Mod
                 if (_dismounting || (_offMs != 0 && now - _offMs < 2800)) return;
             }
             ShowSpook(now);
+            ShowCalm(now);
+            ShowFeed(now);
             if ((s.Pose & PoseFlags.Skinning) != 0 && ShowSkin(s, now)) return;
             if ((s.Pose & PoseFlags.Dragging) != 0)
             {
@@ -729,6 +731,41 @@ namespace RDR2Coop.Mod
             return true;
         }
 
+        long _calmMs;
+
+        // A quick stop on the copy's horse. Not a rear, and not a throw.
+        bool ShowCalm(long now)
+        {
+            if (!HorseCalm.Live(Who, now) || HorseSpook.Live(Who, now) || !Peds.Exists(_horse)) return false;
+            if (MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet
+                || MissionProbe.InMissionScene || MissionProbe.ReleaseTick || MissionProbe.WeaponQuiet) return false;
+            if (now - _calmMs >= 3000)
+            {
+                _calmMs = now;
+                try { TASK.TASK_HORSE_ACTION(_horse, HorseCalm.Stop, 0, 0); }
+                catch (System.Exception) { }
+            }
+            return true;
+        }
+
+        long _feedMs;
+
+        // Fills the copy horse that is already there. Does not start a steer.
+        void ShowFeed(long now)
+        {
+            if (!HorseFeed.Live(Who, now) || !Peds.Exists(_horse)) return;
+            if (MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet
+                || MissionProbe.InMissionScene || MissionProbe.ReleaseTick) return;
+            if (now - _feedMs < 3000) return;
+            _feedMs = now;
+            try
+            {
+                int max = PED.GET_PED_MAX_HEALTH(_horse);
+                if (max > 0) ENTITY.SET_ENTITY_HEALTH(_horse, max, 0);
+            }
+            catch (System.Exception) { }
+        }
+
         byte _clipShown = 255;
         long _clipMs;
 
@@ -884,6 +921,8 @@ namespace RDR2Coop.Mod
                 CoopScript.Log($"ride double: our player {(carrying ? "sits behind" : "left")} a partner's stand-in (steer {CarrySteer}{(CarryGroup ? ", in our group" : "")})");
             }
             if (ShowSpook(now)) { _lastTaskMs = 0; _horseStanding = false; return; }
+            if (ShowCalm(now)) { _lastTaskMs = 0; _horseStanding = false; return; }
+            ShowFeed(now);
             if (carrying && (CarrySteer == "none" || CarrySteer == "rider"))
             {
                 if ((s.Pose & PoseFlags.Dragging) != 0)

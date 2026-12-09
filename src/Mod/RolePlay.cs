@@ -14,7 +14,7 @@ namespace RDR2Coop.Mod
     {
         static int _goods, _wagon, _prisoners, _bottles, _collects, _caught, _stars, _insured, _stabled;
         static int _bank, _jobs, _rank, _poster, _animals, _sprayed, _ridden, _saddleMs;
-        static long _rideMs;
+        static long _rideMs, _fedMs;
         static Vector3 _rideAt;
         static bool _rideHad;
         static string _pamphlet = "";
@@ -522,6 +522,49 @@ namespace RDR2Coop.Mod
                 _poster = dollars * 100;
                 link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, "poster " + _poster.ToString(CultureInfo.InvariantCulture));
                 CoopScript.Say("Co-op: the poster is " + Money.Dollars(_poster) + ".");
+                return true;
+            }
+            if (w == "feed")
+            {
+                if (MissionProbe.StoryMission) { CoopScript.Say("Co-op: a story horse keeps its own feed."); return true; }
+                if (!HorseFeed.Ready(_fedMs, now)) { CoopScript.Say("Co-op: the horse is still chewing."); return true; }
+                int horse = 0;
+                try
+                {
+                    int ped = PLAYER.PLAYER_PED_ID();
+                    if (ped != 0 && PED.IS_PED_ON_MOUNT(ped)) horse = PED.GET_MOUNT(ped);
+                    if (horse == 0) horse = PLAYER._GET_ACTIVE_HORSE_FOR_PLAYER(PLAYER.PLAYER_ID());
+                }
+                catch (Exception) { horse = 0; }
+                if (horse == 0 || !Peds.Exists(horse)) { CoopScript.Say("Co-op: your horse is not here."); return true; }
+                if (!Money.Take(HorseFeed.Cents)) { CoopScript.Say("Co-op: a feed is " + Money.Dollars(HorseFeed.Cents) + "."); return true; }
+                try
+                {
+                    int max = PED.GET_PED_MAX_HEALTH(horse);
+                    if (max > 0) ENTITY.SET_ENTITY_HEALTH(horse, max, 0);
+                }
+                catch (Exception) { }
+                _fedMs = now;
+                link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, "feed");
+                CoopScript.Say("Co-op: the horse is fed.");
+                return true;
+            }
+            if (w == "calm")
+            {
+                if (MissionProbe.StoryMission) { CoopScript.Say("Co-op: a story horse keeps its own head."); return true; }
+                int horse = 0;
+                try
+                {
+                    int ped = PLAYER.PLAYER_PED_ID();
+                    if (ped != 0 && PED.IS_PED_ON_MOUNT(ped)) horse = PED.GET_MOUNT(ped);
+                    if (horse == 0) horse = PLAYER._GET_ACTIVE_HORSE_FOR_PLAYER(PLAYER.PLAYER_ID());
+                }
+                catch (Exception) { horse = 0; }
+                if (horse == 0 || !Peds.Exists(horse)) { CoopScript.Say("Co-op: your horse is not here."); return true; }
+                try { TASK.TASK_HORSE_ACTION(horse, HorseCalm.Stop, 0, 0); }
+                catch (Exception) { CoopScript.Say("Co-op: the horse did not settle."); return true; }
+                link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, "calm");
+                CoopScript.Say("Co-op: the horse is calm.");
                 return true;
             }
             if (w.StartsWith("legend "))

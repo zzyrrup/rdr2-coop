@@ -123,6 +123,8 @@ namespace RDR2Coop.Mod
                 }
                 return true;
             }
+            if (text == "calm") { HorseCalm.Hear(from, now); CoopScript.Say("Co-op: they calmed the horse."); return true; }
+            if (text == "feed") { HorseFeed.Hear(from, now); CoopScript.Say("Co-op: they fed the horse."); return true; }
             if (text == "fuse") { CoopScript.Say("Co-op: the fuse is lit."); return true; }
             if (text == "rope") { CoopScript.Say("Co-op: that is a reinforced rope."); return true; }
             if (MercyTake.Read(text, out long mercyCell))

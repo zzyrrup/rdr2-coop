@@ -2324,6 +2324,9 @@ static class NetTests
         Check(LegendBook.Clean("Bison") == "bison" && LegendBook.Clean("no pe") == null && LegendBook.Take(legends, "bison") && !LegendBook.Take(legends, "bison"), "one legendary name for the session");
         Check(BaitSpot.Read(BaitSpot.Line(1f, 2f, 3f), out var baitAt) && baitAt.Y == 2f && !BaitSpot.Read("bait", out _), "bait is one spot and spawns nothing");
         Check(LassoThrow.BreakMs(LassoThrow.Reinforced) == 8000 && LassoThrow.BreakMs(LassoThrow.Lasso) == 4000, "a reinforced rope takes longer to break");
+        HorseCalm.Hear(2, 1000);
+        Check(HorseCalm.Stop == 3 && HorseCalm.Stop != 2 && HorseCalm.Stop != 9 && HorseCalm.Stop != 10 && HorseCalm.Live(2, 1500) && !HorseCalm.Live(1, 1500), "a calm is a quick stop on that horse");
+        Check(HorseFeed.Cents == 25 && HorseFeed.Ready(0, 1000) && !HorseFeed.Ready(1000, 5000) && HorseFeed.Ready(1000, 22000), "a feed waits twenty seconds");
         Check(HorseYard.AtButcher(-339f, 767f, 116f) && !HorseYard.AtButcher(0f, 0f, 0f), "a butcher is a counter, the prairie is not");
         Check(CampLife.StewCost == 100, "stew is a dollar");
     }

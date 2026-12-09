@@ -95,4 +95,30 @@ namespace RDR2Coop.Net
 
         public static bool Live(byte who, long now) => who != 0 && who == Who && now < Until;
     }
+
+    // A quick stop on the horse that is already there. Throw-rider actions stay off.
+    public static class HorseCalm
+    {
+        public const int Stop = 3;
+        public static long Until;
+        public static byte Who;
+
+        public static void Hear(byte who, long now) { Who = who; Until = now + 1200; }
+
+        public static bool Live(byte who, long now) => who != 0 && who == Who && now < Until;
+    }
+
+    // A feed on the horse that is already there. Nothing is spawned.
+    public static class HorseFeed
+    {
+        public const int Cents = 25, GapMs = 20000;
+        public static long Until;
+        public static byte Who;
+
+        public static bool Ready(long last, long now) => last == 0 || now - last >= GapMs;
+
+        public static void Hear(byte who, long now) { Who = who; Until = now + 1500; }
+
+        public static bool Live(byte who, long now) => who != 0 && who == Who && now < Until;
+    }
 }

@@ -3,6 +3,10 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.39 - protocol 13
+
+- /calm stops the horse you already have, and the copy's horse does the same quick stop. It does not throw a rider, and it does not spawn a horse. /feed is a quarter and fills that same horse on both screens, once each twenty seconds. A hotel desk is one take.
+
 ## 0.9.1-beta.38 - protocol 13
 
 - A good or perfect pelt taken with a shotgun, dynamite, or a fire bottle is poor on both screens. A story hold does not ask how the animal died.
