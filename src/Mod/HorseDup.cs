@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using RDR2;
 using RDR2.Math;
 using RDR2.Native;
+using RDR2Coop.Net;
 
 namespace RDR2Coop.Mod
 {
@@ -114,16 +115,23 @@ namespace RDR2Coop.Mod
                 if (now > w.Until || w.Model == 0) { _open.RemoveAt(i); continue; }
                 var origin = Peds.Exists(w.Horse) ? Peds.Position(w.Horse) : w.At;
                 float reach = w.Range > 0f ? w.Range : Near;
+                int saddleNow = 0, activeNow = 0;
+                try
+                {
+                    saddleNow = PLAYER._GET_SADDLE_HORSE_FOR_PLAYER(PLAYER.PLAYER_ID());
+                    activeNow = Game.Player.ActiveHorse?.Handle ?? 0;
+                }
+                catch (System.Exception) { saddleNow = 0; activeNow = 0; }
                 foreach (int h in EntityScan.Peds(new[] { origin }, reach))
                 {
                     if (w.Known.Contains(h) || h == w.Horse) continue;
                     if (!Peds.Exists(h) || PED.IS_PED_A_PLAYER(h)) continue;
                     if (!PED._IS_THIS_MODEL_A_HORSE(ENTITY.GET_ENTITY_MODEL(h))) continue;
                     if (h == riding) continue;
-                    if (h == w.Active)
+                    if (HorseKeep.Spare(h == saddleNow, h == activeNow, h == riding))
                     {
                         var nowAt = Peds.Position(h);
-                        if (w.ActiveAt.DistanceTo(origin) > 12f && nowAt.DistanceTo(w.ActiveAt) > 12f)
+                        if (h == w.Active && HorseKeep.PutBack(h == saddleNow, w.ActiveAt.DistanceTo(origin), nowAt.DistanceTo(w.ActiveAt)))
                         {
                             ENTITY.SET_ENTITY_COORDS(h, w.ActiveAt, false, false, false, false);
                             if (!w.Said)
@@ -138,10 +146,7 @@ namespace RDR2Coop.Mod
                     if (ENTITY.GET_ENTITY_MODEL(h) != w.Model) continue;
                     if (Peds.Ours.Contains(h) || WaitingHorses.IsWaiting(h)) continue;
                     if (PED._GET_VEHICLE_DRAFT_HORSE_IS_ATTACHED_TO(h) != 0) continue;
-                    int saddle = 0;
-                    try { saddle = PLAYER._GET_SADDLE_HORSE_FOR_PLAYER(PLAYER.PLAYER_ID()); }
-                    catch (System.Exception) { saddle = 0; }
-                    if (h == saddle && h == w.Active) continue;
+                    if (h == saddleNow && h == w.Active) continue;
                     int rider = 0;
                     try { rider = PED._GET_RIDER_OF_MOUNT(h, false); }
                     catch (System.Exception) { rider = 0; }

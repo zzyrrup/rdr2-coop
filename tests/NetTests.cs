@@ -2322,6 +2322,10 @@ static class NetTests
         Check(Haul.Cargo(false, true, false, false) && Haul.Cargo(false, false, true, false) && Haul.Cargo(false, false, false, true) && !Haul.Cargo(true, true, false, false) && !Haul.Cargo(false, false, false, false), "a wagon load is an animal, a fish, or a horse, and a person stays off it");
         Check(Haul.Read(Haul.Line(5), out uint haul) && haul == 5 && Haul.Read("haul 0", out uint emptyHaul) && emptyHaul == 0 && !Haul.Read("haul", out _), "a wagon load is a model, and zero clears the bed");
         Check(LassoThrow.RearFlicker(true, true, true, 100) && !LassoThrow.RearFlicker(true, true, true, 400) && !LassoThrow.RearFlicker(false, true, true, 100) && !LassoThrow.RearFlicker(true, false, true, 100), "a rear-seat lasso under 400 ms stays the gun");
+        Check(HorseKeep.Spare(true, false, false) && HorseKeep.Spare(false, true, false) && HorseKeep.Spare(false, false, true) && !HorseKeep.Spare(false, false, false), "the saddle horse, the active horse, and the one being ridden stay");
+        Check(HorseKeep.PutBack(true, 20f, 20f) && !HorseKeep.PutBack(false, 20f, 20f) && !HorseKeep.PutBack(true, 4f, 20f), "only the horse that is still the saddle horse is put back");
+        Check(StoryFlicker.Still(true, 0, 5000) && StoryFlicker.Still(false, 4000, 5000) && !StoryFlicker.Still(false, 1000, 5000) && !StoryFlicker.Still(false, 0, 5000), "a one-frame drop of the host story share keeps the guest's mission people held");
+        Check(CoverReload.Stay(true) && !CoverReload.Stay(false), "a reload in cover stays in cover");
         Check(ThrowShare.Named("WEAPON_THROWN_TOMAHAWK") && ThrowShare.Named("WEAPON_THROWN_THROWING_KNIVES") && !ThrowShare.Named("WEAPON_REVOLVER"), "a knife and a tomahawk are throws");
         Check(PingShare.Read(PingShare.Line("Enemy", 10f, 20f, 1f), out string ping, out float px, out _, out _) && ping == "enemy" && px == 10f && PingShare.Word("nope") == "here" && !PingShare.Read("ping enemy", out _, out _, out _, out _), "a ping is here, an enemy, a downed friend, a horse, or a wagon");
         CoreHeard.Hear(2, "core 80 40 100");

@@ -321,6 +321,8 @@ namespace RDR2Coop.Mod
                 WEAPON.SET_CURRENT_PED_WEAPON(ped, gun, false, 0, false, false);
                 ShowClip(ped, gun, rounds);
                 PED.SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(ped, false);
+                if (CoverReload.Stay(PED.IS_PED_IN_COVER(ped, false, false)))
+                    TASK.TASK_STAY_IN_COVER(ped);
                 TASK.TASK_RELOAD_WEAPON(ped, true);
                 WEAPON._MAKE_PED_RELOAD(ped);
             }

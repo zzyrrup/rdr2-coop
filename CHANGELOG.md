@@ -3,6 +3,12 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.66 - protocol 13
+
+- The saddle horse, the active horse, and the one being ridden stay themselves when a handle changes during a mount. A horse that is no longer the saddle horse is not moved back to the old spot.
+- A one-frame drop of the host's story share does not bring the guest's own mission people back. They stay held for a second and a half.
+- A reload that starts while the stand-in is already in cover asks them to stay there, then reloads. Reload times are unchanged.
+
 ## 0.9.1-beta.65 - protocol 13
 
 - A lasso that shows for under 400 ms from the rear seat, while still aiming, does not replace the gun on the stand-in. A lasso that stays is the rope.

@@ -1643,6 +1643,7 @@ namespace RDR2Coop.Mod
 
         // A paused host: the guest's own nearby people run, and the sweep stays off until she is back.
         public static bool AllowAmbient;
+        long _sharedMs;
 
         internal static void SuppressAmbient()
         {
@@ -1677,6 +1678,9 @@ namespace RDR2Coop.Mod
             foreach (int gone in _service.Keys.Where(k => !Peds.Exists(k)).ToList()) _service.Remove(gone);
             var mePos = me.Position;
             int orphans = 0, hid = 0, removedHostile = 0, keptOwn = 0, keptShared = 0;
+            long tick = System.Environment.TickCount;
+            if (HostWorld.Sharing) _sharedMs = tick;
+            bool keepStory = MissionProbe.StoryMission && StoryFlicker.Still(HostWorld.Sharing, _sharedMs, tick);
             foreach (int h in EntityScan.Peds(new[] { mePos }, ClearRadius))
             {
                 if (keep.Contains(h) || Peds.Ours.Contains(h) || !Peds.Exists(h) || PED.IS_PED_A_PLAYER(h)) continue;
@@ -1724,7 +1728,7 @@ namespace RDR2Coop.Mod
                     if (ENTITY.IS_ENTITY_A_MISSION_ENTITY(h))
                     {
                         if (Sync.OwnMissionsAsGuest) { keptOwn++; continue; }
-                        if (HostWorld.Sharing && MissionProbe.StoryMission) { keptShared++; continue; }
+                        if (keepStory) { keptShared++; continue; }
                         if (IsService(h))
                         {
                             if (!_service.ContainsKey(h))
@@ -1776,7 +1780,7 @@ namespace RDR2Coop.Mod
                 if (keepVehicles.Contains(h) || !Peds.Exists(h)) continue;
                 if (ENTITY.IS_ENTITY_A_MISSION_ENTITY(h))
                 {
-                    if (HostWorld.Sharing && MissionProbe.StoryMission) continue;
+                    if (keepStory) continue;
                     if (!CoachHeld() && SecondMissionCoach(h) && Hide(h) && _coachHidden.Add(ENTITY.GET_ENTITY_MODEL(h)))
                         CoopScript.Log("coach: the host's stays; a second one of ours is hidden");
                     continue;

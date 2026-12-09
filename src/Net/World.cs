@@ -467,4 +467,33 @@ namespace RDR2Coop.Net
         public static bool LeaveDead(bool playerHorse, bool dead, bool haveBody) =>
             playerHorse && dead && !haveBody;
     }
+
+    // The saddle horse, the active horse, and the one being ridden stay. A handle change during a mount does not swap them.
+    public static class HorseKeep
+    {
+        public static bool Spare(bool saddle, bool active, bool riding) => saddle || active || riding;
+
+        public static bool PutBack(bool stillSaddle, float fromMount, float fromWhereItWas) =>
+            stillSaddle && !float.IsNaN(fromMount) && !float.IsNaN(fromWhereItWas) && fromMount > 12f && fromWhereItWas > 12f;
+    }
+
+    // A one-frame drop of the host's story share does not bring the guest's own mission people back.
+    public static class StoryFlicker
+    {
+        public const int GraceMs = 1500;
+
+        public static bool Still(bool sharing, long lastShared, long now)
+        {
+            if (sharing) return true;
+            if (lastShared == 0) return false;
+            long age = unchecked(now - lastShared);
+            return age >= 0 && age < GraceMs;
+        }
+    }
+
+    // A reload that starts while they are already in cover stays there. The standing reload is the one out of cover.
+    public static class CoverReload
+    {
+        public static bool Stay(bool inCover) => inCover;
+    }
 }
