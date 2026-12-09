@@ -99,4 +99,32 @@ namespace RDR2Coop.Net
             return mine < theirs ? 1 : -1;
         }
     }
+
+    public static class CampLife
+    {
+        public const int StewCost = 100, DefenseMs = 120000, KingsMs = 60000, ButcherCents = 150;
+
+        public static bool DefenseOn(long started, long now) =>
+            started > 0 && now >= started && now - started < DefenseMs;
+
+        // 1 still mounted, 0 thrown. Same result is a draw.
+        public static int Kings(int mine, int theirs)
+        {
+            if (mine == theirs) return 0;
+            return mine > theirs ? 1 : -1;
+        }
+
+        // 1 honor up, -1 honor down. They have to agree.
+        public static int Honor(int mine, int theirs) =>
+            (mine == 1 || mine == -1) && mine == theirs ? mine : 0;
+
+        public static string Clip(string text, int max)
+        {
+            text = (text ?? "").Trim();
+            if (text.Length > max) text = text.Substring(0, max);
+            return text.Replace(" ", "-");
+        }
+
+        public static int ButcherPay(int goods) => goods <= 0 ? 0 : goods * ButcherCents;
+    }
 }

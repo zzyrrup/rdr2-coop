@@ -44,11 +44,15 @@ namespace RDR2Coop.Net
 
         public static int Keep(int held) => held >= Slots ? Slots : held + 1;
 
-        public static bool AtYard(float x, float y, float z)
+        public static bool AtYard(float x, float y, float z) => Near(Yards, x, y, z);
+
+        public static bool AtButcher(float x, float y, float z) => Near(Butchers, x, y, z);
+
+        static bool Near(float[] spots, float x, float y, float z)
         {
-            for (int i = 0; i < Yards.Length; i += 3)
+            for (int i = 0; i < spots.Length; i += 3)
             {
-                float dx = x - Yards[i], dy = y - Yards[i + 1], dz = z - Yards[i + 2];
+                float dx = x - spots[i], dy = y - spots[i + 1], dz = z - spots[i + 2];
                 if (dx * dx + dy * dy + dz * dz <= YardMetres * YardMetres) return true;
             }
             return false;
@@ -64,6 +68,16 @@ namespace RDR2Coop.Net
             -1817f, -561f, 156f,
             -5515f, -3040f, -2f,
             2967f, 790f, 51f,
+        };
+
+        // Valentine, Rhodes, Saint Denis, Strawberry, Blackwater.
+        static readonly float[] Butchers =
+        {
+            -339f, 767f, 116f,
+            1297f, -1275f, 76f,
+            2816f, -1325f, 46f,
+            -1753f, -392f, 156f,
+            -753f, -1285f, 43f,
         };
     }
 }

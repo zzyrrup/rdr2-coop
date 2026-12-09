@@ -3,6 +3,10 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.28 - protocol 13
+
+- /stew is a dollar and fills both players' cores. /defense holds friendly fire off for two minutes. /posse names the pair, and /name names the horse on both screens. /honor up or /honor down counts only when you both vote the same way. /butcher at a town counter sells the goods bar and splits the cash. /eagle marks whatever you are aiming at for twenty seconds. /kings is a minute in the saddle: the one who stays mounted wins.
+
 ## 0.9.1-beta.27 - protocol 13
 
 - The contest list has a showdown. The host picks Name Your Weapon, Make It Count, Most Wanted, Plunder, Public Enemy, Overrun, Up in Smoke, or Hostile Territory. Ninety seconds, the higher score wins, and a tie is a draw.

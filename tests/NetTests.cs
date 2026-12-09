@@ -2296,6 +2296,12 @@ static class NetTests
         Check(HorseYard.AtYard(-365f, 791f, 116f) && !HorseYard.AtYard(0f, 0f, 0f), "a stable yard is a place, the prairie is not");
         Check(HorseYard.Keep(3) == 4 && HorseYard.Keep(4) == 4 && HorseYard.Covers(true, true) && !HorseYard.Covers(false, true), "the book holds four and a paid death is covered");
         Check(HorseYard.PremiumCents == 500 && HorseYard.CoverCents == 2000, "insurance is five dollars and pays twenty");
+        Check(CampLife.DefenseOn(1000, 1000 + CampLife.DefenseMs - 1) && !CampLife.DefenseOn(1000, 1000 + CampLife.DefenseMs), "defensive lasts two minutes");
+        Check(CampLife.Kings(1, 0) == 1 && CampLife.Kings(0, 1) == -1 && CampLife.Kings(1, 1) == 0, "the rider who stays mounted wins");
+        Check(CampLife.Honor(1, 1) == 1 && CampLife.Honor(-1, -1) == -1 && CampLife.Honor(1, -1) == 0, "honor needs both votes");
+        Check(CampLife.Clip("mad dogs", 24) == "mad-dogs" && CampLife.ButcherPay(4) == 600 && CampLife.ButcherPay(0) == 0, "a posse name and a butcher price");
+        Check(HorseYard.AtButcher(-339f, 767f, 116f) && !HorseYard.AtButcher(0f, 0f, 0f), "a butcher is a counter, the prairie is not");
+        Check(CampLife.StewCost == 100, "stew is a dollar");
     }
 
     static void EmoteWant()

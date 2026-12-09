@@ -13,8 +13,10 @@ namespace RDR2Coop.Mod
     {
         static int _goods, _wagon, _prisoners, _bottles, _collects, _caught, _stars, _insured, _stabled;
         public static int Goods => _goods;
-        static long _mashAt, _soldMs, _wrestleUntil, _feudAt;
-        static bool _feudPrev, _feudNoted;
+        static long _mashAt, _soldMs, _wrestleUntil, _feudAt, _defenseAt, _kingsUntil;
+        static bool _feudPrev, _feudNoted, _defensePrev, _defenseNoted, _kingsOut;
+        static int _myKings = -1, _theirKings = -1, _myHonor, _theirHonor;
+        static string _posse = "", _horseName = "";
         static int _wrestlePress, _myWrestle = -1, _theirWrestle = -1;
         static float _myShoes = -1f, _theirShoes = -1f;
         static uint _interact;
@@ -50,7 +52,14 @@ namespace RDR2Coop.Mod
                 PlayerTruce.FriendlyFire = _feudPrev;
                 if (!_feudNoted) { _feudNoted = true; CoopScript.Say("Co-op: the feud is over."); }
             }
+            if (link != null && _defenseAt != 0 && !CampLife.DefenseOn(_defenseAt, now))
+            {
+                _defenseAt = 0;
+                if (_feudAt == 0) PlayerTruce.FriendlyFire = _defensePrev;
+                if (!_defenseNoted) { _defenseNoted = true; CoopScript.Say("Co-op: defensive is off."); }
+            }
             WatchHorse(link);
+            WatchKings(link, ped, now);
             if (link == null || _wrestleUntil == 0 || MissionProbe.StoryMission) return;
             if (_interact == 0) _interact = MISC.GET_HASH_KEY("INPUT_CONTEXT_A");
             if (now < _wrestleUntil)
@@ -285,7 +294,134 @@ namespace RDR2Coop.Mod
                 CoopScript.Say("Co-op: the stable book holds " + _stabled.ToString(CultureInfo.InvariantCulture) + " of " + HorseYard.Slots.ToString(CultureInfo.InvariantCulture) + ".");
                 return true;
             }
+            if (w == "stew")
+            {
+                if (MissionProbe.StoryMission) { CoopScript.Say("Co-op: Pearson has the pot."); return true; }
+                if (!Money.Take(CampLife.StewCost)) { CoopScript.Say("Co-op: stew is " + Money.Dollars(CampLife.StewCost) + "."); return true; }
+                Boost(20);
+                link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, "stew");
+                CoopScript.Say("Co-op: the stew is on.");
+                return true;
+            }
+            if (w == "defense")
+            {
+                if (MissionProbe.StoryMission) { CoopScript.Say("Co-op: a story fight is not defensive."); return true; }
+                if (_feudAt != 0) { CoopScript.Say("Co-op: the feud is still on."); return true; }
+                _defensePrev = PlayerTruce.FriendlyFire;
+                _defenseAt = now;
+                _defenseNoted = false;
+                PlayerTruce.FriendlyFire = false;
+                link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, "defense");
+                CoopScript.Say("Co-op: defensive for two minutes.");
+                return true;
+            }
+            if (w.StartsWith("posse "))
+            {
+                string name = CampLife.Clip(w.Substring(6), 24);
+                if (name.Length == 0) { CoopScript.Say("Co-op: /posse a name."); return true; }
+                _posse = name;
+                link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, "posse " + name);
+                CoopScript.Say("Co-op: the posse is " + name + ".");
+                return true;
+            }
+            if (w.StartsWith("name "))
+            {
+                string name = CampLife.Clip(w.Substring(5), 16);
+                if (name.Length == 0) { CoopScript.Say("Co-op: /name the horse."); return true; }
+                _horseName = name;
+                link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, "mount " + name);
+                CoopScript.Say("Co-op: the horse is " + name + ".");
+                return true;
+            }
+            if (w == "honor up" || w == "honor down")
+            {
+                _myHonor = w.EndsWith("up") ? 1 : -1;
+                link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, "honor " + _myHonor.ToString(CultureInfo.InvariantCulture));
+                CoopScript.Say(_myHonor > 0 ? "Co-op: you vote honor up." : "Co-op: you vote honor down.");
+                JudgeHonor();
+                return true;
+            }
+            if (w == "butcher")
+            {
+                int ped = PLAYER.PLAYER_PED_ID();
+                var pos = ped == 0 ? new Vector3() : Peds.Position(ped);
+                if (!HorseYard.AtButcher(pos.X, pos.Y, pos.Z)) { CoopScript.Say("Co-op: ride to a butcher."); return true; }
+                int pay = CampLife.ButcherPay(_goods);
+                if (pay <= 0) { CoopScript.Say("Co-op: donate a carcass first."); return true; }
+                int half = SessionBoard.Share(pay, 2);
+                _goods = 0;
+                SendCount(link, "goods", 0);
+                if (Money.Give(half)) CoopScript.Say("Co-op: the butcher paid " + Money.Dollars(half) + ".");
+                link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, "sold " + half.ToString(CultureInfo.InvariantCulture));
+                return true;
+            }
+            if (w == "eagle")
+            {
+                if (MissionProbe.StoryMission) { CoopScript.Say("Co-op: eagle eye waits until the mission is over."); return true; }
+                var at = AimMark();
+                if (at == null) { CoopScript.Say("Co-op: aim at something first."); return true; }
+                SessionLife.MarkAt(at.Value, now, 20000);
+                link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, Spot("form eagle", at.Value));
+                CoopScript.Say("Co-op: eagle eye is on the map.");
+                return true;
+            }
+            if (w == "kings")
+            {
+                if (MissionProbe.StoryMission) { CoopScript.Say("Co-op: a story ride is not Sport of Kings."); return true; }
+                int ped = PLAYER.PLAYER_PED_ID();
+                bool up = false;
+                try { up = ped != 0 && PED.IS_PED_ON_MOUNT(ped); } catch (Exception) { up = false; }
+                if (!up) { CoopScript.Say("Co-op: get in the saddle."); return true; }
+                _kingsUntil = now + CampLife.KingsMs;
+                _kingsOut = false;
+                _myKings = -1;
+                link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, "kings go");
+                CoopScript.Say("Co-op: stay mounted for a minute.");
+                return true;
+            }
             return false;
+        }
+
+        static void WatchKings(ServerLink link, int ped, long now)
+        {
+            if (link == null || _kingsUntil == 0 || _kingsOut) return;
+            bool up = false;
+            try { up = ped != 0 && PED.IS_PED_ON_MOUNT(ped); } catch (Exception) { up = false; }
+            if (now < _kingsUntil && up) return;
+            _kingsOut = true;
+            _myKings = up ? 1 : 0;
+            _kingsUntil = 0;
+            link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, "kings " + _myKings.ToString(CultureInfo.InvariantCulture));
+            CoopScript.Say(up ? "Co-op: you kept the saddle." : "Co-op: you left the saddle.");
+            JudgeKings();
+        }
+
+        static void JudgeKings()
+        {
+            if (_myKings < 0 || _theirKings < 0) return;
+            int r = CampLife.Kings(_myKings, _theirKings);
+            CoopScript.Say(r > 0 ? "Co-op: you kept the saddle longer." : r < 0 ? "Co-op: they stayed on longer." : "Co-op: the saddle was a draw.");
+            _myKings = _theirKings = -1;
+        }
+
+        static void JudgeHonor()
+        {
+            int v = CampLife.Honor(_myHonor, _theirHonor);
+            if (v == 0) return;
+            CoopScript.Say(v > 0 ? "Co-op: the posse votes honor up." : "Co-op: the posse votes honor down.");
+            _myHonor = _theirHonor = 0;
+        }
+
+        static unsafe Vector3? AimMark()
+        {
+            int aimed = 0;
+            try
+            {
+                if (PLAYER.GET_ENTITY_PLAYER_IS_FREE_AIMING_AT(PLAYER.PLAYER_ID(), &aimed) && Peds.Exists(aimed))
+                    return Peds.Position(aimed);
+            }
+            catch (Exception) { }
+            return null;
         }
 
         static void WatchHorse(ServerLink link)
@@ -368,6 +504,58 @@ namespace RDR2Coop.Mod
             if (text.StartsWith("wire "))
             {
                 CoopScript.Say("Co-op: a wire — " + text.Substring(5).Trim());
+                return true;
+            }
+            if (text == "stew")
+            {
+                if (!MissionProbe.StoryMission) Boost(20);
+                CoopScript.Say("Co-op: they put the stew on.");
+                return true;
+            }
+            if (text == "defense")
+            {
+                if (!MissionProbe.StoryMission && _feudAt == 0)
+                {
+                    _defensePrev = PlayerTruce.FriendlyFire;
+                    _defenseAt = now;
+                    _defenseNoted = false;
+                    PlayerTruce.FriendlyFire = false;
+                }
+                CoopScript.Say("Co-op: they went defensive.");
+                return true;
+            }
+            if (text.StartsWith("posse "))
+            {
+                _posse = text.Substring(6).Trim();
+                CoopScript.Say("Co-op: the posse is " + _posse + ".");
+                return true;
+            }
+            if (text.StartsWith("mount "))
+            {
+                _horseName = text.Substring(6).Trim();
+                CoopScript.Say("Co-op: their horse is " + _horseName + ".");
+                return true;
+            }
+            if (text.StartsWith("honor "))
+            {
+                var bits = text.Split(' ');
+                if (bits.Length > 1 && int.TryParse(bits[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int v))
+                {
+                    _theirHonor = v;
+                    JudgeHonor();
+                }
+                CoopScript.Say("Co-op: they cast an honor vote.");
+                return true;
+            }
+            if (text == "kings go") { CoopScript.Say("Co-op: Sport of Kings. Stay in the saddle."); return true; }
+            if (text.StartsWith("kings "))
+            {
+                var bits = text.Split(' ');
+                if (bits.Length > 1 && int.TryParse(bits[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int n))
+                {
+                    _theirKings = n;
+                    JudgeKings();
+                }
                 return true;
             }
             if (text == "insure") { CoopScript.Say("Co-op: they covered a horse."); return true; }
