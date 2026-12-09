@@ -597,6 +597,71 @@ namespace RDR2Coop.Net
         }
     }
 
+    // Hands up, cowering, or being dragged. The hands task index is the one the crowd scan already uses.
+    public static class BodyYield
+    {
+        public const int HandsTask = 0;
+
+        public static bool Hands(bool taskActive) => taskActive;
+
+        public static bool Cowering(bool cowering) => cowering;
+
+        public static bool Dragged(bool dragged) => dragged;
+
+        public static string HandsLine(bool on) => on ? "hands" : "hands 0";
+
+        public static string CowerLine(bool on) => on ? "cower" : "cower 0";
+
+        public static string DragLine(bool on) => on ? "pulled" : "pulled 0";
+
+        public static bool ReadHands(string text, out bool on)
+        {
+            on = text == "hands";
+            return on || text == "hands 0";
+        }
+
+        public static bool ReadCower(string text, out bool on)
+        {
+            on = text == "cower";
+            return on || text == "cower 0";
+        }
+
+        public static bool ReadDrag(string text, out bool on)
+        {
+            on = text == "pulled";
+            return on || text == "pulled 0";
+        }
+    }
+
+    public static class YieldHeard
+    {
+        const int HandsBit = 1, CowerBit = 2, DragBit = 4;
+        static readonly System.Collections.Generic.Dictionary<byte, int> _mode = new System.Collections.Generic.Dictionary<byte, int>();
+
+        public static void Hands(byte who, bool on) => Set(who, HandsBit, on);
+
+        public static void Cower(byte who, bool on) => Set(who, CowerBit, on);
+
+        public static void Drag(byte who, bool on) => Set(who, DragBit, on);
+
+        public static bool HandsOn(byte who) => Has(who, HandsBit);
+
+        public static bool CowerOn(byte who) => Has(who, CowerBit);
+
+        public static bool DragOn(byte who) => Has(who, DragBit);
+
+        static void Set(byte who, int bit, bool on)
+        {
+            if (who == 0) return;
+            _mode.TryGetValue(who, out int mode);
+            mode = on ? mode | bit : mode & ~bit;
+            if (mode == 0) _mode.Remove(who);
+            else _mode[who] = mode;
+        }
+
+        static bool Has(byte who, int bit) => who != 0 && _mode.TryGetValue(who, out int mode) && (mode & bit) != 0;
+    }
+
     public static class TeamHeard
     {
         public static byte Who;

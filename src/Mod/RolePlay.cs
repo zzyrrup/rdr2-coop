@@ -76,6 +76,7 @@ namespace RDR2Coop.Mod
             WatchShoulder(link, ped, now);
             WatchStance(link, ped, now);
             WatchCut(link, ped, now);
+            WatchYield(link, ped, now);
             WatchChest(link, ped, now);
             WatchKings(link, ped, now);
             if (link == null || _wrestleUntil == 0 || MissionProbe.StoryMission) return;
@@ -928,6 +929,40 @@ namespace RDR2Coop.Mod
             if (cutting == _cutting) return;
             _cutting = cutting;
             link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, CutHeard.Line(cutting));
+        }
+
+        static long _yieldMs;
+        static bool _handsOn, _cowerOn, _pulledOn;
+
+        static void WatchYield(ServerLink link, int ped, long now)
+        {
+            if (link == null || ped == 0 || now - _yieldMs < 500) return;
+            _yieldMs = now;
+            if (MissionProbe.StoryMission || MissionProbe.InMissionScene || MissionProbe.EntityHold
+                || MissionProbe.HostQuiet || MissionProbe.ReleaseTick) return;
+            bool hands = false, cower = false, pulled = false;
+            try
+            {
+                hands = BodyYield.Hands(TASK.GET_IS_TASK_ACTIVE(ped, BodyYield.HandsTask));
+                cower = BodyYield.Cowering(PED._IS_PED_COWERING(ped));
+                pulled = BodyYield.Dragged(PED.IS_PED_BEING_DRAGGED(ped));
+            }
+            catch (Exception) { return; }
+            if (hands != _handsOn)
+            {
+                _handsOn = hands;
+                link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, BodyYield.HandsLine(hands));
+            }
+            if (cower != _cowerOn)
+            {
+                _cowerOn = cower;
+                link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, BodyYield.CowerLine(cower));
+            }
+            if (pulled != _pulledOn)
+            {
+                _pulledOn = pulled;
+                link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, BodyYield.DragLine(pulled));
+            }
         }
 
         static void WatchHorse(ServerLink link)

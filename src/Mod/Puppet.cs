@@ -479,6 +479,8 @@ namespace RDR2Coop.Mod
                 Dismount(true, now);   // the get-off, on this screen
                 if (_dismounting || (_offMs != 0 && now - _offMs < 2800)) return;
             }
+            if (ShowPulled(s, now)) return;
+            if (ShowYield(true)) return;
             ShowStance(true, now);
             ShowSpook(now);
             ShowCalm(now);
@@ -1088,6 +1090,50 @@ namespace RDR2Coop.Mod
                 catch (System.Exception) { }
         }
 
+        int _yield;
+        long _pullMs;
+
+        bool ShowPulled(PlayerState s, long now)
+        {
+            if (!YieldHeard.DragOn(Who) || MissionProbe.StoryMission || DragQuiet()) return false;
+            var at = CoopScript.ToGame(s.Position);
+            if (Position.DistanceTo(at) > 3f)
+                ENTITY.SET_ENTITY_COORDS(_ped, at, false, false, false, false);
+            if (!PED.IS_PED_RAGDOLL(_ped) && now - _pullMs > 2500)
+            {
+                _pullMs = now;
+                try { PED.SET_PED_TO_RAGDOLL(_ped, 8000, 8000, 0, false, false, null); }
+                catch (System.Exception) { }
+            }
+            return true;
+        }
+
+        bool ShowYield(bool onFoot)
+        {
+            if (!onFoot || MissionProbe.StoryMission || DragQuiet())
+            {
+                if (_yield == 0) return false;
+                _yield = 0;
+                return false;
+            }
+            int want = YieldHeard.CowerOn(Who) ? 2 : YieldHeard.HandsOn(Who) ? 1 : 0;
+            if (want == _yield) return want != 0;
+            if (want == 0)
+            {
+                _yield = 0;
+                try { TASK.CLEAR_PED_TASKS(_ped, false, false); } catch (System.Exception) { }
+                return false;
+            }
+            try
+            {
+                if (want == 2) TASK.TASK_COWER(_ped, -1, 0, null);
+                else TASK.TASK_HANDS_UP(_ped, -1, 0, -1, false);
+            }
+            catch (System.Exception) { return false; }
+            _yield = want;
+            return true;
+        }
+
         bool _stanceOn;
         bool _cutOn;
         long _cutMs;
@@ -1127,6 +1173,7 @@ namespace RDR2Coop.Mod
 
         void FollowMounted(PlayerState s, long now)
         {
+            ShowYield(false);
             ShowStance(false, now);
             bool hold = MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet || MissionProbe.InMissionScene;
             if (s.MountModel == 0)
