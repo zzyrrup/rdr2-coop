@@ -118,6 +118,7 @@ namespace RDR2Coop.Mod
             if (HorseBond.Read(text, out int bond)) { BondHeard.Hear(from, bond); return true; }
             if (HorsePace.Read(text, out int paceC, out int paceA, out int paceS, out int paceX)) { PaceHeard.Hear(from, paceC, paceA, paceS, paceX); return true; }
             if (HorseRings.Read(text, out int ringH, out int ringS)) { RingsHeard.Hear(from, ringH, ringS); return true; }
+            if (HorseMud.Read(text, out int mud)) { MudHeard.Hear(from, mud); return true; }
             if (ItemUse.Read(text, out bool use)) { UseHeard.Hear(from, use); return true; }
             if (Holstered.Read(text, out bool sheath)) { SheathHeard.Hear(from, sheath); return true; }
             if (BombPlant.Read(text, out bool plant)) { PlantHeard.Hear(from, plant); return true; }

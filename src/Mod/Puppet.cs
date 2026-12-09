@@ -1012,6 +1012,16 @@ namespace RDR2Coop.Mod
         int _bond = -1;
         int _paceC = -1, _paceA = -1, _paceS = -1, _paceX = -1;
         int _ringH = -1, _ringS = -1;
+        int _mud = -1;
+
+        void ShowMud()
+        {
+            int level = MudHeard.Level(Who);
+            if (level < 0 || level == _mud || !Peds.Exists(_horse) || MissionProbe.StoryMission || DragQuiet()) return;
+            _mud = level;
+            try { PED._SET_PED_DIRT_CLEANED(_horse, level / 255f, -1, true, true); }
+            catch (System.Exception) { }
+        }
 
         void ShowRings()
         {
@@ -1636,6 +1646,7 @@ namespace RDR2Coop.Mod
             ShowBond();
             ShowPace();
             ShowRings();
+            ShowMud();
             if (ShowBuck(now)) { _lastTaskMs = 0; _horseStanding = false; return; }
             if (ShowSpook(now)) { _lastTaskMs = 0; _horseStanding = false; return; }
             if (ShowHop(now)) { _lastTaskMs = 0; _horseStanding = false; return; }

@@ -89,6 +89,7 @@ namespace RDR2Coop.Mod
             WatchBond(link, ped, now);
             WatchPace(link, ped, now);
             WatchRings(link, ped, now);
+            WatchMud(link, ped, now);
             WatchUse(link, ped, now);
             WatchSheath(link, ped, now);
             WatchPlant(link, ped, now);
@@ -1298,6 +1299,30 @@ namespace RDR2Coop.Mod
             _ringH = health;
             _ringS = stamina;
             link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, HorseRings.Line(health, stamina));
+        }
+
+        // _GET_PED_DIRT_LEVEL. The same read the rider's clothes already use. 0..1.
+        const ulong GetPedDirtLevel = 0x0105FEE8F9091255;
+        static long _mudMs;
+        static byte _mud;
+
+        static void WatchMud(ServerLink link, int ped, long now)
+        {
+            if (link == null || ped == 0 || now - _mudMs < 2000) return;
+            _mudMs = now;
+            if (MissionProbe.StoryMission || MissionProbe.InMissionScene || MissionProbe.EntityHold
+                || MissionProbe.HostQuiet || MissionProbe.ReleaseTick) return;
+            byte level = 0;
+            bool mounted = false;
+            try
+            {
+                int horse = PED.IS_PED_ON_MOUNT(ped) ? PED.GET_MOUNT(ped) : 0;
+                mounted = horse != 0;
+                if (mounted) level = WearLevels.ToByte(Function.Call<float>(GetPedDirtLevel, horse, true));
+            }
+            catch (Exception) { return; }
+            if (!mounted || !WearLevels.DirtChanged(level, ref _mud)) return;
+            link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, HorseMud.Line(_mud));
         }
 
         static long _useMs;

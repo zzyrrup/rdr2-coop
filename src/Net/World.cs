@@ -1106,6 +1106,38 @@ namespace RDR2Coop.Net
         }
     }
 
+    // Mud on the horse. The same 0 through 255 the rider's clothes already use.
+    public static class HorseMud
+    {
+        public const int Max = 255;
+
+        public static bool Known(int level) => level >= 0 && level <= Max;
+
+        public static string Line(int level) => "mud " + level;
+
+        public static bool Read(string text, out int level)
+        {
+            level = -1;
+            if (string.IsNullOrEmpty(text) || !text.StartsWith("mud ")) return false;
+            return int.TryParse(text.Substring(4), out level) && Known(level);
+        }
+    }
+
+    public static class MudHeard
+    {
+        static byte _who;
+        static int _level = -1;
+
+        public static void Hear(byte who, int level)
+        {
+            if (who == 0 || !HorseMud.Known(level)) return;
+            _who = who;
+            _level = level;
+        }
+
+        public static int Level(byte who) => who != 0 && who == _who ? _level : -1;
+    }
+
     // Using an item on foot. The item task stays out. The stand-in holds still for it.
     public static class ItemUse
     {

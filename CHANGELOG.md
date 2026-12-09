@@ -3,6 +3,10 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.99 - protocol 13
+
+- Mud on the horse uses the same dirt read the rider's clothes already use. The copy horse gets that level. A small change is left alone. A story mission leaves the horse alone.
+
 ## 0.9.1-beta.98 - protocol 13
 
 - A horse's health and stamina rings, each 0 through 10, are the same ranks on the copy horse. The fill inside those rings is still the byte already sent. A story mission leaves the horse alone.
