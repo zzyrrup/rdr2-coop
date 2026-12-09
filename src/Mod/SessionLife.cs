@@ -69,6 +69,7 @@ namespace RDR2Coop.Mod
             DeadEyeMark(link, now);
             ClaimSkin(link, ped);
             Hideout(link, ped, pos, now);
+            HourRoad(link, ped, pos, now);
             if (now - _eyeMs < 2500) return;
             _eyeMs = now;
             if (!PLAYER._IS_SECONDARY_SPECIAL_ABILITY_ACTIVE(PLAYER.PLAYER_ID())) return;
@@ -120,6 +121,16 @@ namespace RDR2Coop.Mod
             }
             if (text == "surrender") { CoopScript.Say("Co-op: your partner surrendered."); return true; }
             if (text == "pay") { CoopScript.Say("Co-op: your partner paid off their bounty."); return true; }
+            if (text != null && text.StartsWith("event "))
+            {
+                if (!SpotOf(text, out Vector3 spot)) return false;
+                var bits = text.Split(' ');
+                int hour = 0;
+                if (bits.Length > 4) int.TryParse(bits[4], NumberStyles.Integer, CultureInfo.InvariantCulture, out hour);
+                PlaceMark(spot, now, 20 * 60 * 1000);
+                CoopScript.Say("Co-op: this hour — " + SessionBoard.EventAt(hour) + ".");
+                return true;
+            }
             if (text == null || (!text.StartsWith("field ") && !text.StartsWith("mark "))) return false;
             var f = text.Split(' ');
             if (f.Length < 4) return false;
@@ -387,6 +398,40 @@ namespace RDR2Coop.Mod
         {
             if (!SpotOf(text, out Vector3 at)) return;
             _hides[SessionBoard.Cell(at.X, at.Y, at.Z)] = now;
+        }
+
+        static int _hour = -1;
+
+        static unsafe void HourRoad(ServerLink link, int ped, Vector3 pos, long now)
+        {
+            if (link == null || !link.IAmHost || MissionProbe.StoryMission) return;
+            int hour = DateTime.Now.Hour;
+            if (hour == _hour) return;
+            _hour = hour;
+            float heading = 0f;
+            try { heading = ENTITY.GET_ENTITY_HEADING(ped); } catch (Exception) { }
+            double r = heading * Math.PI / 180.0;
+            var ahead = pos + new Vector3((float)Math.Sin(r) * 180f, (float)Math.Cos(r) * 180f, 0f);
+            float* node = stackalloc float[6];
+            bool road = false;
+            try { road = PATHFIND.GET_CLOSEST_VEHICLE_NODE(ahead, (Vector3*)node, 1, 3f, 0f); } catch (Exception) { road = false; }
+            var at = road ? new Vector3(node[0], node[2], node[4]) : ahead;
+            if (at.X * at.X + at.Y * at.Y < 1f) at = ahead;
+            PlaceMark(at, now, 20 * 60 * 1000);
+            link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, Spot("event", at, hour.ToString(CultureInfo.InvariantCulture)));
+            CoopScript.Say("Co-op: this hour — " + SessionBoard.EventAt(hour) + ".");
+            CoopScript.Log("hour: " + SessionBoard.EventAt(hour));
+        }
+
+        static void PlaceMark(Vector3 at, long now, int lifeMs)
+        {
+            foreach (var m in _marks)
+                if (m.At.DistanceTo(at) < 4f) return;
+            int blip = 0;
+            try { blip = MAP.BLIP_ADD_FOR_COORDS(MISC.GET_HASH_KEY("BLIP_STYLE_OBJECTIVE"), at); } catch (Exception) { blip = 0; }
+            Blips.Note(blip);
+            if (blip != 0) Blips.Mine.Add(blip);
+            _marks.Add(new Mark { At = at, Blip = blip, Until = now + lifeMs });
         }
 
         static string Spot(string kind, Vector3 at, string extra = null) =>
