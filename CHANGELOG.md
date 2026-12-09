@@ -3,6 +3,10 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.28-zzyrrup.3 - protocol 13
+
+- Sodom? Back to the Mud?: the sheep the mission is herding go out before the town, and the other screen fills animals in ahead of bystanders. A scene such as the saloon holdup sends the people already in it (Dutch, John, Strauss, the men with the guns) so that screen can place them. The world scan stays off during the scene.
+
 ## 0.9.1-beta.28-zzyrrup.2 - protocol 13
 
 - Sodom? Back to the Mud?: the gun store sends where you actually stand, so the other screen sees you inside with John. The catalogue fade still does not black their screen. While that mission (or any host story) is running and the host is still sending, their game keeps the town even if a script moves them past 300 m.

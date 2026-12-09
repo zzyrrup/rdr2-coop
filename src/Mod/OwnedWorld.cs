@@ -157,7 +157,8 @@ namespace RDR2Coop.Mod
                         PED.IS_PED_HUMAN(h) && ENTITY.IS_ENTITY_A_MISSION_ENTITY(h), PED.GET_RELATIONSHIP_BETWEEN_PEDS(h, meH) >= 4),
                     Law = law,
                     Key = MissionCombat.SendFirst(MissionProbe.StoryMission, MissionRoles.Known(h),
-                        PED.IS_PED_HUMAN(h) && ENTITY.IS_ENTITY_A_MISSION_ENTITY(h), Cutscenes.HostParts.Contains(h), fighting)
+                        PED.IS_PED_HUMAN(h) && ENTITY.IS_ENTITY_A_MISSION_ENTITY(h), Cutscenes.HostParts.Contains(h), fighting,
+                        !PED.IS_PED_HUMAN(h) && ENTITY.IS_ENTITY_A_MISSION_ENTITY(h))
                         || EnrageDetail.Tagged(h),
                 });
             }
@@ -756,6 +757,35 @@ namespace RDR2Coop.Mod
 
         // Our id for a vehicle (ours to send: a player is in it), for the state
         // we broadcast, and the real vehicle behind an id a follower reports.
+        // The people already found in the playing scene. No world scan: that scan, during SAL1_INT, closed the host.
+        // A snapshot of only this cast lets the guest spawn Dutch, John, and the men holding them before the scene binds.
+        public void SendSceneCast(ServerLink link, IList<int> handles, long now)
+        {
+            if (link == null || handles == null || handles.Count == 0) return;
+            int me = PLAYER.PLAYER_PED_ID();
+            var list = new List<EntityState>();
+            foreach (int h in handles)
+            {
+                if (h == 0 || h == me || !Peds.Exists(h)) continue;
+                try
+                {
+                    var e = new EntityState
+                    {
+                        Id = _ids.IdFor(h, now),
+                        Model = ENTITY.GET_ENTITY_MODEL(h),
+                        Position = CoopScript.ToNet(Peds.Position(h)),
+                        Heading = ENTITY.GET_ENTITY_HEADING(h),
+                    };
+                    if (e.Id == 0 || e.Model == 0) continue;
+                    if (ENTITY.GET_IS_ANIMAL(h)) e.Flags |= EntityFlags.Animal;
+                    list.Add(e);
+                }
+                catch (Exception) { }
+            }
+            if (list.Count == 0) return;
+            link.SendWorld(new WorldSnapshot { Seq = ++_seq, Entities = list, Vehicles = new List<VehicleState>(), Trains = new List<TrainState>() });
+        }
+
         public ushort IdForVehicle(int vehicle) => vehicle == 0 ? (ushort)0 : _ids.IdFor(vehicle, _idNow);
         public int VehicleHandle(ushort id) => id == 0 ? 0 : _ids.HandleFor(id);
         public int PedOf(ushort id) => id == 0 ? 0 : _ids.HandleFor(id);

@@ -2723,6 +2723,7 @@ static class NetTests
     static void MissionCombatRules()
     {
         Check(MissionCombat.SendFirst(true, false, true, false), "a story mission's own person goes first");
+        Check(MissionCombat.SendFirst(true, false, false, false, false, true) && !MissionCombat.SendFirst(false, false, false, false, false, true), "a story herd goes out before the town");
         Check(!MissionCombat.SendFirst(false, false, true, false), "the same person between missions does not");
         Check(MissionCombat.SendFirst(false, true, false, false) && MissionCombat.SendFirst(false, false, false, true), "mapped and cutscene parts still go first");
         Check(MissionCombat.SendFirst(false, false, false, false, true), "someone already fighting is not dropped for townsfolk");

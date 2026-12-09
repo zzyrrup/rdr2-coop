@@ -8,10 +8,10 @@ namespace RDR2Coop.Net
 {
     public static class MissionCombat
     {
-        // Mission cast and a story script's own people go out before townsfolk, so a
-        // full snapshot doesn't drop the enemies the guest is fighting.
-        public static bool SendFirst(bool storyMission, bool mapped, bool missionHuman, bool cutscenePart, bool fighting = false) =>
-            mapped || cutscenePart || fighting || (storyMission && missionHuman);
+        // Mission cast, a story script's own people, and its herd go out before townsfolk, so a
+        // full snapshot doesn't drop the enemies the guest is fighting or the sheep being driven.
+        public static bool SendFirst(bool storyMission, bool mapped, bool missionHuman, bool cutscenePart, bool fighting = false, bool missionAnimal = false) =>
+            mapped || cutscenePart || fighting || (storyMission && (missionHuman || missionAnimal));
 
         // Lock-on and the hostile copy group. A mapped ally is never one of these
         // (friendly fire fails the mission). A mapped enemy is, even before they

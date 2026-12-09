@@ -252,11 +252,11 @@ namespace RDR2Coop.Mod
             if (myMount != 0) foreach (var kv in _mirrors.Where(kv => kv.Value.Ped == myMount).ToList()) Take(kv.Key, kv.Value);
 
             var seen = new HashSet<ushort>();
-            // Horses first, then the nearest, so a busy town fills in a few copies a frame.
+            // Horses first, then whoever is fighting, then animals (a herd), then the nearest. A busy town fills in a few copies a frame.
             _spawns.NewFrame();
             var meAt = Game.Player.Character != null ? Game.Player.Character.Position : Vector3.Zero;
             foreach (var e in states.OrderBy(s => s.MountId == 0 ? 0 : 1).ThenBy(s =>
-                (s.Flags & EntityFlags.Hostile) != 0 ? 0 : (s.Flags & EntityFlags.Blipped) != 0 ? 1 : 2).ThenBy(s =>
+                (s.Flags & EntityFlags.Hostile) != 0 ? 0 : (s.Flags & EntityFlags.Blipped) != 0 ? 1 : (s.Flags & EntityFlags.Animal) != 0 ? 2 : 3).ThenBy(s =>
             {
                 var p = CoopScript.ToGame(s.Position);
                 float dx = p.X - meAt.X, dy = p.Y - meAt.Y, dz = p.Z - meAt.Z;

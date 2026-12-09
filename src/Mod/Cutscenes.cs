@@ -96,6 +96,8 @@ namespace RDR2Coop.Mod
             }
             int me = PLAYER.PLAYER_PED_ID();
             var unsent = new List<string>();
+            var cast = new List<int>();
+            var found = new List<KeyValuePair<string, int>>();
             // Only the cast actually in this scene. A whole mission list (saloon1's patrons, bottles
             // and props) asked of a scene that has just started closed the host's game (SAL1_INT).
             foreach (var n in PartNames(mission))
@@ -103,10 +105,18 @@ namespace RDR2Coop.Mod
                 int h = ANIMSCENE._GET_ANIM_SCENE_PED(scene, n, false);
                 if (h <= 0) h = ANIMSCENE._GET_ANIM_SCENE_VEHICLE(scene, n, false);
                 if (h <= 0) continue;
-                if (h != me) HostParts.Add(h);
-                if (h == me) m.Parts.Add(new KeyValuePair<string, ushort>(n, CutsceneMsg.Host));
-                else if (owned.IdOf(h) is ushort id && id != 0) m.Parts.Add(new KeyValuePair<string, ushort>(n, id));
-                else unsent.Add($"{n} ({ENTITY.GET_ENTITY_MODEL(h):X8}, not shared)");
+                found.Add(new KeyValuePair<string, int>(n, h));
+                if (h != me) { HostParts.Add(h); cast.Add(h); }
+            }
+            // The scene's own people often have no copy yet: the world scan stays off while it plays.
+            // Send just these handles, the ones this query already returned, so the guest can place them.
+            owned.SendSceneCast(link, cast, now);
+            foreach (var p in found)
+            {
+                int h = p.Value;
+                if (h == me) m.Parts.Add(new KeyValuePair<string, ushort>(p.Key, CutsceneMsg.Host));
+                else if (owned.IdOf(h) is ushort id && id != 0) m.Parts.Add(new KeyValuePair<string, ushort>(p.Key, id));
+                else unsent.Add($"{p.Key} ({ENTITY.GET_ENTITY_MODEL(h):X8}, not shared)");
             }
             if (label != _sentLabel) CoopScript.Log($"cutscene: sending {label} (playback {_list}) to the party ({m.Parts.Count} parts: {string.Join(", ", m.Parts.Select(p => p.Key))}" +
                                                     (unsent.Count > 0 ? "; in it but not shared: " + string.Join(", ", unsent) : "") + ")");
