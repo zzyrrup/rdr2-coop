@@ -194,4 +194,117 @@ namespace RDR2Coop.Mod
             return true;
         }
     }
+
+    // A hat or a gun that fell, kept at that spot until someone stands on it.
+    static class GroundDrops
+    {
+        struct Drop
+        {
+            public char Kind;
+            public Vec3 At;
+            public int Blip;
+            public int Prop;
+            public bool Asked;
+        }
+
+        static readonly List<Drop> _drops = new List<Drop>();
+        static uint _hatModel;
+        static bool _hatKnown, _hatOk;
+
+        public static void Hear(char kind, Vec3 at)
+        {
+            if (kind != 'h' && kind != 'g') return;
+            foreach (var d in _drops)
+                if (d.Kind == kind && Vec3.Distance(d.At, at) < 2f) return;
+            if (_drops.Count >= DropStay.Max) _drops.RemoveAt(0);
+            _drops.Add(new Drop { Kind = kind, At = at });
+        }
+
+        public static void Tick(int ped)
+        {
+            if (ped == 0 || _drops.Count == 0) return;
+            var who = CoopScript.ToNet(Peds.Position(ped));
+            for (int i = _drops.Count - 1; i >= 0; i--)
+            {
+                var d = _drops[i];
+                if (DropStay.Picked(d.At, who))
+                {
+                    Clear(ref d);
+                    _drops.RemoveAt(i);
+                    continue;
+                }
+                if (d.Blip == 0)
+                {
+                    var at = CoopScript.ToGame(d.At);
+                    try
+                    {
+                        d.Blip = MAP.BLIP_ADD_FOR_COORDS(MISC.GET_HASH_KEY("BLIP_STYLE_OBJECTIVE"), at);
+                        if (d.Blip != 0)
+                        {
+                            MAP._SET_BLIP_NAME(d.Blip, d.Kind == 'g' ? "Gun" : "Hat");
+                            Blips.Note(d.Blip);
+                            Blips.Mine.Add(d.Blip);
+                        }
+                    }
+                    catch (System.Exception) { }
+                }
+                if (d.Kind == 'h' && d.Prop == 0)
+                    d.Prop = Hat(CoopScript.ToGame(d.At), ref d.Asked);
+                _drops[i] = d;
+            }
+        }
+
+        public static void Clear()
+        {
+            for (int i = 0; i < _drops.Count; i++)
+            {
+                var d = _drops[i];
+                Clear(ref d);
+            }
+            _drops.Clear();
+        }
+
+        static int Hat(Vector3 at, ref bool asked)
+        {
+            uint model = HatModel();
+            if (model == 0) return 0;
+            try
+            {
+                if (!STREAMING.HAS_MODEL_LOADED(model))
+                {
+                    if (!asked) { STREAMING.REQUEST_MODEL(model, false); asked = true; }
+                    return 0;
+                }
+                int obj = OBJECT.CREATE_OBJECT(model, at, false, false, true, false, true);
+                STREAMING.SET_MODEL_AS_NO_LONGER_NEEDED(model);
+                if (obj == 0) return 0;
+                ENTITY.SET_ENTITY_AS_MISSION_ENTITY(obj, true, true);
+                OBJECT.PLACE_OBJECT_ON_GROUND_PROPERLY(obj, true);
+                ENTITY.FREEZE_ENTITY_POSITION(obj, true);
+                return obj;
+            }
+            catch (System.Exception) { return 0; }
+        }
+
+        static uint HatModel()
+        {
+            if (_hatKnown) return _hatOk ? _hatModel : 0;
+            _hatKnown = true;
+            _hatModel = MISC.GET_HASH_KEY("p_cs_arthurhat01x");
+            try { _hatOk = STREAMING.IS_MODEL_IN_CDIMAGE(_hatModel); }
+            catch (System.Exception) { _hatOk = false; }
+            return _hatOk ? _hatModel : 0;
+        }
+
+        static unsafe void Clear(ref Drop d)
+        {
+            if (d.Blip != 0) Blips.Remove(ref d.Blip);
+            if (d.Prop != 0 && ENTITY.DOES_ENTITY_EXIST(d.Prop))
+            {
+                int h = d.Prop;
+                OBJECT.DELETE_OBJECT(&h);
+            }
+            d.Prop = 0;
+        }
+    }
 }

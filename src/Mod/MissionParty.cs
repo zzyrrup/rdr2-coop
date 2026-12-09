@@ -288,7 +288,9 @@ namespace RDR2Coop.Mod
                 return;
             }
 
-            if (hostHidden && !Cutscenes.Released)
+            bool hostDown = (host.Flags & (StateFlags.Downed | StateFlags.Dead)) != 0;
+            bool hostMission = (host.Flags & StateFlags.InMission) != 0;
+            if (PossePlay.GuestHolds(hostFaded, (host.Flags & StateFlags.InCutscene) != 0 && !hostDown, hostMission, hostDown, Cutscenes.Released))
             {
                 Hide();
                 if (Cutscenes.Playing) return;   // the host's cutscene plays here too (Cutscenes.cs): no black screen

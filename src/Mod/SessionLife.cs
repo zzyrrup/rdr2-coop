@@ -40,6 +40,7 @@ namespace RDR2Coop.Mod
         {
             FadeMarks(now);
             if (link == null || ped == 0 || Held()) return;
+            GroundDrops.Tick(ped);
             Inn here = default;
             bool inn = NearInn(pos, out here);
             if (inn && !_nearSaid)
@@ -97,6 +98,7 @@ namespace RDR2Coop.Mod
             if (text == "spook") { HorseSpook.Hear(from, now); return true; }
             if (LawRegions.Place(text, out string placeName)) { RememberPlace(placeName); return true; }
             if (ShopTill.Read(text, out long till)) { Till(till, true); return true; }
+            if (DropStay.Read(text, out char fellKind, out Vec3 fellAt)) { GroundDrops.Hear(fellKind, fellAt); return true; }
             if (text == "order mount") { CoopScript.Say("Co-op: they said to get on the horse."); return true; }
             if (text != null && text.StartsWith("claim "))
             {

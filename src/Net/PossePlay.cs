@@ -31,6 +31,15 @@ namespace RDR2Coop.Net
         public static bool HostArrived(bool wasFaded, bool fadedNow, float metres) =>
             wasFaded && !fadedNow && metres >= TravelMetres;
 
+        // A checkpoint fade holds the guest even after a cutscene has released.
+        // A host who is down is not a fade. The mission still runs only on the host.
+        public static bool GuestHolds(bool faded, bool cutscene, bool mission, bool downOrDead, bool cutsceneReleased)
+        {
+            if (downOrDead) return false;
+            if ((faded || cutscene) && !cutsceneReleased) return true;
+            return faded && mission;
+        }
+
         // The game's spawn walks a guest through several points while the host's story loads.
         // They are placed once, after they have stood still, or when the wait is up.
         public const int SpawnStillMs = 1500;

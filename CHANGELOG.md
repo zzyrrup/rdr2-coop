@@ -3,6 +3,12 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.33 - protocol 13
+
+- While the host's screen is faded in a story mission, the guest holds, including after a cutscene has already released. A host who is down is not a fade. The mission still advances only on the host.
+- A hat that comes off, or a gun that leaves the hand in a fall, stays on the other screen at that spot until someone stands on it. The hat is the prop when the game has it. A holster is not a drop.
+- Opening a chest, a trunk, or a strongbox is one take. So is a camp lockbox, a general store, a doctor, a butcher, a fence, the trapper, or Pearson. Those are not the barber, the tailor, the gunsmith, or the stable.
+
 ## 0.9.1-beta.32 - protocol 13
 
 - Walking into a barber, tailor, gunsmith, or stable claims that register once. The partner hears it is taken. Coming back to your own register stays quiet.

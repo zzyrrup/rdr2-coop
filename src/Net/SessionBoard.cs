@@ -120,4 +120,45 @@ namespace RDR2Coop.Net
             return long.TryParse(text.Substring(5), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out cell);
         }
     }
+
+    // A hat or a gun on the ground. It stays at that spot until someone stands on it.
+    public static class DropStay
+    {
+        public const int Max = 4;
+        public const float PickupMetres = 1.5f;
+
+        public static bool GunFell(bool wasGun, bool unarmedNow, bool ragdoll, bool falling) =>
+            wasGun && unarmedNow && (ragdoll || falling);
+
+        public static bool HatFell(int hadPieces, int havePieces) =>
+            hadPieces > 0 && havePieces < hadPieces;
+
+        public static string Line(char kind, float x, float y, float z) =>
+            string.Format(System.Globalization.CultureInfo.InvariantCulture, "fell {0} {1:0.0} {2:0.0} {3:0.0}", kind == 'g' ? 'g' : 'h', x, y, z);
+
+        public static bool Read(string text, out char kind, out Vec3 at)
+        {
+            kind = 'h';
+            at = default(Vec3);
+            var f = (text ?? "").Split(' ');
+            if (f.Length < 5 || f[0] != "fell" || (f[1] != "h" && f[1] != "g")) return false;
+            if (!float.TryParse(f[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float x)
+                || !float.TryParse(f[3], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float y)
+                || !float.TryParse(f[4], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float z)) return false;
+            if (float.IsNaN(x) || float.IsNaN(y) || float.IsNaN(z)) return false;
+            if (Math.Abs(x) > 20000f || Math.Abs(y) > 20000f || Math.Abs(z) > 20000f) return false;
+            kind = f[1][0];
+            at = new Vec3(x, y, z);
+            return true;
+        }
+
+        public static bool Picked(Vec3 drop, Vec3 who) => Vec3.Distance(drop, who) <= PickupMetres;
+    }
+
+    // A chest on the ground, not a shop counter. Close enough to open is one take.
+    public static class ChestSpot
+    {
+        public const float Reach = 2.2f;
+        public static bool Near(float gap) => gap >= 0f && gap <= Reach;
+    }
 }

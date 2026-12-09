@@ -2302,6 +2302,9 @@ static class NetTests
         Check(LookPace.WaitMs(12, 11) == 400 && LookPace.WaitMs(12, 12) == 5000, "a hat that comes off is put on the copy sooner than a whole outfit");
         Check(ShopTill.Claim(false, false, false) == 1 && ShopTill.Claim(false, true, true) == 0 && ShopTill.Claim(false, true, false) == -1, "a register is one take");
         Check(ShopTill.Read(ShopTill.Line(42), out long tillCell) && tillCell == 42 && !ShopTill.Read("till", out _), "a register claim is the cell");
+        Check(DropStay.HatFell(12, 11) && !DropStay.HatFell(0, 0) && DropStay.GunFell(true, true, true, false) && !DropStay.GunFell(true, true, false, false), "a hat or a gun falls, a holster does not");
+        Check(DropStay.Read(DropStay.Line('g', 10f, 20f, 30f), out char fellKind, out Vec3 fellAt) && fellKind == 'g' && fellAt.Y == 20f && DropStay.Picked(fellAt, new Vec3(10f, 20.5f, 30f)) && !DropStay.Read("fell x 1 2 3", out _, out _), "a drop stays at that spot until someone stands on it");
+        Check(ChestSpot.Near(2f) && !ChestSpot.Near(3f), "a chest within reach is one take");
         Check(CampLife.DefenseOn(1000, 1000 + CampLife.DefenseMs - 1) && !CampLife.DefenseOn(1000, 1000 + CampLife.DefenseMs), "defensive lasts two minutes");
         Check(CampLife.Kings(1, 0) == 1 && CampLife.Kings(0, 1) == -1 && CampLife.Kings(1, 1) == 0, "the rider who stays mounted wins");
         Check(CampLife.Honor(1, 1) == 1 && CampLife.Honor(-1, -1) == -1 && CampLife.Honor(1, -1) == 0, "honor needs both votes");
@@ -4597,6 +4600,9 @@ static class NetTests
         Check(!PossePlay.HostArrived(true, true, 500f), "still faded: the guest stays put");
         Check(!PossePlay.HostArrived(false, false, 800f), "a jump that never faded is not the host's travel");
         Check(!PossePlay.HostArrived(true, false, 40f) && PossePlay.HostArrived(true, false, PossePlay.TravelMetres), "200 m after the fade is the arrival");
+        Check(PossePlay.GuestHolds(true, false, true, false, true), "a checkpoint fade holds the guest after a cutscene has released");
+        Check(!PossePlay.GuestHolds(true, false, true, true, true), "a downed host is not a fade hold");
+        Check(PossePlay.GuestHolds(true, false, false, false, false) && !PossePlay.GuestHolds(false, false, true, false, true), "a fade holds, a mission with the screen up does not");
         Check(!PossePlay.SpawnReady(true, 30f, 2000, 4000), "a spawn hop is not the place yet");
         Check(!PossePlay.SpawnReady(true, 0f, 400, 400), "still for under a second and a half: the spawn is still walking");
         Check(PossePlay.SpawnReady(true, 0.4f, PossePlay.SpawnStillMs, 2000), "stood still: place them once");

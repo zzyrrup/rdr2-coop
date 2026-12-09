@@ -60,6 +60,7 @@ namespace RDR2Coop.Mod
             }
             WatchHorse(link);
             WatchSpook(link, ped, now);
+            WatchChest(link, ped, now);
             WatchKings(link, ped, now);
             if (link == null || _wrestleUntil == 0 || MissionProbe.StoryMission) return;
             if (_interact == 0) _interact = MISC.GET_HASH_KEY("INPUT_CONTEXT_A");
@@ -423,6 +424,56 @@ namespace RDR2Coop.Mod
             }
             catch (Exception) { }
             return null;
+        }
+
+        static uint[] _chests;
+        static long _chestMs, _chestSaid;
+
+        static void WatchChest(ServerLink link, int ped, long now)
+        {
+            if (link == null || ped == 0 || now - _chestMs < 700) return;
+            if (MissionProbe.WeaponQuiet || MissionProbe.EntityHold || MissionProbe.InMissionScene || MissionProbe.ReleaseTick) return;
+            int loot = 0;
+            try { loot = PED.GET_PED_LOOT_STATUS_MP(ped); }
+            catch (Exception) { return; }
+            if (loot < 1 || loot > 3) return;
+            _chestMs = now;
+            if (_chests == null)
+            {
+                _chests = new[]
+                {
+                    MISC.GET_HASH_KEY("p_chest01x"),
+                    MISC.GET_HASH_KEY("p_chest02x"),
+                    MISC.GET_HASH_KEY("p_trunk02x"),
+                    MISC.GET_HASH_KEY("p_strongbox01x"),
+                };
+            }
+            Vector3 at = Peds.Position(ped);
+            int obj = 0;
+            try
+            {
+                foreach (uint m in _chests)
+                {
+                    int found = OBJECT.GET_CLOSEST_OBJECT_OF_TYPE(at, ChestSpot.Reach, m, false, false, false);
+                    if (found != 0 && ENTITY.DOES_ENTITY_EXIST(found)) { obj = found; break; }
+                }
+            }
+            catch (Exception) { return; }
+            if (obj == 0) return;
+            Vector3 pos = Peds.Position(obj);
+            if (!ChestSpot.Near(at.DistanceTo(pos))) return;
+            long cell = SessionBoard.Cell(pos.X, pos.Y, pos.Z);
+            int claim = SessionLife.Till(cell, false);
+            if (claim == 1)
+            {
+                link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, ShopTill.Line(cell));
+                CoopScript.Say("Co-op: the chest is yours.");
+            }
+            else if (claim < 0 && _chestSaid != cell)
+            {
+                _chestSaid = cell;
+                CoopScript.Say("Co-op: that chest is already taken.");
+            }
         }
 
         static long _spookMs;

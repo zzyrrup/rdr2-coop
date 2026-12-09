@@ -90,7 +90,7 @@ namespace RDR2Coop.Mod
         readonly BubbleCrowd _crowd = new BubbleCrowd();
         byte _owner;                 // whose game runs our area (our own id when ours)
         byte _rosterHost;
-        bool _menuLater, _menuWaitSaid, _notSendingSaid, _shopOpen, _atDoor, _wasDrinking, _wasEating, _wasSmoke, _wasGuitar;
+        bool _menuLater, _menuWaitSaid, _notSendingSaid, _shopOpen, _atDoor, _atBox, _wasDrinking, _wasEating, _wasSmoke, _wasGuitar;
         Vector3 _doorPos;
         float _doorHeading;
         uint _drink, _eat, _smoke, _guitar, _crouchInspect;
@@ -163,6 +163,9 @@ namespace RDR2Coop.Mod
         long _lastRevivePrompt;
         bool _enrageNoticeShown;
         long _lastLookCheck;
+        int _lookPieces;
+        bool _carriedGun;
+        uint _unarmed;
         readonly LookSender _lookSender = new LookSender();
         int _sendEveryMs = 33, _smoothingMs = 70;
         uint _seq;
@@ -1107,6 +1110,21 @@ namespace RDR2Coop.Mod
                     else if (till < 0) Say("Co-op: that register is already taken.");
                 }
                 else if (!door) _atDoor = false;
+                bool box = OtherShop();
+                if (box && !_atBox)
+                {
+                    _atBox = true;
+                    var here = me.Position;
+                    long cell = SessionBoard.Cell(here.X, here.Y, here.Z);
+                    int till = SessionLife.Till(cell, false);
+                    if (till == 1)
+                    {
+                        _link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, ShopTill.Line(cell));
+                        Say("Co-op: that counter is yours.");
+                    }
+                    else if (till < 0) Say("Co-op: that counter is already taken.");
+                }
+                else if (!box) _atBox = false;
             }
             if (now - _lastSendMs >= _sendEveryMs)
             {
@@ -1244,6 +1262,13 @@ namespace RDR2Coop.Mod
                     if (changed) Log($"our look: {look.Tags.Count} pieces");
                     _link.SendAppearance(look);
                 }
+                int pieces = look.Tags == null ? 0 : look.Tags.Count;
+                if (DropStay.HatFell(_lookPieces, pieces))
+                {
+                    var hat = me.Position;
+                    _link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, DropStay.Line('h', hat.X, hat.Y, hat.Z));
+                }
+                _lookPieces = pieces;
             }
 
             // Our own horse's look, while we ride it (a horse's look is an EntityLook with id 0).
@@ -1959,6 +1984,7 @@ namespace RDR2Coop.Mod
                 try { s.Wanted = WantedShare.Pack(LAW.GET_WANTED_SCORE(PLAYER.PLAYER_ID())); }
                 catch (Exception) { s.Wanted = _sentState.Wanted; }
                 s.Weapon = WeaponInHand(me.Handle);
+                NoteGunFell(me, s.Weapon);
                 AimSender.Capture(ref s, horse != null && horse.Exists() ? horse.Handle : 0);
                 try
                 {
@@ -2045,6 +2071,31 @@ namespace RDR2Coop.Mod
             }
             NoteHands(me.Handle);
             return s;
+        }
+
+        void NoteGunFell(Ped me, uint weapon)
+        {
+            if (_unarmed == 0) _unarmed = MISC.GET_HASH_KEY("WEAPON_UNARMED");
+            bool gun = weapon != 0 && weapon != _unarmed && !LassoThrow.IsLasso(weapon);
+            bool rag = false, fall = false;
+            try
+            {
+                rag = PED.IS_PED_RAGDOLL(me.Handle);
+                fall = PED.IS_PED_FALLING(me.Handle);
+            }
+            catch (Exception) { }
+            if (DropStay.GunFell(_carriedGun, !gun, rag, fall))
+            {
+                _carriedGun = false;
+                if (_link != null)
+                {
+                    var at = me.Position;
+                    _link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, DropStay.Line('g', at.X, at.Y, at.Z));
+                }
+                return;
+            }
+            if (gun) _carriedGun = true;
+            else if (!rag && !fall) _carriedGun = false;
         }
 
         static byte ClipNow(int ped, uint gun)
@@ -2561,7 +2612,27 @@ namespace RDR2Coop.Mod
             return false;
         }
 
-        static uint[] _doorShops;
+        static uint[] _doorShops, _otherShops;
+
+        // A lockbox, a general store, a doctor, a butcher, a fence, or the trapper.
+        // Not the four door shops. One take, said once. The stand-in is not parked at the door.
+        internal static bool OtherShop()
+        {
+            if (MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet
+                || MissionProbe.InMissionScene || MissionProbe.ReleaseTick || MissionProbe.WeaponQuiet) return false;
+            if (_otherShops == null)
+            {
+                _otherShops = new[]
+                {
+                    "shop_camp_lockbox", "shop_general", "shop_doctor", "shop_butcher",
+                    "shop_fence", "shop_trapper", "shop_pearson",
+                }.Select(MISC.GET_HASH_KEY).ToArray();
+            }
+            foreach (uint h in _otherShops)
+                if (SCRIPTS.GET_NUMBER_OF_THREADS_RUNNING_THE_SCRIPT_WITH_THIS_HASH(h) > 0) return true;
+            return false;
+        }
+
 
         // Barber, tailor, gunsmith, or the stable. The other screen keeps its camera
         // and sees a stand-in where we walked in. Not asked during a hold.
