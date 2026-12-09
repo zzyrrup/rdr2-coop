@@ -3,6 +3,11 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.35 - protocol 13
+
+- Starting to fish marks that school for both screens for a minute and a half. A story mission does not.
+- /stats reads animals, revives, and metres in the saddle. A teleport is not counted as a ride. The partner hears the distance when you ask.
+
 ## 0.9.1-beta.34 - protocol 13
 
 - While a partner is skinning, their mark reads Skin, so you can ride to the same animal. It stays off during a story hold.

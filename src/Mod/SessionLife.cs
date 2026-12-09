@@ -99,6 +99,12 @@ namespace RDR2Coop.Mod
             if (LawRegions.Place(text, out string placeName)) { RememberPlace(placeName); return true; }
             if (ShopTill.Read(text, out long till)) { Till(till, true); return true; }
             if (DropStay.Read(text, out char fellKind, out Vec3 fellAt)) { GroundDrops.Hear(fellKind, fellAt); return true; }
+            if (FishSchool.Read(text, out Vec3 school))
+            {
+                MarkAt(new Vector3(school.X, school.Y, school.Z), now, 90_000);
+                CoopScript.Say("Co-op: a school of fish.");
+                return true;
+            }
             if (text == "order mount") { CoopScript.Say("Co-op: they said to get on the horse."); return true; }
             if (text != null && text.StartsWith("claim "))
             {

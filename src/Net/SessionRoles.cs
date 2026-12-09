@@ -199,4 +199,32 @@ namespace RDR2Coop.Net
             return null;
         }
     }
+
+    // One school, said when someone starts fishing. A stride that is a teleport is not saddle time.
+    public static class FishSchool
+    {
+        public static string Line(float x, float y, float z) =>
+            "school " + x.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)
+            + " " + y.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)
+            + " " + z.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
+
+        public static bool Read(string text, out Vec3 at)
+        {
+            at = default;
+            if (string.IsNullOrEmpty(text) || !text.StartsWith("school ")) return false;
+            var bits = text.Split(' ');
+            if (bits.Length < 4) return false;
+            if (!float.TryParse(bits[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float x)
+                || !float.TryParse(bits[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float y)
+                || !float.TryParse(bits[3], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float z))
+                return false;
+            if (float.IsNaN(x) || float.IsNaN(y) || float.IsNaN(z)) return false;
+            if (Math.Abs(x) > 20000f || Math.Abs(y) > 20000f || Math.Abs(z) > 20000f) return false;
+            at = new Vec3(x, y, z);
+            return true;
+        }
+
+        // A step while mounted. Under a metre is noise. Over 40 metres in one sample is a teleport.
+        public static int Step(float metres) => metres >= 1f && metres <= 40f ? (int)metres : 0;
+    }
 }

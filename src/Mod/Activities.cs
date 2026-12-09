@@ -86,6 +86,11 @@ namespace RDR2Coop.Mod
             CoopScript.Log(State.Doing.Length > 0 ? $"activity started ({State.Doing}): co-op stands back" : "activity over");
             // Over while we sit at a table: the table's own notices carry on ("" would stand our stand-in up there).
             if (State.Doing.Length > 0 || !TableGames.Busy) link.SendNotice(Protocol.Broadcast, NoticeKind.Activity, State.Doing);
+            if (State.Doing == "is fishing" && link != null)
+            {
+                var pos = Peds.Position(PLAYER.PLAYER_PED_ID());
+                link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, FishSchool.Line(pos.X, pos.Y, pos.Z));
+            }
         }
 
         static bool Running(uint script) => SCRIPTS.GET_NUMBER_OF_THREADS_RUNNING_THE_SCRIPT_WITH_THIS_HASH(script) > 0;

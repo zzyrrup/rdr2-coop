@@ -12,7 +12,10 @@ namespace RDR2Coop.Mod
     static class RolePlay
     {
         static int _goods, _wagon, _prisoners, _bottles, _collects, _caught, _stars, _insured, _stabled;
-        static int _bank, _jobs, _rank, _poster, _animals, _sprayed;
+        static int _bank, _jobs, _rank, _poster, _animals, _sprayed, _ridden;
+        static long _rideMs;
+        static Vector3 _rideAt;
+        static bool _rideHad;
         static string _pamphlet = "";
         static bool _sprayHook;
         public static int Goods => _goods;
@@ -63,6 +66,7 @@ namespace RDR2Coop.Mod
             }
             HookSpray();
             WatchSpray(link);
+            WatchRide(ped, now);
             WatchHorse(link);
             WatchSpook(link, ped, now);
             WatchChest(link, ped, now);
@@ -465,6 +469,16 @@ namespace RDR2Coop.Mod
                 CoopScript.Say("Co-op: the posse learned " + name + ".");
                 return true;
             }
+            if (w == "stats")
+            {
+                int animals = Stats.Get("kills.animal");
+                int revives = Stats.Get("revives");
+                CoopScript.Say("Co-op: " + animals.ToString(CultureInfo.InvariantCulture) + " animals, "
+                    + revives.ToString(CultureInfo.InvariantCulture) + " revives, "
+                    + _ridden.ToString(CultureInfo.InvariantCulture) + " m in the saddle.");
+                link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, "rode " + _ridden.ToString(CultureInfo.InvariantCulture));
+                return true;
+            }
             if (w == "poster")
             {
                 CoopScript.Say(_poster <= 0 ? "Co-op: no player bounty." : "Co-op: the poster is " + Money.Dollars(_poster) + ".");
@@ -790,6 +804,12 @@ namespace RDR2Coop.Mod
                 CoopScript.Say("Co-op: the posse knows " + (name ?? "that") + ".");
                 return true;
             }
+            if (text.StartsWith("rode "))
+            {
+                if (int.TryParse(text.Substring(5), NumberStyles.Integer, CultureInfo.InvariantCulture, out int metres) && metres >= 0)
+                    CoopScript.Say("Co-op: they have ridden " + metres.ToString(CultureInfo.InvariantCulture) + " m.");
+                return true;
+            }
             if (text.StartsWith("poster "))
             {
                 if (int.TryParse(text.Substring(7), NumberStyles.Integer, CultureInfo.InvariantCulture, out int cents) && cents > 0)
@@ -824,6 +844,24 @@ namespace RDR2Coop.Mod
             int r = CampGames.Shoes(_myShoes, _theirShoes);
             CoopScript.Say(r > 0 ? "Co-op: your shoe is closer." : r < 0 ? "Co-op: their shoe is closer." : "Co-op: the shoes landed together.");
             _myShoes = _theirShoes = -1f;
+        }
+
+        static void WatchRide(int ped, long now)
+        {
+            if (now - _rideMs < 250) return;
+            _rideMs = now;
+            if (ped == 0 || MissionProbe.StoryMission) { _rideHad = false; return; }
+            bool up = false;
+            try { up = PED.IS_PED_ON_MOUNT(ped); } catch (Exception) { up = false; }
+            if (!up) { _rideHad = false; return; }
+            var pos = Peds.Position(ped);
+            if (_rideHad)
+            {
+                float dx = pos.X - _rideAt.X, dy = pos.Y - _rideAt.Y;
+                _ridden += FishSchool.Step((float)Math.Sqrt(dx * dx + dy * dy));
+            }
+            _rideAt = pos;
+            _rideHad = true;
         }
 
         static void NoteJob(ServerLink link)

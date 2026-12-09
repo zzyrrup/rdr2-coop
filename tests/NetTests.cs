@@ -2313,6 +2313,9 @@ static class NetTests
         Check(SessionWeek.Spray(8) && !SessionWeek.Spray(7) && SessionWeek.Rank(6) == 2 && SessionWeek.Rank(2) == 0, "eight animals is a spray, and three jobs is a rank");
         Check(SessionWeek.Apply(0, 500) == 500 && SessionWeek.CanDraw(500, 200) && SessionWeek.Apply(500, -200) == 300 && !SessionWeek.CanDraw(100, 200), "the posse bank takes a deposit and a draw");
         Check(SessionWeek.Pamphlet("Express") == "express" && SessionWeek.Pamphlet("dynamite") == null, "a pamphlet is express, split, or incendiary");
+        string school = FishSchool.Line(12.2f, -4f, 8f);
+        Check(FishSchool.Read(school, out var schoolAt) && schoolAt.X == 12.2f && schoolAt.Y == -4f && !FishSchool.Read("school far", out _), "a school of fish is one spot");
+        Check(FishSchool.Step(6.4f) == 6 && FishSchool.Step(0.4f) == 0 && FishSchool.Step(80f) == 0, "a saddle stride counts, a teleport does not");
         Check(HorseYard.AtButcher(-339f, 767f, 116f) && !HorseYard.AtButcher(0f, 0f, 0f), "a butcher is a counter, the prairie is not");
         Check(CampLife.StewCost == 100, "stew is a dollar");
     }
