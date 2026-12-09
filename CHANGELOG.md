@@ -3,6 +3,10 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.49 - protocol 13
+
+- /hearty is $3 and fills the health core on both screens, outside a story mission.
+
 ## 0.9.1-beta.48 - protocol 13
 
 - /bitter is $3 and fills Dead Eye on both screens, outside a story mission. A tonic still fills all three cores.
