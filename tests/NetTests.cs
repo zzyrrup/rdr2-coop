@@ -2270,6 +2270,8 @@ static class NetTests
         Check(CampGames.Knife(0) == 1 && CampGames.HitKnife(0, 1) && !CampGames.HitKnife(0, 2), "the knife takes one finger");
         Check(CampGames.Wrestle(4, 2) == 1 && CampGames.Wrestle(1, 3) == -1 && CampGames.Wrestle(2, 2) == 0, "more presses win the arm wrestle");
         Check(CampGames.Shoes(1.2f, 3f) == 1 && CampGames.Shoes(4f, 1f) == -1 && CampGames.Shoes(1f, 1.04f) == 0, "the closer horseshoe wins");
+        Check(SessionRoles.Card(0) == "Focus" && SessionRoles.Card(1) == "Iron Lung" && SessionRoles.TonicCost == 300, "the day picks a card and a tonic has a price");
+        Check(SessionRoles.FeudOn(1000, 1000 + SessionRoles.FeudMs - 1) && !SessionRoles.FeudOn(1000, 1000 + SessionRoles.FeudMs), "a feud lasts three minutes");
     }
 
     static void EmoteWant()

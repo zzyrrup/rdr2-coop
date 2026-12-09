@@ -11,7 +11,8 @@ namespace RDR2Coop.Mod
     static class RolePlay
     {
         static int _goods, _wagon, _prisoners, _bottles, _collects, _caught, _stars;
-        static long _mashAt, _soldMs, _wrestleUntil;
+        static long _mashAt, _soldMs, _wrestleUntil, _feudAt;
+        static bool _feudPrev, _feudNoted;
         static int _wrestlePress, _myWrestle = -1, _theirWrestle = -1;
         static float _myShoes = -1f, _theirShoes = -1f;
         static uint _interact;
@@ -41,6 +42,12 @@ namespace RDR2Coop.Mod
 
         public static void Tick(ServerLink link, int ped, long now)
         {
+            if (link != null && _feudAt != 0 && !SessionRoles.FeudOn(_feudAt, now))
+            {
+                _feudAt = 0;
+                PlayerTruce.FriendlyFire = _feudPrev;
+                if (!_feudNoted) { _feudNoted = true; CoopScript.Say("Co-op: the feud is over."); }
+            }
             if (link == null || _wrestleUntil == 0 || MissionProbe.StoryMission) return;
             if (_interact == 0) _interact = MISC.GET_HASH_KEY("INPUT_CONTEXT_A");
             if (now < _wrestleUntil)
@@ -108,6 +115,39 @@ namespace RDR2Coop.Mod
                 CoopScript.Say("Co-op: you took " + Money.Dollars(mine) + ".");
                 return true;
             }
+            if (w == "tonic")
+            {
+                if (MissionProbe.StoryMission) { CoopScript.Say("Co-op: a story mission keeps its own cores."); return true; }
+                if (!Money.Take(SessionRoles.TonicCost)) { CoopScript.Say("Co-op: a tonic costs " + Money.Dollars(SessionRoles.TonicCost) + "."); return true; }
+                Boost(10);
+                link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, "tonic");
+                CoopScript.Say("Co-op: you drank a tonic.");
+                return true;
+            }
+            if (w == "card")
+            {
+                string card = SessionRoles.Card(DateTime.Now.DayOfYear);
+                if (!MissionProbe.StoryMission)
+                {
+                    if (card == "Focus") Core(2, 10);
+                    else if (card == "Iron Lung") Core(1, 10);
+                    else Core(0, 10);
+                }
+                link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, "card " + card);
+                CoopScript.Say("Co-op: today's card is " + card + ".");
+                return true;
+            }
+            if (w == "feud")
+            {
+                if (MissionProbe.StoryMission) { CoopScript.Say("Co-op: a story mission is not a feud."); return true; }
+                _feudPrev = PlayerTruce.FriendlyFire;
+                _feudAt = now;
+                _feudNoted = false;
+                PlayerTruce.FriendlyFire = true;
+                link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, "feud");
+                CoopScript.Say("Co-op: the feud runs three minutes.");
+                return true;
+            }
             if (w == "mash")
             {
                 if (_mashAt != 0 && !SessionRoles.MashReady(_mashAt, now)) { CoopScript.Say("Co-op: the mash is still working."); return true; }
@@ -132,7 +172,7 @@ namespace RDR2Coop.Mod
                 if (next == _bottles) { CoopScript.Say("Co-op: you have nothing bottled."); return true; }
                 _bottles = next;
                 SendCount(link, "bottles", _bottles);
-                Sip();
+                if (!MissionProbe.StoryMission) Core(0, 15);
                 CoopScript.Say("Co-op: you drank. " + _bottles.ToString(CultureInfo.InvariantCulture) + " left.");
                 return true;
             }
@@ -243,6 +283,20 @@ namespace RDR2Coop.Mod
                 }
                 return true;
             }
+            if (text == "tonic") { CoopScript.Say("Co-op: your partner drank a tonic."); return true; }
+            if (text != null && text.StartsWith("card ")) { CoopScript.Say("Co-op: their card is " + text.Substring(5).Trim() + "."); return true; }
+            if (text == "feud")
+            {
+                if (!MissionProbe.StoryMission)
+                {
+                    _feudPrev = PlayerTruce.FriendlyFire;
+                    _feudAt = now;
+                    _feudNoted = false;
+                    PlayerTruce.FriendlyFire = true;
+                }
+                CoopScript.Say("Co-op: your partner called a feud.");
+                return true;
+            }
             if (text.StartsWith("wire "))
             {
                 CoopScript.Say("Co-op: a wire — " + text.Substring(5).Trim());
@@ -277,17 +331,24 @@ namespace RDR2Coop.Mod
             _myShoes = _theirShoes = -1f;
         }
 
-        static void Sip()
+        static void Boost(int add)
         {
-            if (MissionProbe.StoryMission) return;
+            Core(0, add);
+            Core(1, add);
+            Core(2, add);
+        }
+
+        static void Core(int index, int add)
+        {
             int ped = PLAYER.PLAYER_PED_ID();
             if (ped == 0) return;
             try
             {
-                int h = ATTRIBUTE._GET_ATTRIBUTE_CORE_VALUE(ped, 0);
-                int next = h + 15;
+                int h = ATTRIBUTE._GET_ATTRIBUTE_CORE_VALUE(ped, index);
+                int next = h + add;
                 if (next > 100) next = 100;
-                ATTRIBUTE._SET_ATTRIBUTE_CORE_VALUE(ped, 0, next);
+                if (next < 0) next = 0;
+                ATTRIBUTE._SET_ATTRIBUTE_CORE_VALUE(ped, index, next);
             }
             catch (Exception) { }
         }

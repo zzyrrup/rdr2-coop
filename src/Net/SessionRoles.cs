@@ -7,7 +7,18 @@ namespace RDR2Coop.Net
     public static class SessionRoles
     {
         public const int GoodsMax = 100, WagonMax = 5, PrisonersMax = 2, BottlesMax = 10, CollectMax = 12;
-        public const int CentPerGood = 200, MashCost = 200, MashMs = 60000;
+        public const int CentPerGood = 200, MashCost = 200, TonicCost = 300, MashMs = 60000, FeudMs = 180000;
+
+        public static readonly string[] Cards = { "Focus", "Iron Lung", "Winning Streak", "Fool Me Once" };
+
+        public static string Card(int dayOfYear)
+        {
+            if (dayOfYear < 0) dayOfYear = 0;
+            return Cards[dayOfYear % Cards.Length];
+        }
+
+        public static bool FeudOn(long started, long now) =>
+            started > 0 && now >= started && now - started < FeudMs;
 
         public static readonly string[] Sets =
         {
