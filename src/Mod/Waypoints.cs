@@ -7,6 +7,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using RDR2.Math;
 using RDR2.Native;
 using RDR2Coop.Net;
 
@@ -83,7 +84,15 @@ namespace RDR2Coop.Mod
             if (want == null) return;
             var to = want.Value;
             MAP.START_GPS_MULTI_ROUTE(MISC.GET_HASH_KEY(RouteColor), true, true);
-            MAP.ADD_POINT_TO_GPS_MULTI_ROUTE(to.X, to.Y, to.Z, false);
+            var dest = CoopScript.ToGame(to);
+            int ped = PLAYER.PLAYER_PED_ID();
+            var from = ped != 0 && Peds.Exists(ped) ? Peds.Position(ped) : dest;
+            if (RoadRoute.Points(from.DistanceTo(dest)) > 0)
+            {
+                for (int i = 0; i < RoadRoute.Steps.Length; i++)
+                    AddRoad(from, dest, RoadRoute.Steps[i]);
+            }
+            MAP.ADD_POINT_TO_GPS_MULTI_ROUTE(dest.X, dest.Y, dest.Z, false);
             MAP.SET_GPS_MULTI_ROUTE_RENDER(true);
             _route = want;
             CoopScript.Log($"GPS route to {link.NameOf(link.HostId)}'s waypoint at {to}");
@@ -118,6 +127,22 @@ namespace RDR2Coop.Mod
             if (!_marks.TryGetValue(id, out var m)) return;
             Blips.Remove(ref m.Blip);
             _marks.Remove(id);
+        }
+
+        static unsafe void AddRoad(Vector3 from, Vector3 dest, float t)
+        {
+            var mid = new Vector3(
+                from.X + (dest.X - from.X) * t,
+                from.Y + (dest.Y - from.Y) * t,
+                from.Z + (dest.Z - from.Z) * t);
+            var at = mid;
+            try
+            {
+                var node = new Vector3();
+                if (PATHFIND.GET_CLOSEST_VEHICLE_NODE(mid, &node, 1, 3f, 0f)) at = node;
+            }
+            catch (Exception) { at = mid; }
+            MAP.ADD_POINT_TO_GPS_MULTI_ROUTE(at.X, at.Y, at.Z, false);
         }
 
         void ClearRoute()

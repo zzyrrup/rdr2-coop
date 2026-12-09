@@ -38,4 +38,12 @@ namespace RDR2Coop.Net
 
         static float Fix(float v) => float.IsNaN(v) ? 0f : Math.Max(-Limit, Math.Min(Limit, v));
     }
+
+    // A long ride to a waypoint takes the road in between. A short hop is just the destination.
+    public static class RoadRoute
+    {
+        public static readonly float[] Steps = { 0.33f, 0.66f };
+
+        public static int Points(float metres) => metres >= 80f ? Steps.Length : 0;
+    }
 }
