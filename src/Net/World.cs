@@ -665,6 +665,64 @@ namespace RDR2Coop.Net
         public static uint Hash(byte who) => who != 0 && who == _who ? _hash : 0;
     }
 
+    // A horse on the ground, still alive. A dead horse is not rolled.
+    public static class HorseRoll
+    {
+        public static bool Rolling(bool ragdoll, bool dead) => ragdoll && !dead;
+
+        public static string Line(bool on) => on ? "roll" : "roll 0";
+
+        public static bool Read(string text, out bool on)
+        {
+            on = text == "roll";
+            return on || text == "roll 0";
+        }
+    }
+
+    public static class RollHeard
+    {
+        static byte _who;
+        static bool _on;
+
+        public static void Hear(byte who, bool on)
+        {
+            if (who == 0) return;
+            _who = who;
+            _on = on;
+        }
+
+        public static bool On(byte who) => who != 0 && who == _who && _on;
+    }
+
+    // Studying when that is a task and not already a scenario the pose carries.
+    public static class StudyPose
+    {
+        public static bool Inspecting(bool task, uint scenario) => task && scenario == 0;
+
+        public static string Line(bool on) => on ? "study" : "study 0";
+
+        public static bool Read(string text, out bool on)
+        {
+            on = text == "study";
+            return on || text == "study 0";
+        }
+    }
+
+    public static class StudyHeard
+    {
+        static byte _who;
+        static bool _on;
+
+        public static void Hear(byte who, bool on)
+        {
+            if (who == 0) return;
+            _who = who;
+            _on = on;
+        }
+
+        public static bool On(byte who) => who != 0 && who == _who && _on;
+    }
+
     public static class YieldHeard
     {
         const int HandsBit = 1, CowerBit = 2, DragBit = 4;

@@ -78,6 +78,7 @@ namespace RDR2Coop.Mod
             WatchCut(link, ped, now);
             WatchYield(link, ped, now);
             WatchGraze(link, ped, now);
+            WatchStudy(link, ped, now);
             WatchChest(link, ped, now);
             WatchKings(link, ped, now);
             if (link == null || _wrestleUntil == 0 || MissionProbe.StoryMission) return;
@@ -977,6 +978,7 @@ namespace RDR2Coop.Mod
             if (MissionProbe.StoryMission || MissionProbe.InMissionScene || MissionProbe.EntityHold
                 || MissionProbe.HostQuiet || MissionProbe.ReleaseTick) return;
             uint hash = 0;
+            bool rolling = false;
             try
             {
                 bool leading = TASK._IS_PED_LEADING_HORSE(ped);
@@ -989,15 +991,52 @@ namespace RDR2Coop.Mod
                 }
                 if (horse != 0 && Peds.Exists(horse) && !ENTITY.IS_ENTITY_DEAD(horse))
                 {
-                    var action = OwnedWorld.ActionOf(horse, out uint scenario);
-                    hash = HorseGraze.Resting(action == EntityAction.Scenario, scenario, ENTITY.GET_ENTITY_SPEED(horse)) ? scenario : 0;
+                    bool dead = false;
+                    try { dead = ENTITY.IS_ENTITY_DEAD(horse); } catch (Exception) { dead = true; }
+                    if (!dead && HorseRoll.Rolling(PED.IS_PED_RAGDOLL(horse), false))
+                        rolling = true;
+                    else
+                    {
+                        var action = OwnedWorld.ActionOf(horse, out uint scenario);
+                        hash = HorseGraze.Resting(action == EntityAction.Scenario, scenario, ENTITY.GET_ENTITY_SPEED(horse)) ? scenario : 0;
+                    }
                 }
             }
             catch (Exception) { return; }
-            if (_grazeSent && hash == _grazeHash) return;
-            _grazeSent = true;
-            _grazeHash = hash;
-            link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, HorseGraze.Line(hash));
+            if (!_grazeSent || hash != _grazeHash)
+            {
+                _grazeSent = true;
+                _grazeHash = hash;
+                link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, HorseGraze.Line(hash));
+            }
+            if (rolling != _rolling)
+            {
+                _rolling = rolling;
+                link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, HorseRoll.Line(rolling));
+            }
+        }
+
+        static bool _rolling;
+
+        static long _studyMs;
+        static bool _studying;
+
+        static void WatchStudy(ServerLink link, int ped, long now)
+        {
+            if (link == null || ped == 0 || now - _studyMs < 500) return;
+            _studyMs = now;
+            if (MissionProbe.StoryMission || MissionProbe.InMissionScene || MissionProbe.EntityHold
+                || MissionProbe.HostQuiet || MissionProbe.ReleaseTick) return;
+            bool on = false;
+            try
+            {
+                OwnedWorld.ActionOf(ped, out uint scenario);
+                on = StudyPose.Inspecting(TASK.IS_PED_RUNNING_INSPECTION_TASK(ped), scenario);
+            }
+            catch (Exception) { return; }
+            if (on == _studying) return;
+            _studying = on;
+            link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, StudyPose.Line(on));
         }
 
         static void WatchHorse(ServerLink link)

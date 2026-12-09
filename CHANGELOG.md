@@ -3,6 +3,11 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.78 - protocol 13
+
+- Studying, when that is a task and not already a scenario, plays the crouch inspect on the stand-in.
+- A living horse on the ground rolls on the copy horse. A dead horse is left as it is. A story mission does not start either.
+
 ## 0.9.1-beta.77 - protocol 13
 
 - A horse standing in a scenario plays that same scenario on the copy horse. A walk, a lead, or a spook leaves it. A story mission does not start it.

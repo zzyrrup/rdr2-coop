@@ -480,7 +480,9 @@ namespace RDR2Coop.Mod
                 if (_dismounting || (_offMs != 0 && now - _offMs < 2800)) return;
             }
             ShowGraze(now);
+            ShowRoll(now);
             if (ShowPulled(s, now)) return;
+            if (ShowStudy(s)) return;
             if (ShowYield(true)) return;
             ShowStance(true, now);
             ShowSpook(now);
@@ -1095,11 +1097,50 @@ namespace RDR2Coop.Mod
         long _pullMs;
         uint _grazed;
         bool _grazeSet;
+        bool _rolled, _studied;
+        long _rollMs;
+        uint _inspect;
+
+        void ShowRoll(long now)
+        {
+            if (_horse == 0 || !Peds.Exists(_horse) || MissionProbe.StoryMission || DragQuiet() || !RollHeard.On(Who))
+            {
+                _rolled = false;
+                return;
+            }
+            if (_rolled && now - _rollMs < 2500) return;
+            _rolled = true;
+            _rollMs = now;
+            try { PED.SET_PED_TO_RAGDOLL(_horse, 4000, 4000, 0, false, false, null); }
+            catch (System.Exception) { }
+        }
+
+        bool ShowStudy(PlayerState s)
+        {
+            if (!StudyHeard.On(Who) || MissionProbe.StoryMission || DragQuiet() || (s.Pose & PoseFlags.Skinning) != 0)
+            {
+                if (!_studied) return false;
+                _studied = false;
+                try { TASK.CLEAR_PED_TASKS(_ped, false, false); } catch (System.Exception) { }
+                return false;
+            }
+            if (_studied) return true;
+            if (_inspect == 0) _inspect = MISC.GET_HASH_KEY("WORLD_HUMAN_CROUCH_INSPECT");
+            try
+            {
+                float heading = ENTITY.GET_ENTITY_HEADING(_ped);
+                TASK.TASK_START_SCENARIO_IN_PLACE_HASH(_ped, _inspect, 0, true, 0, heading, false);
+            }
+            catch (System.Exception) { return false; }
+            _studied = true;
+            return true;
+        }
 
         void ShowGraze(long now)
         {
             if (_horse == 0 || !Peds.Exists(_horse) || MissionProbe.StoryMission || DragQuiet()
-                || HorseLead.Live(Who, now) || HorseSpook.Live(Who, now) || HorseFeed.Live(Who, now))
+                || HorseLead.Live(Who, now) || HorseSpook.Live(Who, now) || HorseFeed.Live(Who, now)
+                || RollHeard.On(Who))
             {
                 if (!_grazeSet) return;
                 _grazeSet = false;
