@@ -35,7 +35,8 @@ namespace RDR2Coop.Mod
         readonly Dictionary<int, Victim> _victims = new Dictionary<int, Victim>();
         readonly LawGate _gate = new LawGate();
         IDictionary<byte, Puppet> _followers = new Dictionary<byte, Puppet>();
-        long _lastGuestHitMs = -60000, _lastOwnMs = -60000, _lastCheckMs, _lastRefusedMs = -60000, _lastHeldLogMs = -60000, _pursuitMs, _pursuitLogMs = -60000, _ownHeatUntil;
+        long _lastGuestHitMs = -60000, _lastOwnMs = -60000, _lastCheckMs, _lastRefusedMs = -60000, _lastHeldLogMs = -60000, _pursuitMs, _pursuitLogMs = -60000, _ownHeatUntil, _askMs = -20000;
+        bool _asking;
         readonly Dictionary<byte, List<int>> _after = new Dictionary<byte, List<int>>();
         bool _holding;
         int _heldSeen;
@@ -67,6 +68,22 @@ namespace RDR2Coop.Mod
                 foreach (uint crime in LawRules.FromHits) LAW.SUPPRESS_CRIME_THIS_FRAME(PLAYER.PLAYER_ID(), crime, 0, 0, -1);   // each frame, as the game wants it
             else if (_holding) LogHeld(now);
             _holding = hold;
+
+            if (now - _askMs > 8000 && !MissionProbe.StoryMission && !MissionProbe.WeaponQuiet && !MissionProbe.EntityHold)
+            {
+                _askMs = now;
+                bool asking = false;
+                try { asking = LAW.ARE_WITNESSES_ACTIVE(PLAYER.PLAYER_ID()) || LAW._ARE_WITNESSES_PENDING(PLAYER.PLAYER_ID()); }
+                catch (Exception) { asking = false; }
+                if (asking && !_asking)
+                {
+                    _asking = true;
+                    link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, "ask");
+                    SessionLife.RememberHeat("investigation");
+                    CoopScript.Say("Co-op: the law is asking around.");
+                }
+                else if (!asking) _asking = false;
+            }
 
             if (now - _lastCheckMs < 200 || _victims.Count == 0) return;
             _lastCheckMs = now;
@@ -283,6 +300,8 @@ namespace RDR2Coop.Mod
             _after.Clear();
             _followers = new Dictionary<byte, Puppet>();
             _ownHeatUntil = 0;
+            _asking = false;
+            _askMs = -20000;
         }
 
         internal static bool IsLawman(int ped)

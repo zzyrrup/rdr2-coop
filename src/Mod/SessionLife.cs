@@ -107,6 +107,7 @@ namespace RDR2Coop.Mod
                 if (bits.Length > 1) CoopScript.Say("Co-op: they bleed out in " + bits[1] + " s.");
                 return true;
             }
+            if (text == "ask") { CoopScript.Say("Co-op: the law is asking around where your partner is."); return true; }
             if (text == "surrender") { CoopScript.Say("Co-op: your partner surrendered."); return true; }
             if (text == "pay") { CoopScript.Say("Co-op: your partner paid off their bounty."); return true; }
             if (text == null || (!text.StartsWith("field ") && !text.StartsWith("mark "))) return false;
