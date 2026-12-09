@@ -3,6 +3,10 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.24 - protocol 13
+
+- Joining the host's story is one spawn. The screen stays black while the game's own spawn walks through its points, and you are set down beside the host once, then the screen comes back. The earlier hops, one at the moment of connecting and another after the spawn had dropped you hundreds of metres away, stay off.
+
 ## 0.9.1-beta.23 - protocol 13
 
 - The herbalist at his camp is not a mission. His script stays running so he can stand there, and the gold card was coming up in free roam with his script name on it. Free roam stays free roam until a mission actually puts a sentence on the screen, or a cutscene starts. A chapter mission is unchanged.

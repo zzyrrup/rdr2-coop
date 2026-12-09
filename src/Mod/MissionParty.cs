@@ -213,6 +213,15 @@ namespace RDR2Coop.Mod
         public void Tick(ServerLink link, PlayerState? hostState, long now, bool guestDown = false)
         {
             if (HostWorld.Swapping) return;   // the host's story is being swapped in: the screen and the player are the restore's
+            if (HostWorld.Settling)
+            {
+                // The load places them once, after the game's spawn has stopped walking.
+                // A fade on the host's first packet used to move them before that, and again after.
+                if (_hidden) Show();
+                _travelDue = false;
+                _prompt.Tick(false, now);
+                return;
+            }
             bool story = MissionProbe.StoryMission || (hostState.HasValue && (hostState.Value.Flags & StateFlags.InMission) != 0);
             NoteReady(link, story, now);
             if (_mode == Mode.Hosting)

@@ -4514,6 +4514,10 @@ static class NetTests
         Check(!PossePlay.HostArrived(true, true, 500f), "still faded: the guest stays put");
         Check(!PossePlay.HostArrived(false, false, 800f), "a jump that never faded is not the host's travel");
         Check(!PossePlay.HostArrived(true, false, 40f) && PossePlay.HostArrived(true, false, PossePlay.TravelMetres), "200 m after the fade is the arrival");
+        Check(!PossePlay.SpawnReady(true, 30f, 2000, 4000), "a spawn hop is not the place yet");
+        Check(!PossePlay.SpawnReady(true, 0f, 400, 400), "still for under a second and a half: the spawn is still walking");
+        Check(PossePlay.SpawnReady(true, 0.4f, PossePlay.SpawnStillMs, 2000), "stood still: place them once");
+        Check(PossePlay.SpawnReady(false, 0f, 0, PossePlay.SpawnWaitMs), "the wait is up: place them anyway");
         var card = PossePlay.RecapLine(new PossePlay.Recap { Mission = "SAL1", Seconds = 90, Cents = 100, Honor = 1, Kills = 2, Heads = 1, Rank = "GOLD" });
         Check(PossePlay.AlreadyShared(card, card) && !PossePlay.AlreadyShared(null, card) && !PossePlay.AlreadyShared(card, ""), "a card already shared is not shown again");
     }

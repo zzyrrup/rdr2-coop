@@ -31,6 +31,16 @@ namespace RDR2Coop.Net
         public static bool HostArrived(bool wasFaded, bool fadedNow, float metres) =>
             wasFaded && !fadedNow && metres >= TravelMetres;
 
+        // The game's spawn walks a guest through several points while the host's story loads.
+        // They are placed once, after they have stood still, or when the wait is up.
+        public const int SpawnStillMs = 1500;
+        public const int SpawnWaitMs = 12000;
+        public static bool SpawnReady(bool pedReady, float hopMetres, long stillMs, long waitedMs)
+        {
+            if (waitedMs >= SpawnWaitMs) return true;
+            return pedReady && hopMetres < 2f && stillMs >= SpawnStillMs;
+        }
+
         // The same recap line is the card they already have. A different line is a new card.
         public static bool AlreadyShared(string have, string line) =>
             !string.IsNullOrEmpty(line) && have == line;

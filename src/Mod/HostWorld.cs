@@ -22,6 +22,7 @@ namespace RDR2Coop.Mod
         public static bool On = true;
         public static bool Swapping { get; private set; }   // the restore is running: the screen is ours (black); others keep off
         public static bool Taking { get; private set; }    // first join: their world is on the way, and the teleport countdown stays off
+        public static bool Settling { get; private set; }  // from connect until the one spawn beside the host: no earlier teleports
 
         const int Flags = 1572864 + 3, Restart = 43889, MissionRunning = 1572887 + 12, Camp = 4324, Model = 79, Spawned = 21;
         // Story flow: the save keeps a copy at Global_40.f_40 (243 slots), the running scripts use Global_1879534.f_7301;
@@ -66,7 +67,9 @@ namespace RDR2Coop.Mod
         long _connectedMs = -1, _lastAskMs, _lastMissMs, _lastGuardMs, _lastChunkAskMs, _leaveFailedMs = -RetryLeaveMs;
         uint _lastSumsSeq = uint.MaxValue, _lastDiffSeq;
         int _swapStep, _leftRepeats;
-        long _swapMs;
+        long _swapMs, _settleStill;
+        float _settleX, _settleY, _settleZ;
+        bool _settleHave;
         byte _host;
         bool _joinHeld;   // an intro or story cutscene is holding the switch into the host's story
         readonly Func<byte, PlayerState?> _stateOf;
@@ -213,10 +216,15 @@ namespace RDR2Coop.Mod
             if (!want)
             {
                 _connectedMs = -1;
+                if (!InHostStory) Settling = false;
                 if (_g == G.Asking) { _g = G.Off; _pending = null; _asm.Reset(); }
                 return;
             }
-            if (_connectedMs < 0) _connectedMs = now;
+            if (_connectedMs < 0)
+            {
+                _connectedMs = now;
+                if (!InHostStory && On) Settling = true;
+            }
             // Not while an intro or story cutscene is on: the restore restarts the scripts under it.
             if (!InHostStory && (_g == G.Off || _g == G.Asking) && JoinGuard.Wait(MissionProbe.InMissionScene, CutsceneGate.GameCutscene()))
             {
@@ -241,7 +249,7 @@ namespace RDR2Coop.Mod
             bool leaving = LeavingOwnMission();
             if (_g == G.Off && !InHostStory && now - _connectedMs > JoinAfterMs && Idle(leaving))
             {
-                if (!Ready()) { CoopScript.Log("host world: this game's globals don't match the 1491.50 layout: staying in our own world"); On = false; return; }
+                if (!Ready()) { CoopScript.Log("host world: this game's globals don't match the 1491.50 layout: staying in our own world"); On = false; Settling = false; return; }
                 StartAsking(link.HostId);
                 CoopScript.Log(leaving
                     ? $"host world: asking {link.NameOf(_host)} for their world (leaving {MissionProbe.RunningName})"
@@ -271,6 +279,7 @@ namespace RDR2Coop.Mod
         {
             _host = host; _asm.Reset(); _pending = null; _lastAskMs = 0; _lastDiffSeq = 0; _lastSumsSeq = uint.MaxValue;
             _reasking = InHostStory; _g = G.Asking;
+            if (!InHostStory) Settling = true;
         }
 
         void GuestNotice(byte from, string text, ServerLink link, long now)
@@ -285,7 +294,7 @@ namespace RDR2Coop.Mod
                 {
                     CoopScript.Log($"host world: the host plays another character ({_asm.Model:X8}, we're {SelfLook.RealStoryModel:X8}): staying in our own world");
                     CoopScript.Say($"Co-op: {link.NameOf(from)} plays a different character, so you stay in your own story for now");
-                    On = false;
+                    On = false; Settling = false;
                     if (InHostStory) BeginLeave("the host plays another character"); else { _g = G.Off; _pending = null; }
                     return;
                 }
@@ -498,6 +507,7 @@ namespace RDR2Coop.Mod
             *(int*)Ptr(Flags) &= ~4096;
             CAM.DO_SCREEN_FADE_IN(500);
             Swapping = false;
+            Settling = false;
         }
 
         // ---- the swap: the game's own menu-less restore with a world of our choosing in softsave slot 1 ----------
@@ -514,7 +524,7 @@ namespace RDR2Coop.Mod
                         const string missing = "Co-op: no save folder found: not joining (your saves couldn't be guarded)";
                         CoopScript.Log(missing);
                         if (!_saveMissingSaid) { _saveMissingSaid = true; CoopScript.Say(missing); }
-                        _pending = null; _g = G.Off; On = false; return;
+                        _pending = null; _g = G.Off; On = false; Settling = false; return;
                     }
                     Directory.CreateDirectory(Root);
                     var own = new ulong[WorldLayout.Total];
@@ -525,7 +535,7 @@ namespace RDR2Coop.Mod
                     _guard = SaveGuard.Begin(profile, Root, DateTime.UtcNow.ToString("yyyyMMdd-HHmmss"));
                     CoopScript.Log($"host world: saves in {profile} backed up to {_guard.Backup}; own story kept in {OwnFile}");
                 }
-                catch (Exception e) { CoopScript.Log("host world: backup failed (" + e.Message + "): not joining"); _pending = null; _g = G.Off; On = false; return; }
+                catch (Exception e) { CoopScript.Log("host world: backup failed (" + e.Message + "): not joining"); _pending = null; _g = G.Off; On = false; Settling = false; return; }
             }
             CoopScript.Say(_pendingOwn ? "Co-op: back to your own story..." : $"Co-op: joining {link?.NameOf(_host)}'s story...");
             CAM.DO_SCREEN_FADE_OUT(500);
@@ -577,26 +587,54 @@ namespace RDR2Coop.Mod
                     *(int*)Ptr(Flags) &= ~4096;
                     CopyFlowToLive();
                     CoopScript.Log($"host world: restore finished in {t} ms (camp {MissionProbe.GInt(Camp)})");
-                    if (!_pendingOwn && _stateOf(_host) is PlayerState host) MissionParty.MoveTo(host, link);
-                    CAM.DO_SCREEN_FADE_IN(800);
-                    Swapping = false;
-                    _pending = null;
-                    if (_pendingOwn)
-                    {
-                        _leftRepeats = 3;   // tell the host a few times (UDP)
-                        try { File.Delete(LeaveFile); } catch (Exception) { }
-                        if (_guard != null) EndGuard(null);
-                        _autosaveAt = now + AutosaveAfterMs;   // the game saves our own story, with what we had in the host's
-                        CoopScript.Say("Co-op: back in your own story");
-                        _g = G.Off;
-                    }
-                    else
-                    {
-                        CoopScript.Say(_reasking ? "Co-op: caught up with the host's story" : $"Co-op: you're in {link?.NameOf(_host)}'s story");
-                        _reasking = false;
-                        _g = G.Joined;
-                    }
+                    if (_pendingOwn) { Arrive(link, now, false); return; }
+                    // The game's own spawn is still walking. Stay black and place once when it stops.
+                    _swapStep = 3; _swapMs = now; _settleStill = now; _settleHave = false;
                     return;
+                case 3:
+                    if (!CAM.IS_SCREEN_FADED_OUT() && !CAM.IS_SCREEN_FADING_OUT()) CAM.DO_SCREEN_FADE_OUT(0);
+                    var ped = Game.Player.Character;
+                    bool pedReady = ped != null && ped.Exists() && !ENTITY.IS_ENTITY_DEAD(ped.Handle);
+                    float hop = 0f;
+                    if (pedReady)
+                    {
+                        var p = ped.Position;
+                        if (_settleHave)
+                        {
+                            float dx = p.X - _settleX, dy = p.Y - _settleY, dz = p.Z - _settleZ;
+                            hop = (float)Math.Sqrt(dx * dx + dy * dy + dz * dz);
+                        }
+                        if (!_settleHave || hop >= 2f) { _settleX = p.X; _settleY = p.Y; _settleZ = p.Z; _settleStill = now; _settleHave = true; }
+                    }
+                    else _settleStill = now;
+                    if (!PossePlay.SpawnReady(pedReady, _settleHave ? hop : 0f, now - _settleStill, now - _swapMs)) return;
+                    CoopScript.Log($"host world: spawn settled after {now - _swapMs} ms");
+                    Arrive(link, now, true);
+                    return;
+            }
+        }
+
+        void Arrive(ServerLink link, long now, bool besideHost)
+        {
+            if (besideHost && _stateOf(_host) is PlayerState host) MissionParty.MoveTo(host, link);
+            CAM.DO_SCREEN_FADE_IN(800);
+            Swapping = false;
+            Settling = false;
+            _pending = null;
+            if (_pendingOwn)
+            {
+                _leftRepeats = 3;   // tell the host a few times (UDP)
+                try { File.Delete(LeaveFile); } catch (Exception) { }
+                if (_guard != null) EndGuard(null);
+                _autosaveAt = now + AutosaveAfterMs;   // the game saves our own story, with what we had in the host's
+                CoopScript.Say("Co-op: back in your own story");
+                _g = G.Off;
+            }
+            else
+            {
+                CoopScript.Say(_reasking ? "Co-op: caught up with the host's story" : $"Co-op: you're in {link?.NameOf(_host)}'s story");
+                _reasking = false;
+                _g = G.Joined;
             }
         }
 
@@ -611,6 +649,7 @@ namespace RDR2Coop.Mod
             SCRIPTS._0x11B0A0B282FA9B10(true);
             CAM.DO_SCREEN_FADE_IN(500);
             Swapping = false;
+            Settling = false;
             if (_pendingOwn) { _g = G.LeavePending; _leaveFailedMs = now; CoopScript.Log("host world: will try taking our own story back again"); }
             else { _g = InHostStory && _reasking ? G.Joined : G.Off; _pending = null; if (_g == G.Off && InHostStory && !_reasking) EndGuard(null); }
         }
