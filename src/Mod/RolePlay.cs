@@ -82,6 +82,7 @@ namespace RDR2Coop.Mod
             WatchTwirl(link, ped, now);
             WatchPat(link, ped, now);
             WatchGrip(link, ped, now);
+            WatchFatal(link, ped, now);
             WatchChest(link, ped, now);
             WatchKings(link, ped, now);
             if (link == null || _wrestleUntil == 0 || MissionProbe.StoryMission) return;
@@ -1109,6 +1110,22 @@ namespace RDR2Coop.Mod
             if (style == _grip) return;
             _grip = style;
             link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, GrappleHold.Line(style));
+        }
+
+        static long _fatalMs;
+        static bool _fatal;
+
+        static void WatchFatal(ServerLink link, int ped, long now)
+        {
+            if (link == null || ped == 0 || now - _fatalMs < 400) return;
+            _fatalMs = now;
+            if (MissionProbe.InMissionScene || Cutscenes.Playing) return;
+            bool on = false;
+            try { on = FatalFall.Falling(PED.IS_PED_FATALLY_INJURED(ped), ENTITY.IS_ENTITY_DEAD(ped)); }
+            catch (Exception) { return; }
+            if (on == _fatal) return;
+            _fatal = on;
+            link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, FatalFall.Line(on));
         }
 
         static void WatchHorse(ServerLink link)

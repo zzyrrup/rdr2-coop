@@ -817,6 +817,35 @@ namespace RDR2Coop.Net
         public static uint Style(byte who) => who != 0 && who == _who ? _style : 0;
     }
 
+    // Fatally hurt, and not already the downed or dead flag.
+    public static class FatalFall
+    {
+        public static bool Falling(bool fatal, bool dead) => fatal && !dead;
+
+        public static string Line(bool on) => on ? "fatal" : "fatal 0";
+
+        public static bool Read(string text, out bool on)
+        {
+            on = text == "fatal";
+            return on || text == "fatal 0";
+        }
+    }
+
+    public static class FatalHeard
+    {
+        static byte _who;
+        static bool _on;
+
+        public static void Hear(byte who, bool on)
+        {
+            if (who == 0) return;
+            _who = who;
+            _on = on;
+        }
+
+        public static bool On(byte who) => who != 0 && who == _who && _on;
+    }
+
     public static class YieldHeard
     {
         const int HandsBit = 1, CowerBit = 2, DragBit = 4;

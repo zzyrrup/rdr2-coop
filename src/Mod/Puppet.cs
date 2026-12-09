@@ -468,6 +468,7 @@ namespace RDR2Coop.Mod
                 TASK.CLEAR_PED_TASKS_IMMEDIATELY(_ped, false, true);
                 _lastTaskMs = 0;
             }
+            if (ShowFatal(s, now)) return;
             if (s.Mounted) { _offMs = 0; FollowMounted(s, now); return; }
             if (_offMs != 0 && now - _offMs < 2800)
             {
@@ -1114,6 +1115,23 @@ namespace RDR2Coop.Mod
         }
 
         uint _gripped;
+        long _fatalMs;
+
+        bool ShowFatal(PlayerState s, long now)
+        {
+            if (!FatalHeard.On(Who) || MissionProbe.InMissionScene || Cutscenes.Playing || PartyDown.OnGround(s.Flags))
+                return false;
+            var them = CoopScript.ToGame(s.Position);
+            if (Position.DistanceTo(them) > 3f)
+                ENTITY.SET_ENTITY_COORDS(_ped, them, false, false, false, false);
+            if (!PED.IS_PED_RAGDOLL(_ped) && now - _fatalMs > 2500)
+            {
+                _fatalMs = now;
+                try { PED.SET_PED_TO_RAGDOLL(_ped, 8000, 8000, 0, false, false, null); }
+                catch (System.Exception) { }
+            }
+            return true;
+        }
 
         void ShowGrip()
         {
