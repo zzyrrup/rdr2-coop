@@ -440,6 +440,19 @@ namespace RDR2Coop.Mod
         {
             if (string.IsNullOrEmpty(place) || place == _place) return false;
             _place = place;
+            _regionHere = true;
+            return true;
+        }
+
+        static bool _regionHere;
+
+        // The host says a region when it changes, and again after the party has ridden out of it.
+        public static bool NoteRegion(string place)
+        {
+            bool send = LawRegions.Say(place, _place, _regionHere);
+            _regionHere = !string.IsNullOrEmpty(place);
+            if (!send) return false;
+            _place = place;
             return true;
         }
 

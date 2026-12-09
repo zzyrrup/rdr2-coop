@@ -114,6 +114,10 @@ namespace RDR2Coop.Net
             }
         }
 
+        // The same region is said again after the party has left it. Staying in it is quiet.
+        public static bool Say(string place, string last, bool stillHere) =>
+            !string.IsNullOrEmpty(place) && (place != last || !stillHere);
+
         // "place Valentine" from the host. Anything else is not a region line.
         public static bool Place(string text, out string name)
         {
