@@ -127,4 +127,76 @@ namespace RDR2Coop.Net
 
         public static int ButcherPay(int goods) => goods <= 0 ? 0 : goods * ButcherCents;
     }
+
+    // A weekly Nazar stop, a spray after too many animals, a posse bank, and a pamphlet.
+    // Town spots are map marks. Nothing is spawned.
+    public static class SessionWeek
+    {
+        public const int SprayAt = 8, CoffeeCents = 50, WhiteMs = 180000, BankMax = 100000, JobsPerRank = 3;
+
+        static readonly string[] Towns =
+        {
+            "Valentine", "Rhodes", "Saint-Denis", "Blackwater", "Strawberry", "Tumbleweed",
+        };
+
+        // Town squares. The same week is the same stop on both screens.
+        static readonly float[] Spots =
+        {
+            -180f, 627f, 114f,
+            1229f, -1279f, 76f,
+            2632f, -1225f, 53f,
+            -813f, -1324f, 43f,
+            -1791f, -386f, 160f,
+            -5512f, -2953f, -2f,
+        };
+
+        public static int WeekIndex(int dayOfYear)
+        {
+            if (dayOfYear < 0) dayOfYear = 0;
+            return (dayOfYear / 7) % Towns.Length;
+        }
+
+        public static string NazarTown(int dayOfYear) => Towns[WeekIndex(dayOfYear)];
+
+        public static Vec3 NazarAt(int dayOfYear)
+        {
+            int i = WeekIndex(dayOfYear) * 3;
+            return new Vec3(Spots[i], Spots[i + 1], Spots[i + 2]);
+        }
+
+        public static bool KnownTown(string name, out Vec3 at)
+        {
+            at = default;
+            if (string.IsNullOrEmpty(name)) return false;
+            for (int i = 0; i < Towns.Length; i++)
+            {
+                if (!string.Equals(Towns[i], name, StringComparison.OrdinalIgnoreCase)) continue;
+                at = new Vec3(Spots[i * 3], Spots[i * 3 + 1], Spots[i * 3 + 2]);
+                return true;
+            }
+            return false;
+        }
+
+        public static bool Spray(int animals) => animals > 0 && animals % SprayAt == 0;
+
+        public static int Rank(int jobs) => jobs <= 0 ? 0 : jobs / JobsPerRank;
+
+        public static int Apply(int bank, int delta)
+        {
+            long n = (long)bank + delta;
+            if (n < 0) n = 0;
+            if (n > BankMax) n = BankMax;
+            return (int)n;
+        }
+
+        public static bool CanDraw(int bank, int cents) => cents > 0 && bank >= cents;
+
+        // express, split point, or incendiary. Anything else is not a pamphlet we share.
+        public static string Pamphlet(string name)
+        {
+            name = (name ?? "").Trim().ToLowerInvariant();
+            if (name == "express" || name == "split" || name == "incendiary") return name;
+            return null;
+        }
+    }
 }

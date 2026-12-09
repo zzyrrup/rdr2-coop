@@ -15,7 +15,14 @@ namespace RDR2Coop.Mod
         // Players may hurt each other only in free roam, with the row left on, and outside a parley.
         public static bool AllowHit => FriendlyFire && !HoldFire && !MissionProbe.StoryMission;
 
-        public static void Start() { _until = Environment.TickCount + ParleyMs; }
+        public static void Start() => StartFor(ParleyMs);
+
+        // A white flag holds longer than a parley. A story mission still clears it.
+        public static void StartFor(int ms)
+        {
+            if (ms < 1000) ms = ParleyMs;
+            _until = Environment.TickCount + ms;
+        }
 
         // A lowered white flag. The truce ends now.
         public static void Stop() { _until = 0; }

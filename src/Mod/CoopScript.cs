@@ -29,6 +29,7 @@ namespace RDR2Coop.Mod
             public Puppet Puppet;
             public int FarBlip;            // their marker while too far for a puppet
             public int HeatBlip;           // a mark while the law is on them
+            public int SkinBlip;           // a mark while they are skinning
             public long FarBlipMs;
             public bool FarMission;        // friendly-objective modifier is on that blip
             public PlayerState Last;
@@ -678,7 +679,7 @@ namespace RDR2Coop.Mod
             _companions.Clear();
             _chat.Clear();
             if (_down.IsDown) _down.GetUp(null, "disconnected");
-            foreach (var r in _remotes.Values) { r.Puppet?.Delete(); Blips.Remove(ref r.FarBlip); Blips.Remove(ref r.HeatBlip); }
+            foreach (var r in _remotes.Values) { r.Puppet?.Delete(); Blips.Remove(ref r.FarBlip); Blips.Remove(ref r.HeatBlip); Blips.Remove(ref r.SkinBlip); }
             _remotes.Clear();
             _assist.Clear();
             _speech.Stop();
@@ -797,6 +798,7 @@ namespace RDR2Coop.Mod
                 _remotes[id].Puppet?.Delete();
                 Blips.Remove(ref _remotes[id].FarBlip);
                 Blips.Remove(ref _remotes[id].HeatBlip);
+                Blips.Remove(ref _remotes[id].SkinBlip);
                 _remotes.Remove(id);
             }
             _waypoints.OnRoster(ids);
@@ -1300,10 +1302,12 @@ namespace RDR2Coop.Mod
                     r.Puppet = null;
                     FarMarker(r, kv.Key, now);
                     ShowHeat(r);
+                    ShowSkin(r);
                     continue;
                 }
                 Blips.Remove(ref r.FarBlip);   // close enough: the puppet carries their marker
                 ShowHeat(r);
+                ShowSkin(r);
                 r.FarMission = false;
                 var st = r.Interp.Sample(now);
                 st.Velocity = RideGuard.Calm(st.Velocity);
@@ -2170,6 +2174,26 @@ namespace RDR2Coop.Mod
             catch (Exception) { Blips.Remove(ref r.HeatBlip); }
         }
 
+        // A mark while they skin, so the other can ride to the same animal.
+        // Quiet during a story hold. The mark is on the partner, not a mission ped.
+        void ShowSkin(Remote r)
+        {
+            bool skin = r.HasLast && (r.Last.Pose & PoseFlags.Skinning) != 0
+                && !MissionProbe.InMissionScene && !MissionProbe.EntityHold && !MissionProbe.ReleaseTick;
+            if (!skin) { Blips.Remove(ref r.SkinBlip); return; }
+            var at = ToGame(r.Last.Position);
+            try
+            {
+                if (r.SkinBlip == 0 || !MAP.DOES_BLIP_EXIST(r.SkinBlip))
+                {
+                    r.SkinBlip = MAP.BLIP_ADD_FOR_COORDS(MISC.GET_HASH_KEY("BLIP_STYLE_OBJECTIVE"), at);
+                    if (r.SkinBlip != 0) { MAP._SET_BLIP_NAME(r.SkinBlip, "Skin"); Blips.Mine.Add(r.SkinBlip); }
+                }
+                else MAP.SET_BLIP_COORDS(r.SkinBlip, at);
+            }
+            catch (Exception) { Blips.Remove(ref r.SkinBlip); }
+        }
+
         // The horse's own bars. 0 stays "not sent". Empty is 1, full is 255.
         static byte HorseByte(int ped, bool health)
         {
@@ -2529,7 +2553,7 @@ namespace RDR2Coop.Mod
             AppDomain.CurrentDomain.FirstChanceException -= OnFirstChance;   // Insert loads a new copy of the mod: one trace each
             PickList.Close();
             _logs?.OnStop();
-            foreach (var r in _remotes.Values) { r.Puppet?.Delete(); Blips.Remove(ref r.FarBlip); Blips.Remove(ref r.HeatBlip); }
+            foreach (var r in _remotes.Values) { r.Puppet?.Delete(); Blips.Remove(ref r.FarBlip); Blips.Remove(ref r.HeatBlip); Blips.Remove(ref r.SkinBlip); }
             _mirror?.Clear();
             ClearBubbleMirrors();
             _waypoints.Clear();
@@ -2625,7 +2649,7 @@ namespace RDR2Coop.Mod
                 _otherShops = new[]
                 {
                     "shop_camp_lockbox", "shop_general", "shop_doctor", "shop_butcher",
-                    "shop_fence", "shop_trapper", "shop_pearson",
+                    "shop_fence", "shop_trapper", "shop_pearson", "shop_post_office",
                 }.Select(MISC.GET_HASH_KEY).ToArray();
             }
             foreach (uint h in _otherShops)

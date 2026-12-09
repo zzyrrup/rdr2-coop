@@ -3,6 +3,11 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.34 - protocol 13
+
+- While a partner is skinning, their mark reads Skin, so you can ride to the same animal. It stays off during a story hold.
+- /nazar marks Madam Nazar's town for the week. Eight credited animal kills and Harriet sprays both screens. /coffee is half a dollar and fills both cores. /white holds fire for three minutes. /bank and /draw keep one posse wallet. /rank moves after jobs. /pamphlet express, split, or incendiary is learned once for both. /poster sets a player bounty both can read. A post office is one take, the same as the other counters.
+
 ## 0.9.1-beta.33 - protocol 13
 
 - While the host's screen is faded in a story mission, the guest holds, including after a cutscene has already released. A host who is down is not a fade. The mission still advances only on the host.

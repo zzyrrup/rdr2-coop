@@ -12,6 +12,9 @@ namespace RDR2Coop.Mod
     static class RolePlay
     {
         static int _goods, _wagon, _prisoners, _bottles, _collects, _caught, _stars, _insured, _stabled;
+        static int _bank, _jobs, _rank, _poster, _animals, _sprayed;
+        static string _pamphlet = "";
+        static bool _sprayHook;
         public static int Goods => _goods;
         static long _mashAt, _soldMs, _wrestleUntil, _feudAt, _defenseAt, _kingsUntil;
         static bool _feudPrev, _feudNoted, _defensePrev, _defenseNoted, _kingsOut;
@@ -58,6 +61,8 @@ namespace RDR2Coop.Mod
                 if (_feudAt == 0) PlayerTruce.FriendlyFire = _defensePrev;
                 if (!_defenseNoted) { _defenseNoted = true; CoopScript.Say("Co-op: defensive is off."); }
             }
+            HookSpray();
+            WatchSpray(link);
             WatchHorse(link);
             WatchSpook(link, ped, now);
             WatchChest(link, ped, now);
@@ -86,6 +91,7 @@ namespace RDR2Coop.Mod
                 if (next == _goods) { CoopScript.Say("Co-op: the goods bar is full."); return true; }
                 _goods = next;
                 SendCount(link, "goods", _goods);
+                NoteJob(link);
                 CoopScript.Say("Co-op: goods " + _goods.ToString(CultureInfo.InvariantCulture) + ".");
                 return true;
             }
@@ -126,6 +132,7 @@ namespace RDR2Coop.Mod
                 _soldMs = now;
                 SendCount(link, "goods", 0);
                 link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, "sold " + theirs.ToString(CultureInfo.InvariantCulture));
+                NoteJob(link);
                 CoopScript.Say("Co-op: you took " + Money.Dollars(mine) + ".");
                 return true;
             }
@@ -355,6 +362,7 @@ namespace RDR2Coop.Mod
                 SendCount(link, "goods", 0);
                 if (Money.Give(half)) CoopScript.Say("Co-op: the butcher paid " + Money.Dollars(half) + ".");
                 link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, "sold " + half.ToString(CultureInfo.InvariantCulture));
+                NoteJob(link);
                 return true;
             }
             if (w == "eagle")
@@ -379,6 +387,96 @@ namespace RDR2Coop.Mod
                 _myKings = -1;
                 link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, "kings go");
                 CoopScript.Say("Co-op: stay mounted for a minute.");
+                return true;
+            }
+            if (w == "nazar")
+            {
+                var day = DateTime.Now;
+                string town = SessionWeek.NazarTown(day.DayOfYear);
+                var at = SessionWeek.NazarAt(day.DayOfYear);
+                SessionLife.MarkAt(new Vector3(at.X, at.Y, at.Z), now, 120_000);
+                link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, "nazar " + town);
+                CoopScript.Say("Co-op: Madam Nazar is in " + town + ".");
+                return true;
+            }
+            if (w == "coffee")
+            {
+                if (MissionProbe.StoryMission) { CoopScript.Say("Co-op: the mission keeps its own cores."); return true; }
+                if (!Money.Take(SessionWeek.CoffeeCents)) { CoopScript.Say("Co-op: coffee is " + Money.Dollars(SessionWeek.CoffeeCents) + "."); return true; }
+                Boost(8);
+                link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, "coffee");
+                CoopScript.Say("Co-op: coffee is on.");
+                return true;
+            }
+            if (w == "white")
+            {
+                if (MissionProbe.StoryMission) { CoopScript.Say("Co-op: a story fight has no white flag."); return true; }
+                if (_feudAt != 0) { CoopScript.Say("Co-op: the feud is still on."); return true; }
+                PlayerTruce.StartFor(SessionWeek.WhiteMs);
+                link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, "white");
+                CoopScript.Say("Co-op: the white flag is up.");
+                return true;
+            }
+            if (w == "bank")
+            {
+                CoopScript.Say("Co-op: the posse bank holds " + Money.Dollars(_bank) + ".");
+                return true;
+            }
+            if (w.StartsWith("bank "))
+            {
+                if (!int.TryParse(w.Substring(5), NumberStyles.Integer, CultureInfo.InvariantCulture, out int dollars) || dollars < 1 || dollars > 100)
+                { CoopScript.Say("Co-op: /bank 1 to 100."); return true; }
+                int cents = dollars * 100;
+                if (!Money.Take(cents)) { CoopScript.Say("Co-op: you are short."); return true; }
+                _bank = SessionWeek.Apply(_bank, cents);
+                link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, "bank " + cents.ToString(CultureInfo.InvariantCulture));
+                CoopScript.Say("Co-op: the bank holds " + Money.Dollars(_bank) + ".");
+                return true;
+            }
+            if (w.StartsWith("draw "))
+            {
+                if (!int.TryParse(w.Substring(5), NumberStyles.Integer, CultureInfo.InvariantCulture, out int dollars) || dollars < 1 || dollars > 100)
+                { CoopScript.Say("Co-op: /draw 1 to 100."); return true; }
+                int cents = dollars * 100;
+                if (!SessionWeek.CanDraw(_bank, cents)) { CoopScript.Say("Co-op: the bank is short."); return true; }
+                _bank = SessionWeek.Apply(_bank, -cents);
+                Money.Give(cents);
+                link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, "bank -" + cents.ToString(CultureInfo.InvariantCulture));
+                CoopScript.Say("Co-op: the bank holds " + Money.Dollars(_bank) + ".");
+                return true;
+            }
+            if (w == "rank")
+            {
+                CoopScript.Say("Co-op: role rank " + _rank.ToString(CultureInfo.InvariantCulture) + ".");
+                return true;
+            }
+            if (w == "pamphlet")
+            {
+                CoopScript.Say(_pamphlet.Length == 0 ? "Co-op: no pamphlet yet." : "Co-op: the posse knows " + _pamphlet + ".");
+                return true;
+            }
+            if (w.StartsWith("pamphlet "))
+            {
+                string name = SessionWeek.Pamphlet(w.Substring(9));
+                if (name == null) { CoopScript.Say("Co-op: express, split, or incendiary."); return true; }
+                if (_pamphlet == name) { CoopScript.Say("Co-op: the posse already knows " + name + "."); return true; }
+                _pamphlet = name;
+                link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, "pamphlet " + name);
+                CoopScript.Say("Co-op: the posse learned " + name + ".");
+                return true;
+            }
+            if (w == "poster")
+            {
+                CoopScript.Say(_poster <= 0 ? "Co-op: no player bounty." : "Co-op: the poster is " + Money.Dollars(_poster) + ".");
+                return true;
+            }
+            if (w.StartsWith("poster "))
+            {
+                if (!int.TryParse(w.Substring(7), NumberStyles.Integer, CultureInfo.InvariantCulture, out int dollars) || dollars < 1 || dollars > 100)
+                { CoopScript.Say("Co-op: /poster 1 to 100."); return true; }
+                _poster = dollars * 100;
+                link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, "poster " + _poster.ToString(CultureInfo.InvariantCulture));
+                CoopScript.Say("Co-op: the poster is " + Money.Dollars(_poster) + ".");
                 return true;
             }
             return false;
@@ -650,6 +748,55 @@ namespace RDR2Coop.Mod
                 }
                 return true;
             }
+            if (text.StartsWith("nazar "))
+            {
+                string town = text.Substring(6).Trim();
+                if (SessionWeek.KnownTown(town, out Vec3 at))
+                    SessionLife.MarkAt(new Vector3(at.X, at.Y, at.Z), now, 120_000);
+                CoopScript.Say("Co-op: Madam Nazar is in " + town + ".");
+                return true;
+            }
+            if (text == "coffee")
+            {
+                if (!MissionProbe.StoryMission) Boost(8);
+                CoopScript.Say("Co-op: they put the coffee on.");
+                return true;
+            }
+            if (text == "white")
+            {
+                if (!MissionProbe.StoryMission && _feudAt == 0) PlayerTruce.StartFor(SessionWeek.WhiteMs);
+                CoopScript.Say("Co-op: the white flag is up.");
+                return true;
+            }
+            if (text == "spray") { CoopScript.Say("Co-op: Harriet sprayed the posse."); return true; }
+            if (text.StartsWith("bank "))
+            {
+                if (int.TryParse(text.Substring(5), NumberStyles.Integer, CultureInfo.InvariantCulture, out int delta))
+                    _bank = SessionWeek.Apply(_bank, delta);
+                CoopScript.Say("Co-op: the bank holds " + Money.Dollars(_bank) + ".");
+                return true;
+            }
+            if (text.StartsWith("rank "))
+            {
+                if (int.TryParse(text.Substring(5), NumberStyles.Integer, CultureInfo.InvariantCulture, out int n) && n > _rank)
+                    _rank = n;
+                CoopScript.Say("Co-op: role rank " + _rank.ToString(CultureInfo.InvariantCulture) + ".");
+                return true;
+            }
+            if (text.StartsWith("pamphlet "))
+            {
+                string name = SessionWeek.Pamphlet(text.Substring(9));
+                if (name != null) _pamphlet = name;
+                CoopScript.Say("Co-op: the posse knows " + (name ?? "that") + ".");
+                return true;
+            }
+            if (text.StartsWith("poster "))
+            {
+                if (int.TryParse(text.Substring(7), NumberStyles.Integer, CultureInfo.InvariantCulture, out int cents) && cents > 0)
+                    _poster = cents;
+                CoopScript.Say("Co-op: the poster is " + Money.Dollars(_poster) + ".");
+                return true;
+            }
             if (text.StartsWith("shoes "))
             {
                 var bits = text.Split(' ');
@@ -677,6 +824,36 @@ namespace RDR2Coop.Mod
             int r = CampGames.Shoes(_myShoes, _theirShoes);
             CoopScript.Say(r > 0 ? "Co-op: your shoe is closer." : r < 0 ? "Co-op: their shoe is closer." : "Co-op: the shoes landed together.");
             _myShoes = _theirShoes = -1f;
+        }
+
+        static void NoteJob(ServerLink link)
+        {
+            if (link == null) return;
+            _jobs++;
+            int rank = SessionWeek.Rank(_jobs);
+            if (rank <= _rank) return;
+            _rank = rank;
+            link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, "rank " + _rank.ToString(CultureInfo.InvariantCulture));
+            CoopScript.Say("Co-op: role rank " + _rank.ToString(CultureInfo.InvariantCulture) + ".");
+        }
+
+        static void HookSpray()
+        {
+            if (_sprayHook) return;
+            _sprayHook = true;
+            Kills.Killed += (player, human, model) =>
+            {
+                if (human || MissionProbe.StoryMission) return;
+                _animals++;
+            };
+        }
+
+        static void WatchSpray(ServerLink link)
+        {
+            if (link == null || _animals == _sprayed || !SessionWeek.Spray(_animals)) return;
+            _sprayed = _animals;
+            link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, "spray");
+            CoopScript.Say("Co-op: Harriet sprayed the posse.");
         }
 
         static void Boost(int add)

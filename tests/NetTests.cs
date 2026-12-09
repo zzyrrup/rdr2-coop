@@ -2309,6 +2309,10 @@ static class NetTests
         Check(CampLife.Kings(1, 0) == 1 && CampLife.Kings(0, 1) == -1 && CampLife.Kings(1, 1) == 0, "the rider who stays mounted wins");
         Check(CampLife.Honor(1, 1) == 1 && CampLife.Honor(-1, -1) == -1 && CampLife.Honor(1, -1) == 0, "honor needs both votes");
         Check(CampLife.Clip("mad dogs", 24) == "mad-dogs" && CampLife.ButcherPay(4) == 600 && CampLife.ButcherPay(0) == 0, "a posse name and a butcher price");
+        Check(SessionWeek.NazarTown(0) == "Valentine" && SessionWeek.NazarTown(7) == "Rhodes" && SessionWeek.KnownTown("valentine", out _), "Madam Nazar stays in one town all week");
+        Check(SessionWeek.Spray(8) && !SessionWeek.Spray(7) && SessionWeek.Rank(6) == 2 && SessionWeek.Rank(2) == 0, "eight animals is a spray, and three jobs is a rank");
+        Check(SessionWeek.Apply(0, 500) == 500 && SessionWeek.CanDraw(500, 200) && SessionWeek.Apply(500, -200) == 300 && !SessionWeek.CanDraw(100, 200), "the posse bank takes a deposit and a draw");
+        Check(SessionWeek.Pamphlet("Express") == "express" && SessionWeek.Pamphlet("dynamite") == null, "a pamphlet is express, split, or incendiary");
         Check(HorseYard.AtButcher(-339f, 767f, 116f) && !HorseYard.AtButcher(0f, 0f, 0f), "a butcher is a counter, the prairie is not");
         Check(CampLife.StewCost == 100, "stew is a dollar");
     }
