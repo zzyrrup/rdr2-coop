@@ -1009,6 +1009,26 @@ namespace RDR2Coop.Mod
         bool _wildSet;
         bool _wildKnown;
         int _bond = -1;
+        int _paceC = -1, _paceA = -1, _paceS = -1, _paceX = -1;
+
+        void ShowPace()
+        {
+            if (!PaceHeard.For(Who, out int courage, out int agility, out int speed, out int accel)) return;
+            if (courage == _paceC && agility == _paceA && speed == _paceS && accel == _paceX) return;
+            if (!Peds.Exists(_horse) || MissionProbe.StoryMission || DragQuiet()) return;
+            _paceC = courage;
+            _paceA = agility;
+            _paceS = speed;
+            _paceX = accel;
+            try
+            {
+                ATTRIBUTE.SET_ATTRIBUTE_BASE_RANK(_horse, HorsePace.Courage, courage);
+                ATTRIBUTE.SET_ATTRIBUTE_BASE_RANK(_horse, HorsePace.Agility, agility);
+                ATTRIBUTE.SET_ATTRIBUTE_BASE_RANK(_horse, HorsePace.Speed, speed);
+                ATTRIBUTE.SET_ATTRIBUTE_BASE_RANK(_horse, HorsePace.Accel, accel);
+            }
+            catch (System.Exception) { }
+        }
 
         void ShowBond()
         {
@@ -1582,6 +1602,7 @@ namespace RDR2Coop.Mod
             }
             ShowWild();
             ShowBond();
+            ShowPace();
             if (ShowBuck(now)) { _lastTaskMs = 0; _horseStanding = false; return; }
             if (ShowSpook(now)) { _lastTaskMs = 0; _horseStanding = false; return; }
             if (ShowHop(now)) { _lastTaskMs = 0; _horseStanding = false; return; }

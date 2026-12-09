@@ -87,6 +87,7 @@ namespace RDR2Coop.Mod
             WatchHide(link, ped, now);
             WatchWild(link, ped, now);
             WatchBond(link, ped, now);
+            WatchPace(link, ped, now);
             WatchSheath(link, ped, now);
             WatchPlant(link, ped, now);
             WatchBuck(link, ped, now);
@@ -1237,6 +1238,37 @@ namespace RDR2Coop.Mod
             if (rank < 0 || rank == _bond) return;
             _bond = rank;
             link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, HorseBond.Line(rank));
+        }
+
+        static long _paceMs;
+        static int _paceC = -1, _paceA = -1, _paceS = -1, _paceX = -1;
+
+        static void WatchPace(ServerLink link, int ped, long now)
+        {
+            if (link == null || ped == 0 || now - _paceMs < 2000) return;
+            _paceMs = now;
+            if (MissionProbe.StoryMission || MissionProbe.InMissionScene || MissionProbe.EntityHold
+                || MissionProbe.HostQuiet || MissionProbe.ReleaseTick) return;
+            int courage = -1, agility = -1, speed = -1, accel = -1;
+            try
+            {
+                int horse = PED.IS_PED_ON_MOUNT(ped) ? PED.GET_MOUNT(ped) : 0;
+                if (horse != 0)
+                {
+                    courage = ATTRIBUTE.GET_ATTRIBUTE_RANK(horse, HorsePace.Courage);
+                    agility = ATTRIBUTE.GET_ATTRIBUTE_RANK(horse, HorsePace.Agility);
+                    speed = ATTRIBUTE.GET_ATTRIBUTE_RANK(horse, HorsePace.Speed);
+                    accel = ATTRIBUTE.GET_ATTRIBUTE_RANK(horse, HorsePace.Accel);
+                }
+            }
+            catch (Exception) { return; }
+            if (!HorsePace.Pair(courage, agility, speed, accel)) return;
+            if (courage == _paceC && agility == _paceA && speed == _paceS && accel == _paceX) return;
+            _paceC = courage;
+            _paceA = agility;
+            _paceS = speed;
+            _paceX = accel;
+            link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, HorsePace.Line(courage, agility, speed, accel));
         }
 
         static long _sheathMs;

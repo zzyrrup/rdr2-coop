@@ -1002,6 +1002,62 @@ namespace RDR2Coop.Net
         public static int Rank(byte who) => who != 0 && who == _who ? _rank : -1;
     }
 
+    // Courage, agility, speed, and acceleration. The attributes are PA_COURAGE through PA_ACCELERATION.
+    public static class HorsePace
+    {
+        public const int Courage = 3, Agility = 4, Speed = 5, Accel = 6;
+        public const int Max = 10;
+
+        public static bool Known(int rank) => rank >= 0 && rank <= Max;
+
+        public static bool Pair(int courage, int agility, int speed, int accel) =>
+            Known(courage) && Known(agility) && Known(speed) && Known(accel);
+
+        public static string Line(int courage, int agility, int speed, int accel) =>
+            "pace " + courage + " " + agility + " " + speed + " " + accel;
+
+        public static bool Read(string text, out int courage, out int agility, out int speed, out int accel)
+        {
+            courage = agility = speed = accel = -1;
+            if (string.IsNullOrEmpty(text) || !text.StartsWith("pace ")) return false;
+            string[] bits = text.Substring(5).Split(' ');
+            if (bits.Length != 4) return false;
+            return int.TryParse(bits[0], out courage) && int.TryParse(bits[1], out agility)
+                && int.TryParse(bits[2], out speed) && int.TryParse(bits[3], out accel)
+                && Pair(courage, agility, speed, accel);
+        }
+    }
+
+    public static class PaceHeard
+    {
+        static byte _who;
+        static int _courage = -1, _agility = -1, _speed = -1, _accel = -1;
+
+        public static void Hear(byte who, int courage, int agility, int speed, int accel)
+        {
+            if (who == 0 || !HorsePace.Pair(courage, agility, speed, accel)) return;
+            _who = who;
+            _courage = courage;
+            _agility = agility;
+            _speed = speed;
+            _accel = accel;
+        }
+
+        public static bool For(byte who, out int courage, out int agility, out int speed, out int accel)
+        {
+            if (who != 0 && who == _who && HorsePace.Pair(_courage, _agility, _speed, _accel))
+            {
+                courage = _courage;
+                agility = _agility;
+                speed = _speed;
+                accel = _accel;
+                return true;
+            }
+            courage = agility = speed = accel = -1;
+            return false;
+        }
+    }
+
     // The gun is in the holster. Aiming has it back in the hand.
     public static class Holstered
     {
