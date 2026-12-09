@@ -33,6 +33,7 @@ namespace RDR2Coop.Mod
         readonly Dictionary<byte, (int horse, long at)> _carried = new Dictionary<byte, (int horse, long at)>();
         readonly Dictionary<byte, long> _boarding = new Dictionary<byte, long>();
         readonly Dictionary<byte, long> _leaving = new Dictionary<byte, long>();
+        readonly Dictionary<byte, long> _holdOff = new Dictionary<byte, long>();
         // Horse handle to the stand-in sitting behind its rider, so deleting that horse takes them off first.
         static readonly Dictionary<int, int> _passenger = new Dictionary<int, int>();
         static uint _rearGun;
@@ -239,6 +240,14 @@ namespace RDR2Coop.Mod
                 _boarding.Remove(id);
                 if (c.horse != 0 && on == c.horse)
                 {
+                    bool fighting = (st.Pose & (PoseFlags.Aiming | PoseFlags.Reloading)) != 0;
+                    int grace = Riding.DismountGrace(fighting);
+                    if (grace > 0)
+                    {
+                        if (!_holdOff.TryGetValue(id, out long since)) { _holdOff[id] = now; return true; }
+                        if (now - since < grace) return true;
+                    }
+                    _holdOff.Remove(id);
                     if (!_leaving.TryGetValue(id, out long started))
                     {
                         PED.SET_PED_CONFIG_FLAG(p.Handle, 307, true);
@@ -256,6 +265,7 @@ namespace RDR2Coop.Mod
                 return false;
             }
             _leaving.Remove(id);
+            _holdOff.Remove(id);
             if (horse != 0 && on == horse)
             {
                 Remember(horse, p.Handle);

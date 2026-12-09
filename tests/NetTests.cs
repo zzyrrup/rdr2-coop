@@ -2601,6 +2601,7 @@ static class NetTests
         Check(p.RidingWith == 3 && p.Position.X == 10 && p.Velocity.X == 4 && p.Weapon == 7 && (p.Flags & StateFlags.InMission) != 0,
               "everything else is kept: where they are, how fast they go, the other flags");
         Check(Riding.CanCarry(rider) && !Riding.CanCarry(p), "riders carry, passengers don't");
+        Check(Riding.DismountGrace(true) == 2500 && Riding.DismountGrace(false) == 0, "a fight waits before ride double gets off");
         var down = rider; down.Flags |= StateFlags.Downed;
         var dead = rider; dead.Flags |= StateFlags.Dead;
         Check(!Riding.CanCarry(down) && !Riding.CanCarry(dead) && !Riding.CanCarry(new PlayerState()), "nobody down, dead or on foot carries (or a 0.7 state)");

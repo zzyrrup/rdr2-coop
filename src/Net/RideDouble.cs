@@ -20,5 +20,8 @@ namespace RDR2Coop.Net
         // A player who can carry someone behind them: in the saddle, not down or dead.
         public static bool CanCarry(PlayerState rider) =>
             rider.Mounted && (rider.Flags & (StateFlags.Downed | StateFlags.Dead)) == 0;
+
+        // A fight can drop the mounted bit for a moment. Wait before the get-off. A real dismount does not.
+        public static int DismountGrace(bool fighting) => fighting ? 2500 : 0;
     }
 }

@@ -3,6 +3,10 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.63 - protocol 13
+
+- Ride double stays seated through a short flicker of "not mounted" while they are aiming or reloading. A real get-off still starts at once.
+
 ## 0.9.1-beta.62 - protocol 13
 
 - A shot on foot, with your horse already within twelve metres, rears that horse on the other screen. A shot from the saddle does not. Throw-rider actions stay off.
