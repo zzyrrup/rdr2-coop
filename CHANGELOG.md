@@ -3,6 +3,10 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.72 - protocol 13
+
+- A hogtied person carried on the shoulder is picked up on the copy. Putting that person on the horse stays the owner's screen. A story mission does not take them.
+
 ## 0.9.1-beta.71 - protocol 13
 
 - A hogtie holds for four seconds on an ordinary rope and eight on a reinforced one. The break times stay 4000 and 8000.

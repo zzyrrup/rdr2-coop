@@ -468,6 +468,7 @@ namespace RDR2Coop.Mod
             ShowCalm(now);
             ShowFeed(now);
             if ((s.Pose & PoseFlags.Skinning) != 0 && ShowSkin(s, now)) return;
+            if (ShowShoulder(s, now)) return;
             if ((s.Pose & PoseFlags.Dragging) != 0)
             {
                 if (Drag(s, now)) return;
@@ -671,6 +672,50 @@ namespace RDR2Coop.Mod
             _skinning = true;
             _skinMs = now;
             return true;
+        }
+
+        bool _shoulderOn;
+        long _shoulderMs;
+
+        // A hogtied person on their shoulder, picked up once. A story mission does not take that person.
+        bool ShowShoulder(PlayerState s, long now)
+        {
+            if (!ShoulderHeard.On(Who) || MissionProbe.StoryMission || DragQuiet())
+            {
+                _shoulderOn = false;
+                return false;
+            }
+            int victim = ShoulderVictim(s);
+            if (victim == 0) return false;
+            try
+            {
+                if (PED._GET_FIRST_ENTITY_PED_IS_CARRYING(_ped) == victim) return true;
+            }
+            catch (System.Exception) { }
+            if (_shoulderOn && now - _shoulderMs < 1500) return true;
+            try { TASK.TASK_PICKUP_CARRIABLE_ENTITY(_ped, victim); }
+            catch (System.Exception) { return false; }
+            _shoulderOn = true;
+            _shoulderMs = now;
+            return true;
+        }
+
+        int ShoulderVictim(PlayerState s)
+        {
+            int me = PLAYER.PLAYER_PED_ID();
+            var at = CoopScript.ToGame(s.Position);
+            int victim = 0;
+            float best = 3.5f;
+            foreach (int h in EntityScan.Peds(new[] { at, Peds.Position(_ped) }, best))
+            {
+                if (h == _ped || h == me || h == _horse || !Peds.Exists(h) || ENTITY.IS_ENTITY_DEAD(h) || !PED.IS_PED_HUMAN(h)) continue;
+                if (!PED.IS_PED_HOGTIED(h) && !PED.IS_PED_BEING_HOGTIED(h)) continue;
+                float d = Peds.Position(h).DistanceTo(at);
+                if (d >= best) continue;
+                best = d;
+                victim = h;
+            }
+            return victim;
         }
 
         static bool DragQuiet() => MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet

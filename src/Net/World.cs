@@ -507,6 +507,37 @@ namespace RDR2Coop.Net
         }
     }
 
+    // A hogtied person on the shoulder. State 5 is carried by a person. State 7 is the horse, and that place is not guessed.
+    public static class ShoulderCarry
+    {
+        public const int ByPerson = 5;
+
+        public static bool OnShoulder(int state) => state == ByPerson;
+
+        public static string Line(bool on) => on ? "shoulder" : "shoulder 0";
+
+        public static bool Read(string text, out bool on)
+        {
+            on = text == "shoulder";
+            return on || text == "shoulder 0";
+        }
+    }
+
+    public static class ShoulderHeard
+    {
+        static byte _who;
+        static bool _on;
+
+        public static void Hear(byte who, bool on)
+        {
+            if (who == 0) return;
+            _who = who;
+            _on = on;
+        }
+
+        public static bool On(byte who) => who != 0 && who == _who && _on;
+    }
+
     public static class TeamHeard
     {
         public static byte Who;

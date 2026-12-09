@@ -73,6 +73,7 @@ namespace RDR2Coop.Mod
             WatchSpook(link, ped, now);
             WatchHop(link, ped, now);
             WatchTeam(link, ped, now);
+            WatchShoulder(link, ped, now);
             WatchChest(link, ped, now);
             WatchKings(link, ped, now);
             if (link == null || _wrestleUntil == 0 || MissionProbe.StoryMission) return;
@@ -848,6 +849,31 @@ namespace RDR2Coop.Mod
             if (_teamShort) return;
             _teamShort = true;
             link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, TeamLoose.Line(index));
+        }
+
+        static long _shoulderMs;
+        static bool _shoulderOn;
+
+        static void WatchShoulder(ServerLink link, int ped, long now)
+        {
+            if (link == null || ped == 0 || now - _shoulderMs < 2000) return;
+            _shoulderMs = now;
+            if (MissionProbe.StoryMission || MissionProbe.InMissionScene || MissionProbe.EntityHold
+                || MissionProbe.HostQuiet || MissionProbe.ReleaseTick) return;
+            bool on = false;
+            try
+            {
+                if (PED.IS_PED_CARRYING_SOMETHING(ped))
+                {
+                    int carried = PED._GET_FIRST_ENTITY_PED_IS_CARRYING(ped);
+                    if (carried != 0 && carried != ped && ENTITY.IS_ENTITY_A_PED(carried) && PED.IS_PED_HUMAN(carried))
+                        on = ShoulderCarry.OnShoulder(ENTITY.GET_CARRIABLE_ENTITY_STATE(carried));
+                }
+            }
+            catch (Exception) { return; }
+            if (on == _shoulderOn) return;
+            _shoulderOn = on;
+            link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, ShoulderCarry.Line(on));
         }
 
         static void WatchHorse(ServerLink link)
