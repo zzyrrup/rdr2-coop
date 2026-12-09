@@ -470,6 +470,7 @@ namespace RDR2Coop.Mod
             MatchEye(now);
             if (vehicle != 0)
             {
+                if (ShowKnock()) return;
                 if (_wasMounted || _dismounting) Dismount(false, now);
                 if (!Peds.SitIn(_ped, vehicle, s.Seat, now)
                     && !Peds.Boarding(_ped)
@@ -992,6 +993,42 @@ namespace RDR2Coop.Mod
         }
 
         // Their horse rears on the one already beside the stand-in. The steer waits out the rear.
+        long _buckMs;
+        bool _knocked;
+
+        // A wild horse they are breaking. The rear is the same action a spook already uses.
+        bool ShowBuck(long now)
+        {
+            if (!BuckHeard.On(Who) || !Peds.Exists(_horse) || MissionProbe.StoryMission || DragQuiet())
+                return false;
+            if (now - _buckMs >= 3000)
+            {
+                _buckMs = now;
+                try { TASK.TASK_HORSE_ACTION(_horse, HorseSpook.Rear, 0, 0); }
+                catch (System.Exception) { }
+            }
+            return true;
+        }
+
+        // Thrown from the wagon. A horse stays on the jack path.
+        bool ShowKnock()
+        {
+            if (!KnockHeard.On(Who) || MissionProbe.InMissionScene || DragQuiet())
+            {
+                _knocked = false;
+                return false;
+            }
+            if (_knocked) return true;
+            _knocked = true;
+            try
+            {
+                if (PED.IS_PED_IN_ANY_VEHICLE(_ped, false))
+                    PED.KNOCK_PED_OFF_VEHICLE(_ped);
+            }
+            catch (System.Exception) { }
+            return true;
+        }
+
         bool ShowSpook(long now)
         {
             if (!HorseSpook.Live(Who, now) || !Peds.Exists(_horse)) return false;
@@ -1478,6 +1515,7 @@ namespace RDR2Coop.Mod
                 }
                 CoopScript.Log($"ride double: our player {(carrying ? "sits behind" : "left")} a partner's stand-in (steer {CarrySteer}{(CarryGroup ? ", in our group" : "")})");
             }
+            if (ShowBuck(now)) { _lastTaskMs = 0; _horseStanding = false; return; }
             if (ShowSpook(now)) { _lastTaskMs = 0; _horseStanding = false; return; }
             if (ShowHop(now)) { _lastTaskMs = 0; _horseStanding = false; return; }
             if (ShowCalm(now)) { _lastTaskMs = 0; _horseStanding = false; return; }

@@ -3,6 +3,11 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.87 - protocol 13
+
+- Breaking a horse rears the copy horse with the same rear a spook already uses. The rider stays on. Throw-rider actions stay off. A story mission leaves the horse alone.
+- A ragdoll inside a wagon knocks the stand-in off that wagon. A dead rider and a horse jack stay on their own paths.
+
 ## 0.9.1-beta.86 - protocol 13
 
 - Setting a charge holds the stand-in in place. The plant task stays out, because it can leave a second bomb. A scene and the weapon-quiet window leave them alone.

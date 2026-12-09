@@ -966,6 +966,66 @@ namespace RDR2Coop.Net
         public static bool On(byte who) => who != 0 && who == _who && _on;
     }
 
+    // Breaking a horse. The enum value is ATS_BREAKING_ACTIVE. The rear is action 1.
+    public static class HorseBreak
+    {
+        public const int Active = 6;
+
+        public static bool Breaking(int state, bool mounted) => state == Active && mounted;
+
+        public static string Line(bool on) => on ? "buck" : "buck 0";
+
+        public static bool Read(string text, out bool on)
+        {
+            on = text == "buck";
+            return on || text == "buck 0";
+        }
+    }
+
+    public static class BuckHeard
+    {
+        static byte _who;
+        static bool _on;
+
+        public static void Hear(byte who, bool on)
+        {
+            if (who == 0) return;
+            _who = who;
+            _on = on;
+        }
+
+        public static bool On(byte who) => who != 0 && who == _who && _on;
+    }
+
+    // Thrown from a wagon. A horse jack is a different notice.
+    public static class WagonKnock
+    {
+        public static bool Thrown(bool inVehicle, bool ragdoll, bool dead) => inVehicle && ragdoll && !dead;
+
+        public static string Line(bool on) => on ? "knock" : "knock 0";
+
+        public static bool Read(string text, out bool on)
+        {
+            on = text == "knock";
+            return on || text == "knock 0";
+        }
+    }
+
+    public static class KnockHeard
+    {
+        static byte _who;
+        static bool _on;
+
+        public static void Hear(byte who, bool on)
+        {
+            if (who == 0) return;
+            _who = who;
+            _on = on;
+        }
+
+        public static bool On(byte who) => who != 0 && who == _who && _on;
+    }
+
     public static class YieldHeard
     {
         const int HandsBit = 1, CowerBit = 2, DragBit = 4;

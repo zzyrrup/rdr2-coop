@@ -87,6 +87,8 @@ namespace RDR2Coop.Mod
             WatchHide(link, ped, now);
             WatchSheath(link, ped, now);
             WatchPlant(link, ped, now);
+            WatchBuck(link, ped, now);
+            WatchKnock(link, ped, now);
             WatchChest(link, ped, now);
             WatchKings(link, ped, now);
             if (link == null || _wrestleUntil == 0 || MissionProbe.StoryMission) return;
@@ -1214,6 +1216,49 @@ namespace RDR2Coop.Mod
             if (on == _planting) return;
             _planting = on;
             link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, BombPlant.Line(on));
+        }
+
+        static long _buckMs;
+        static bool _bucking;
+
+        static void WatchBuck(ServerLink link, int ped, long now)
+        {
+            if (link == null || ped == 0 || now - _buckMs < 500) return;
+            _buckMs = now;
+            if (MissionProbe.StoryMission || MissionProbe.InMissionScene || MissionProbe.EntityHold
+                || MissionProbe.HostQuiet || MissionProbe.ReleaseTick) return;
+            bool on = false;
+            try
+            {
+                int horse = PED.IS_PED_ON_MOUNT(ped) ? PED.GET_MOUNT(ped) : 0;
+                int state = horse != 0 ? PED._GET_HORSE_TAMING_STATE(horse) : 0;
+                on = HorseBreak.Breaking(state, horse != 0);
+            }
+            catch (Exception) { return; }
+            if (on == _bucking) return;
+            _bucking = on;
+            link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, HorseBreak.Line(on));
+        }
+
+        static long _knockMs;
+        static bool _knocked;
+
+        static void WatchKnock(ServerLink link, int ped, long now)
+        {
+            if (link == null || ped == 0 || now - _knockMs < 300) return;
+            _knockMs = now;
+            if (MissionProbe.InMissionScene || MissionProbe.EntityHold || MissionProbe.HostQuiet
+                || MissionProbe.ReleaseTick) return;
+            bool on = false;
+            try
+            {
+                if (!PED.IS_PED_ON_MOUNT(ped))
+                    on = WagonKnock.Thrown(PED.IS_PED_IN_ANY_VEHICLE(ped, false), PED.IS_PED_RAGDOLL(ped), ENTITY.IS_ENTITY_DEAD(ped));
+            }
+            catch (Exception) { return; }
+            if (on == _knocked) return;
+            _knocked = on;
+            link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, WagonKnock.Line(on));
         }
 
         static void WatchHorse(ServerLink link)
