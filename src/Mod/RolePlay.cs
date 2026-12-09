@@ -767,18 +767,34 @@ namespace RDR2Coop.Mod
             if (MissionProbe.StoryMission || MissionProbe.InMissionScene || MissionProbe.EntityHold
                 || MissionProbe.HostQuiet || MissionProbe.ReleaseTick) return;
             int horse = 0;
-            bool rag = false, writhe = false, flee = false;
+            bool rag = false, writhe = false, flee = false, shot = false;
+            float gap = 99f;
             try
             {
-                if (!PED.IS_PED_ON_MOUNT(ped)) return;
-                horse = PED.GET_MOUNT(ped);
-                if (horse == 0) return;
-                rag = PED.IS_PED_RAGDOLL(horse);
-                writhe = TASK.IS_PED_IN_WRITHE(horse);
-                flee = PED.IS_PED_FLEEING(horse);
+                if (!PED.IS_PED_ON_MOUNT(ped))
+                {
+                    shot = PED.IS_PED_SHOOTING(ped);
+                    if (!shot) return;
+                    horse = PLAYER._GET_ACTIVE_HORSE_FOR_PLAYER(PLAYER.PLAYER_ID());
+                    if (horse == 0) horse = PED._GET_LAST_MOUNT(ped);
+                    if (horse == 0 || !ENTITY.DOES_ENTITY_EXIST(horse) || ENTITY.IS_ENTITY_DEAD(horse)) return;
+                    gap = Peds.Position(ped).DistanceTo(Peds.Position(horse));
+                }
+                else
+                {
+                    horse = PED.GET_MOUNT(ped);
+                    if (horse == 0) return;
+                    rag = PED.IS_PED_RAGDOLL(horse);
+                    writhe = TASK.IS_PED_IN_WRITHE(horse);
+                    flee = PED.IS_PED_FLEEING(horse);
+                }
             }
             catch (Exception) { return; }
-            if (HorseSpook.Action(rag, writhe, flee) == 0) return;
+            if (shot)
+            {
+                if (!HorseSpook.NearShot(false, true, gap)) return;
+            }
+            else if (HorseSpook.Action(rag, writhe, flee) == 0) return;
             _spookMs = now;
             link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, "spook");
         }

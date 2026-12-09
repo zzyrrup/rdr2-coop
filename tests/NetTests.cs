@@ -2318,6 +2318,7 @@ static class NetTests
         Check(Sling.Point(true, false) == Sling.BowPoint && Sling.Point(false, true) == Sling.RiflePoint && Sling.Point(false, false) == 0, "a bow sits on the bow point and a long arm on the rifle point");
         Check(Sling.Read(Sling.Line(9), out uint sling) && sling == 9 && Sling.Read("sling 0", out uint clear) && clear == 0 && !Sling.Read("sling", out _) && !Sling.Read("sling no", out _), "a slung gun is a hash, and zero takes it off the shoulder");
         SlingHeard.Hear(2, 9); SlingHeard.Hear(2, 0); Check(SlingHeard.For(2) == 0 && SlingHeard.For(1) == 0, "taking the long arm off the shoulder clears only that partner");
+        Check(HorseSpook.NearShot(false, true, 8f) && !HorseSpook.NearShot(true, true, 8f) && !HorseSpook.NearShot(false, true, 20f) && !HorseSpook.NearShot(false, false, 8f) && !HorseSpook.NearShot(false, true, float.NaN), "a shot on foot spooks a horse that is already close");
         Check(ThrowShare.Named("WEAPON_THROWN_TOMAHAWK") && ThrowShare.Named("WEAPON_THROWN_THROWING_KNIVES") && !ThrowShare.Named("WEAPON_REVOLVER"), "a knife and a tomahawk are throws");
         Check(PingShare.Read(PingShare.Line("Enemy", 10f, 20f, 1f), out string ping, out float px, out _, out _) && ping == "enemy" && px == 10f && PingShare.Word("nope") == "here" && !PingShare.Read("ping enemy", out _, out _, out _, out _), "a ping is here, an enemy, a downed friend, a horse, or a wagon");
         CoreHeard.Hear(2, "core 80 40 100");

@@ -88,8 +88,14 @@ namespace RDR2Coop.Net
         public static long Until;
         public static byte Who;
 
+        public const float NearMetres = 12f;
+
         public static int Action(bool ragdoll, bool writhe, bool fleeing) =>
             ragdoll || writhe || fleeing ? Rear : 0;
+
+        // A shot on foot, with the horse already there and close. A rider's own gun does not rear the horse they are on.
+        public static bool NearShot(bool mounted, bool shooting, float metres) =>
+            !mounted && shooting && !float.IsNaN(metres) && metres >= 0f && metres <= NearMetres;
 
         public static void Hear(byte who, long now) { Who = who; Until = now + 1200; }
 

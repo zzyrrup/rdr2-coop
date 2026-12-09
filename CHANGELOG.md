@@ -3,6 +3,10 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.62 - protocol 13
+
+- A shot on foot, with your horse already within twelve metres, rears that horse on the other screen. A shot from the saddle does not. Throw-rider actions stay off.
+
 ## 0.9.1-beta.61 - protocol 13
 
 - A rifle, repeater, shotgun, sniper, or bow the partner is not holding sits on the stand-in's shoulder or bow point. The gun in their hand stays in the hand. A story hold does not move it.
