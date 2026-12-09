@@ -27,7 +27,20 @@ namespace RDR2Coop.Net
                       : (m / 1000f).ToString("0.0", CultureInfo.InvariantCulture) + " km";
 
         // One player's line. s: their latest state, null before any arrived; you: the line is ours (no distance).
-        public static string Line(string name, bool host, bool you, PlayerState? s, Vec3 me, bool paused = false, bool holdFire = false)
+        public static bool ReadCores(string text, out string line)
+        {
+            line = null;
+            var f = (text ?? "").Split(' ');
+            if (f.Length < 4 || f[0] != "core") return false;
+            if (!int.TryParse(f[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int h)
+                || !int.TryParse(f[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out int s)
+                || !int.TryParse(f[3], NumberStyles.Integer, CultureInfo.InvariantCulture, out int d)) return false;
+            if (h < 0 || h > 100 || s < 0 || s > 100 || d < 0 || d > 100) return false;
+            line = "H" + h.ToString(CultureInfo.InvariantCulture) + " S" + s.ToString(CultureInfo.InvariantCulture) + " D" + d.ToString(CultureInfo.InvariantCulture);
+            return true;
+        }
+
+        public static string Line(string name, bool host, bool you, PlayerState? s, Vec3 me, bool paused = false, bool holdFire = false, string cores = null)
         {
             // Names come from strangers: no control characters or game markup (~ < >), and not too long.
             string who = new string((name ?? "").Where(c => !char.IsControl(c) && c != '~' && c != '<' && c != '>').Take(MaxName).ToArray());
@@ -45,7 +58,8 @@ namespace RDR2Coop.Net
                 float d = Vec3.Distance(me, st.Position);
                 where = (d > FarAway ? "far away, " : "") + Distance(d) + " " + Direction(me, st.Position);
             }
-            return string.Join("   ", new[] { who, state, where }.Where(p => p.Length > 0));
+            string body = string.Join("   ", new[] { who, state, where }.Where(p => p.Length > 0));
+            return string.IsNullOrEmpty(cores) ? body : body + "   " + cores;
         }
     }
 }

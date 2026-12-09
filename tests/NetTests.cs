@@ -2423,6 +2423,8 @@ static class NetTests
         Check(PartyLines.Line("Tim", false, false, null, o) == "Tim   loading", "no state yet");
         Check(PartyLines.Line("Sam", true, false, new PlayerState { Position = o, Health = 200 }, o, true) == "Sam (host)   paused   0 m N", "a paused host");
         Check(PartyLines.Line("Sam", true, false, new PlayerState { Position = o, Health = 200 }, o, false, true) == "Sam (host)   hold fire   0 m N", "a truce");
+        Check(PartyLines.ReadCores("core 80 40 100", out var cores) && cores == "H80 S40 D100" && !PartyLines.ReadCores("core 200 0 0", out _), "cores stay inside 0 to 100");
+        Check(PartyLines.Line("Sam", false, false, new PlayerState { Position = Off(0, 12), Health = 128 }, o, false, false, "H80 S40 D100") == "Sam   50%   12 m N   H80 S40 D100", "cores sit on the end of the line");
         string bad = PartyLines.Line("~e~Evil\n<font>" + new string('x', 300), false, false, null, o);
         Check(bad == "eEvilfont" + new string('x', 11) + "   loading" && PartyLines.Line("~~", false, false, null, o) == "?   loading", "names cleaned: " + bad);
     }

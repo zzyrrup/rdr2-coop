@@ -31,6 +31,13 @@ namespace RDR2Coop.Mod
         HashSet<byte> _down = new HashSet<byte>();
         List<(string text, Color color)> _lines = new List<(string, Color)>();
         float _width;
+        readonly Dictionary<byte, string> _cores = new Dictionary<byte, string>();
+
+        public void Note(byte id, string cores)
+        {
+            if (id == 0 || string.IsNullOrEmpty(cores)) return;
+            _cores[id] = cores;
+        }
 
         // For a few seconds: the status key, someone joining or leaving.
         public void Show(long now) => _until = now + ShowMs;
@@ -79,7 +86,8 @@ namespace RDR2Coop.Mod
                 var s = you ? mine : stateOf(e.Id);
                 var flags = s?.Flags ?? StateFlags.None;
                 if ((flags & StateFlags.Downed) != 0) down.Add(e.Id);
-                lines.Add((PartyLines.Line(e.Name, e.Role == PlayerRole.Host, you, s, at, !you && pausedOf != null && pausedOf(e.Id), holdFire),
+                string cores = you ? LocalCores(me.Handle) : _cores.TryGetValue(e.Id, out var heard) ? heard : null;
+                lines.Add((PartyLines.Line(e.Name, e.Role == PlayerRole.Host, you, s, at, !you && pausedOf != null && pausedOf(e.Id), holdFire, cores),
                            (flags & (StateFlags.Downed | StateFlags.Dead)) != 0 ? Alert : Color.White));
             }
             if (down.Except(_down).Any()) Show(now);   // someone just went down
@@ -88,5 +96,20 @@ namespace RDR2Coop.Mod
             // About 9 px a character at the panel's text size, plus room: the box grows with the longest line.
             _width = Math.Min(560f, 32f + 10f * lines.Max(l => l.text.Length));
         }
+
+        static string LocalCores(int ped)
+        {
+            try
+            {
+                int h = ATTRIBUTE._GET_ATTRIBUTE_CORE_VALUE(ped, 0);
+                int s = ATTRIBUTE._GET_ATTRIBUTE_CORE_VALUE(ped, 1);
+                int d = ATTRIBUTE._GET_ATTRIBUTE_CORE_VALUE(ped, 2);
+                if (PartyLines.ReadCores("core " + Clamp(h) + " " + Clamp(s) + " " + Clamp(d), out string line)) return line;
+            }
+            catch (Exception) { }
+            return null;
+        }
+
+        static int Clamp(int v) => v < 0 ? 0 : v > 100 ? 100 : v;
     }
 }

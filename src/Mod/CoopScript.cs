@@ -551,6 +551,7 @@ namespace RDR2Coop.Mod
                 if (n.Kind == NoticeKind.Chat && n.Text == "could not bring them in") { Say("Co-op: could not bring them in"); return; }
                 if (n.Kind == NoticeKind.Chat) { _chat.OnNotice(from, n, _link, _clock.ElapsedMilliseconds); return; }
                 if (n.Kind == NoticeKind.Atmosphere && n.Text == "parley") { PlayerTruce.Start(); Say("Co-op: hold fire for 60 seconds"); return; }
+                if (n.Kind == NoticeKind.Atmosphere && PartyLines.ReadCores(n.Text, out string cores)) { _partyList.Note(from, cores); return; }
                 if (n.Kind == NoticeKind.Atmosphere && SessionLife.Take(n.Text, _clock.ElapsedMilliseconds)) return;
                 if (n.Kind == NoticeKind.Atmosphere && n.Text != null && n.Text.StartsWith("rdo ")) { _feel.OnNotice(from, n.Text, _link); return; }
                 if (n.Kind == NoticeKind.Clock) { if (from == _link.HostId && !_link.IAmHost) _env.OnClock(n.Text, _owner == _link.HostId); return; }

@@ -70,6 +70,7 @@ namespace RDR2Coop.Mod
             ClaimSkin(link, ped);
             Hideout(link, ped, pos, now);
             HourRoad(link, ped, pos, now);
+            ShareCores(link, ped, now);
             if (now - _eyeMs < 2500) return;
             _eyeMs = now;
             if (!PLAYER._IS_SECONDARY_SPECIAL_ABILITY_ACTIVE(PLAYER.PLAYER_ID())) return;
@@ -398,6 +399,26 @@ namespace RDR2Coop.Mod
         {
             if (!SpotOf(text, out Vector3 at)) return;
             _hides[SessionBoard.Cell(at.X, at.Y, at.Z)] = now;
+        }
+
+        static long _coreMs = -20000;
+
+        static void ShareCores(ServerLink link, int ped, long now)
+        {
+            if (link == null || now - _coreMs < 8000) return;
+            _coreMs = now;
+            try
+            {
+                int h = ATTRIBUTE._GET_ATTRIBUTE_CORE_VALUE(ped, 0);
+                int s = ATTRIBUTE._GET_ATTRIBUTE_CORE_VALUE(ped, 1);
+                int d = ATTRIBUTE._GET_ATTRIBUTE_CORE_VALUE(ped, 2);
+                int clamp(int v) => v < 0 ? 0 : v > 100 ? 100 : v;
+                link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere,
+                    "core " + clamp(h).ToString(CultureInfo.InvariantCulture)
+                    + " " + clamp(s).ToString(CultureInfo.InvariantCulture)
+                    + " " + clamp(d).ToString(CultureInfo.InvariantCulture));
+            }
+            catch (Exception) { }
         }
 
         static int _hour = -1;
