@@ -564,7 +564,17 @@ namespace RDR2Coop.Mod
             {
                 m.SeenDead = true;
                 m.AliveReadings = 0;
-                if (!deadHere) ENTITY.SET_ENTITY_HEALTH(m.Ped, 0, 0);
+                if (!deadHere)
+                {
+                    if (!MissionProbe.RestartHold && !MissionProbe.HostQuiet
+                        && !MissionProbe.ReleaseTick && !MissionProbe.InMissionScene)
+                    {
+                        PED.SET_PED_CAN_RAGDOLL(m.Ped, true);
+                        PED.SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(m.Ped, false);
+                        PED.SET_PED_TO_RAGDOLL(m.Ped, 3000, 6000, 0, false, false, null);
+                    }
+                    ENTITY.SET_ENTITY_HEALTH(m.Ped, 0, 0);
+                }
                 if (!m.BloodPool && (e.Flags & (EntityFlags.Animal | EntityFlags.PlayerHorse | EntityFlags.Protected)) == 0)
                 {
                     m.BloodPool = true;

@@ -344,7 +344,7 @@ namespace RDR2Coop.Mod
                 }
                 catch { }
             }
-            return 9;   // net_fetch GENERIC_CURSE_HIGH, no body under the sights
+            return -1;   // a shot with nobody under the sights stays a gunshot
         }
 
         bool ShopUp()

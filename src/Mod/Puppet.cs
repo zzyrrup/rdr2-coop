@@ -98,6 +98,9 @@ namespace RDR2Coop.Mod
                 return false;
             }
             Peds.StowCoil(_ped);
+            uint latched = Peds.CurrentWeapon(_ped);
+            if (LassoThrow.IsLasso(latched))
+                WEAPON.REMOVE_WEAPON_FROM_PED(_ped, latched, true, 0);
             // A thrown weapon left in the hand (dynamite, a knife) blocks the hatchet
             // or the pistol they actually hold. Guns and melee stay; the throw is taken off.
             uint held = Peds.CurrentWeapon(_ped);
@@ -545,9 +548,9 @@ namespace RDR2Coop.Mod
             if (_hogtying && _hogtieVictim != 0 && Peds.Exists(_hogtieVictim)
                 && (PED.IS_PED_BEING_HOGTIED(_hogtieVictim) || PED.IS_PED_HOGTIED(_hogtieVictim)))
                 return true;
-            if (Peds.CurrentWeapon(_ped) != s.Weapon) return false;
+            if (Peds.CurrentWeapon(_ped) != s.Weapon && !Peds.DrawLasso(_ped, s.Weapon)) return false;
             int victim = 0;
-            float best = 3.5f;
+            float best = s.Mounted ? 8f : 3.5f;
             int me = PLAYER.PLAYER_PED_ID();
             var at = CoopScript.ToGame(s.AimAt);
             foreach (int h in EntityScan.Peds(new[] { at }, best))
@@ -814,6 +817,7 @@ namespace RDR2Coop.Mod
                 // take, they are put in the saddle so the ride is not lost.
                 if (!mountHeld && !_mounting)
                 {
+                    HorseDup.Arm(_horse, now);
                     TASK.TASK_MOUNT_ANIMAL(_ped, _horse, 2500, -1, 1.5f, 1, 0, 0);
                     _mounting = true;
                     _mountMs = now;

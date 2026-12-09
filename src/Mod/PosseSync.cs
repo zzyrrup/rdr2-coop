@@ -1185,8 +1185,20 @@ namespace RDR2Coop.Mod
                 _antag = MISC.GET_HASH_KEY("INPUT_INTERACT_LOCKON_NEG");
                 _whistle = MISC.GET_HASH_KEY("INPUT_WHISTLE");
             }
+            bool shooting = false, aiming = false, mounted = false;
+            try { shooting = PED.IS_PED_SHOOTING(myPed); } catch (Exception) { }
+            try { aiming = PLAYER.IS_PLAYER_FREE_AIMING(PLAYER.PLAYER_ID()); } catch (Exception) { }
+            try { mounted = PED.IS_PED_ON_MOUNT(myPed); } catch (Exception) { }
+            // A shot or an aim is the gun. The disabled antagonize control is that same button on a horse.
+            if (shooting || aiming) return;
             int which = -1;
-            if (_greet != 0 && Pressed(_greet)) which = 0;
+            if (mounted)
+            {
+                if (_greet != 0 && PAD.IS_CONTROL_JUST_PRESSED(0, _greet)) which = 0;
+                else if (_antag != 0 && PAD.IS_CONTROL_JUST_PRESSED(0, _antag)) which = 1;
+                else if (_whistle != 0 && Pressed(_whistle)) which = 2;
+            }
+            else if (_greet != 0 && Pressed(_greet)) which = 0;
             else if (_antag != 0 && Pressed(_antag)) which = 1;
             else if (_whistle != 0 && Pressed(_whistle)) which = 2;
             if (which < 0 || unchecked((int)now - (int)_sayMs) < SayGapMs) return;

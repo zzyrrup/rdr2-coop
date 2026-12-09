@@ -96,8 +96,9 @@ namespace RDR2Coop.Mod
                 return;
             }
             var lawmen = new List<int>();
-            if (v.Lawman && !dead) lawmen.Add(ped);   // he saw it himself
-            if (!Witnesses(ped, culprit, followers.Values, lawmen) && lawmen.Count == 0)
+            if (v.Lawman && !dead && Peds.Exists(ped)) lawmen.Add(ped);   // he saw it himself
+            bool seen = v.Lawman || Witnesses(ped, culprit, followers.Values, lawmen);
+            if (!seen && lawmen.Count == 0)
             {
                 CoopScript.Log($"law: {who} {(dead ? "killed" : "wounded")} {model:X8} and nobody saw it: no crime");
                 return;
@@ -110,8 +111,8 @@ namespace RDR2Coop.Mod
             Say($"Co-op: {who} was seen {LawRules.Name(crime)}" + (lawmen.Count > 0 ? ": the law is after them" : ""));
         }
 
-        // Anyone near the culprit or the victim (not us, a stand-in or an outlaw) with a
-        // clear view of the culprit; the lawmen among them go in `lawmen`.
+        // Anyone near the culprit or the victim (not us, a stand-in or an outlaw).
+        // Lawmen among them go in `lawmen`. A sight check on these peds closed a shootout.
         static bool Witnesses(int victim, Puppet culprit, IEnumerable<Puppet> standIns, List<int> lawmen)
         {
             int me = PLAYER.PLAYER_PED_ID();
@@ -128,8 +129,7 @@ namespace RDR2Coop.Mod
                 if (ENTITY.IS_ENTITY_DEAD(h) || !PED.IS_PED_HUMAN(h)) continue;
                 bool lawman = IsLawman(h);
                 if (!lawman && PED.GET_RELATIONSHIP_BETWEEN_PEDS(h, me) == 5) continue;   // outlaws who hate us (5) don't report crimes
-                if (++looks > 24) break;   // enough sight checks for one crime
-                if (!ENTITY.HAS_ENTITY_CLEAR_LOS_TO_ENTITY(h, culprit.Handle, 17)) continue;
+                if (++looks > 24) break;
                 any = true;
                 if (lawman) lawmen.Add(h);
             }
@@ -170,7 +170,16 @@ namespace RDR2Coop.Mod
                 return;
             }
             int bounty = LAW.GET_BOUNTY(PLAYER.PLAYER_ID());
-            LAW._REPORT_CRIME(PLAYER.PLAYER_ID(), crime, 0, 0, true);   // as Rockstar's scripts do: the game's own bounty, where we are
+            int player = PLAYER.PLAYER_ID();
+            LAW._REPORT_CRIME(player, crime, 0, 0, true);   // as Rockstar's scripts do: the game's own bounty, where we are
+            int score = 0;
+            try { score = LAW.GET_WANTED_SCORE(player); } catch (Exception) { }
+            if (score <= 0)
+            {
+                int floor = crime == LawRules.MurderLaw || crime == LawRules.AssaultLaw ? 80 : 50;
+                try { LAW.SET_WANTED_SCORE(player, floor); } catch (Exception) { }
+                CoopScript.Log($"law: wanted score was clear after the report, set to {floor}");
+            }
             CoopScript.Log($"law: {who}'s world saw us {LawRules.Name(crime)}: reported to our game (bounty before {bounty})");
             Say($"Co-op: you were seen {LawRules.Name(crime)} in {who}'s world: the bounty is yours");
         }
@@ -230,7 +239,6 @@ namespace RDR2Coop.Mod
                         if (rel <= 1 || rel == 5) continue;
                     }
                     if (++looks > 24) break;
-                    if (!ENTITY.HAS_ENTITY_CLEAR_LOS_TO_ENTITY(h, who.Handle, 17)) continue;
                     if (lawman)
                     {
                         if (PED.IS_PED_IN_COMBAT(h, who.Handle)) continue;

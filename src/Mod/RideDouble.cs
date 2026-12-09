@@ -35,6 +35,8 @@ namespace RDR2Coop.Mod
         readonly Dictionary<byte, long> _leaving = new Dictionary<byte, long>();
         // Horse handle to the stand-in sitting behind its rider, so deleting that horse takes them off first.
         static readonly Dictionary<int, int> _passenger = new Dictionary<int, int>();
+        static uint _rearGun;
+        static int _lassoSince;
 
         public bool OnKey(Keys k)
         {
@@ -88,6 +90,14 @@ namespace RDR2Coop.Mod
                 go |= PAD.IS_DISABLED_CONTROL_JUST_PRESSED(0, MountKey);
             }
             if (!go || !Peds.Exists(_nearHorse) || Quiet()) return;   // (gone since the last look: the next one finds out)
+            HorseDup.Arm(_nearHorse, now);
+            try
+            {
+                int saddle = PLAYER._GET_SADDLE_HORSE_FOR_PLAYER(PLAYER.PLAYER_ID());
+                if (saddle != 0 && saddle != _nearHorse) HorseDup.Arm(saddle, now);
+            }
+            catch (Exception) { }
+            HorseDup.Tick(now);
             TASK.TASK_MOUNT_ANIMAL(me, _nearHorse, 3000, Seat, 1.5f, 1, 0, 0);
             With = _near; _horse = _nearHorse; _near = 0; _withName = Clean(link.NameOf(With));
             PED.SET_PED_CAN_BE_KNOCKED_OFF_VEHICLE(me, 1);   // never: at a canter the game threw the passenger off its partner's stand-in's horse (tested 30 Oct)
@@ -328,6 +338,7 @@ namespace RDR2Coop.Mod
                 if (me != 0) PED.SET_PED_CONFIG_FLAG(me, 307, false);
             }
             With = 0; _horse = 0; _near = 0; _offAt = 0; _unseatedSince = 0; _leftAt = 0; _mapOpen = false;
+            _rearGun = 0; _lassoSince = 0;
             _carried.Clear(); _boarding.Clear(); _leaving.Clear(); _passenger.Clear();
         }
 
@@ -349,10 +360,33 @@ namespace RDR2Coop.Mod
             INVENTORY._INVENTORY_ENABLE_ITEM(inv, LassoThrow.Reinforced);
             uint unarmed = MISC.GET_HASH_KEY("WEAPON_UNARMED");
             uint held = Peds.CurrentWeapon(me);
-            if ((held == 0 || held == unarmed || held == LassoThrow.Lasso)
-                && PAD.IS_CONTROL_PRESSED(0, LassoThrow.HorseAimControl)
-                && WEAPON.HAS_PED_GOT_WEAPON(me, LassoThrow.Lasso, 0, false))
-                WEAPON.SET_CURRENT_PED_WEAPON(me, LassoThrow.Lasso, true, 0, false, false);
+            bool gun = held != 0 && held != unarmed && !LassoThrow.IsLasso(held);
+            if (gun) { _rearGun = held; _lassoSince = 0; }
+            bool aim = PAD.IS_CONTROL_PRESSED(0, LassoThrow.HorseAimControl)
+                || PAD.IS_DISABLED_CONTROL_PRESSED(0, LassoThrow.HorseAimControl);
+            bool shoot = false;
+            try { shoot = PED.IS_PED_SHOOTING(me); } catch (Exception) { }
+            // A lasso held for a moment is the one they picked from the wheel.
+            // Aim or a shot with a gun already out puts that gun back.
+            if (LassoThrow.IsLasso(held))
+            {
+                if (_lassoSince == 0) _lassoSince = Environment.TickCount;
+                if ((aim || shoot) && _rearGun != 0 && unchecked(Environment.TickCount - _lassoSince) < 400
+                    && WEAPON.HAS_PED_GOT_WEAPON(me, _rearGun, 0, false))
+                {
+                    Peds.StowCoil(me);
+                    WEAPON.REMOVE_WEAPON_FROM_PED(me, held, true, 0);
+                    WEAPON.SET_CURRENT_PED_WEAPON(me, _rearGun, true, 0, false, false);
+                    _lassoSince = 0;
+                }
+                return;
+            }
+            if ((held == 0 || held == unarmed) && (aim || shoot) && _rearGun != 0
+                && WEAPON.HAS_PED_GOT_WEAPON(me, _rearGun, 0, false))
+            {
+                Peds.StowCoil(me);
+                WEAPON.SET_CURRENT_PED_WEAPON(me, _rearGun, true, 0, false, false);
+            }
         }
 
         void Off(int me, long now)

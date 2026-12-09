@@ -833,15 +833,35 @@ namespace RDR2Coop.Mod
             if (hit.Damage == Hit.Kill)
             {
                 if (meleeScene) Reactions.QueueKill(ped, inflictor);
-                else ENTITY.SET_ENTITY_HEALTH(ped, 0, inflictor);
+                else
+                {
+                    Fall(ped, 2500, 5000);
+                    ENTITY.SET_ENTITY_HEALTH(ped, 0, inflictor);
+                }
                 if (person) { Blood.Spray(ped, head, hit.Weapon, true); Blood.Pool(ped); }
             }
-            else if (person) Blood.Spray(ped, head, hit.Weapon, true);
+            else if (person)
+            {
+                if (!meleeScene && damage >= 40) Fall(ped, 800, 800);
+                Blood.Spray(ped, head, hit.Weapon, true);
+            }
             else if (fists && Peds.Exists(ped) && !ENTITY.IS_ENTITY_DEAD(ped) && Peds.Exists(inflictor))
             {
                 PED.SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(ped, false);
                 TASK.TASK_COMBAT_PED(ped, inflictor, 0, 16);
             }
+        }
+
+        static void Fall(int ped, int ms, int rag)
+        {
+            if (!Peds.Exists(ped)) return;
+            try
+            {
+                PED.SET_PED_CAN_RAGDOLL(ped, true);
+                PED.SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(ped, false);
+                PED.SET_PED_TO_RAGDOLL(ped, ms, rag, 0, false, false, null);
+            }
+            catch (System.Exception) { }
         }
 
         static uint _unarmed;
@@ -921,7 +941,9 @@ namespace RDR2Coop.Mod
                 if (Peds.Exists(who))
                 {
                     var at = Peds.Position(caught);
-                    if (who != Game.Player.Character.Handle && Peds.Position(who).DistanceTo(at) > 2.4f)
+                    bool seated = false;
+                    try { seated = PED.IS_PED_ON_MOUNT(who); } catch (System.Exception) { }
+                    if (!seated && who != Game.Player.Character.Handle && Peds.Position(who).DistanceTo(at) > 2.4f)
                         ENTITY.SET_ENTITY_COORDS(who, new RDR2.Math.Vector3(at.X + 1.2f, at.Y, at.Z), false, false, false, false);
                     Peds.DrawLasso(who, LassoThrow.Lasso);
                     PED.SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(who, false);
@@ -979,7 +1001,9 @@ namespace RDR2Coop.Mod
                 if (Peds.Exists(tier) && tier != me)
                 {
                     var at = Peds.Position(ped);
-                    if (Peds.Position(tier).DistanceTo(at) > 2.4f)
+                    bool seated = false;
+                    try { seated = PED.IS_PED_ON_MOUNT(tier); } catch (System.Exception) { }
+                    if (!seated && Peds.Position(tier).DistanceTo(at) > 2.4f)
                         ENTITY.SET_ENTITY_COORDS(tier, new RDR2.Math.Vector3(at.X + 1.2f, at.Y, at.Z), false, false, false, false);
                     Peds.DrawLasso(tier, LassoThrow.Lasso);
                     TASK.TASK_HOGTIEABLE(ped);

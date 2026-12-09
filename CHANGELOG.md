@@ -3,6 +3,14 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.25 - protocol 13
+
+- Aiming or shooting from the seat behind a partner keeps the gun in your hand. The lasso stays on the wheel for when you pick it, and a lasso or a hogtie from the saddle still lands on the other screen without pulling the stand-in off the horse.
+- The extra horse from getting on or off is hidden and removed the frame it appears.
+- A shot plays as a shot. The antagonize line was riding the aim button from the saddle, and a shot with nobody under the sights was saying the same curse.
+- A witnessed crime uses who is standing nearby. The sight check in that path ran through the shootout that closed the guest. A lawman who was the victim counts, and a report that left the wanted score clear sets one so the lawmen have a score to answer.
+- A hit that drops someone puts the body on the ground on both screens, and a solid shot stumbles them.
+
 ## 0.9.1-beta.24 - protocol 13
 
 - Joining the host's story is one spawn. The screen stays black while the game's own spawn walks through its points, and you are set down beside the host once, then the screen comes back. The earlier hops, one at the moment of connecting and another after the spawn had dropped you hundreds of metres away, stay off.

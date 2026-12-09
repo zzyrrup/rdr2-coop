@@ -1,6 +1,5 @@
-// Getting off a script horse (the stand-in's, or a partner's while riding double) makes the
-// game spawn a second horse of the same breed beside it. The one they were on stays.
-// Anything of that breed that was not already there is the extra, and it goes.
+// Getting on or off a script horse makes the game spawn a second horse of the same breed
+// beside it. The one they are on stays. The extra is hidden and removed the frame it is seen.
 using System.Collections.Generic;
 using RDR2;
 using RDR2.Math;
@@ -23,7 +22,11 @@ namespace RDR2Coop.Mod
             public bool Said;
             public int Active;
             public Vector3 ActiveAt;
+            public float Range;
         }
+
+        static bool _wasOn;
+        static int _wasMount;
 
         static readonly List<Watch> _open = new List<Watch>();
 
@@ -55,8 +58,46 @@ namespace RDR2Coop.Mod
             });
         }
 
+        // The frame they get on, the extra is often already beside the horse.
+        // Only that horse, the one they left, and their saddle horse stay.
+        static void WatchPlayer(long now)
+        {
+            int me = 0;
+            try { me = PLAYER.PLAYER_PED_ID(); } catch (System.Exception) { return; }
+            if (me == 0) return;
+            bool on = false;
+            int mount = 0;
+            try
+            {
+                on = PED.IS_PED_ON_MOUNT(me);
+                if (on) mount = PED.GET_MOUNT(me);
+            }
+            catch (System.Exception) { on = false; }
+            if (on && mount != 0 && (!_wasOn || mount != _wasMount))
+            {
+                int left = _wasMount;
+                Arm(mount, now);
+                if (_open.Count > 0)
+                {
+                    var w = _open[_open.Count - 1];
+                    if (w.Horse == mount)
+                    {
+                        var keep = new HashSet<int> { mount };
+                        if (left != 0) keep.Add(left);
+                        if (w.Active != 0) keep.Add(w.Active);
+                        w.Known = keep;
+                        w.Range = 6f;
+                        _open[_open.Count - 1] = w;
+                    }
+                }
+            }
+            _wasOn = on;
+            _wasMount = mount;
+        }
+
         public static void Tick(long now)
         {
+            WatchPlayer(now);
             if (_open.Count == 0) return;
             // A cutscene settle stays quiet. A mission hold does not: the extra
             // horse from a dismount was surviving the whole fight.
@@ -72,7 +113,8 @@ namespace RDR2Coop.Mod
                 var w = _open[i];
                 if (now > w.Until || w.Model == 0) { _open.RemoveAt(i); continue; }
                 var origin = Peds.Exists(w.Horse) ? Peds.Position(w.Horse) : w.At;
-                foreach (int h in EntityScan.Peds(new[] { origin }, Near))
+                float reach = w.Range > 0f ? w.Range : Near;
+                foreach (int h in EntityScan.Peds(new[] { origin }, reach))
                 {
                     if (w.Known.Contains(h) || h == w.Horse) continue;
                     if (!Peds.Exists(h) || PED.IS_PED_A_PLAYER(h)) continue;
@@ -96,19 +138,28 @@ namespace RDR2Coop.Mod
                     if (ENTITY.GET_ENTITY_MODEL(h) != w.Model) continue;
                     if (Peds.Ours.Contains(h) || WaitingHorses.IsWaiting(h)) continue;
                     if (PED._GET_VEHICLE_DRAFT_HORSE_IS_ATTACHED_TO(h) != 0) continue;
-                    if (ENTITY.IS_ENTITY_A_MISSION_ENTITY(h)) continue;
+                    int saddle = 0;
+                    try { saddle = PLAYER._GET_SADDLE_HORSE_FOR_PLAYER(PLAYER.PLAYER_ID()); }
+                    catch (System.Exception) { saddle = 0; }
+                    if (h == saddle && h == w.Active) continue;
                     int rider = 0;
                     try { rider = PED._GET_RIDER_OF_MOUNT(h, false); }
                     catch (System.Exception) { rider = 0; }
-                    if (rider == me) continue;
+                    if (rider == me || rider == riding) continue;
                     if (rider != 0 && !Peds.Ours.Contains(rider)) continue;
+                    float beside = Peds.Position(h).DistanceTo(origin);
+                    if (ENTITY.IS_ENTITY_A_MISSION_ENTITY(h) && beside > 6f) continue;
                     if (rider != 0) PED._REMOVE_PED_FROM_MOUNT(rider, true, false);
+                    var under = Peds.Position(h);
+                    ENTITY.SET_ENTITY_VISIBLE(h, false);
+                    ENTITY.SET_ENTITY_ALPHA(h, 0, false);
+                    ENTITY.SET_ENTITY_COORDS(h, under.X, under.Y, under.Z - 40f, false, false, false, false);
                     Peds.Delete(h);
                     w.Known.Add(h);
                     if (!w.Said)
                     {
                         w.Said = true;
-                        CoopScript.Log("horse: removed the extra one from getting off");
+                        CoopScript.Log("horse: removed the extra one");
                     }
                     _open[i] = w;
                 }
