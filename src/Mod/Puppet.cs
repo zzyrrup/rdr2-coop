@@ -510,6 +510,7 @@ namespace RDR2Coop.Mod
             if (ShowStudy(s)) return;
             if (ShowPat()) return;
             if (ShowPlant()) return;
+            if (ShowRise()) return;
             if (ShowYield(true)) return;
             ShowStance(true, now);
             ShowSpook(now);
@@ -1240,6 +1241,26 @@ namespace RDR2Coop.Mod
 
         bool _patting;
         bool _planting;
+        bool _rising;
+
+        // Getting up after a fall. The walk waits. The get-up is the one the ragdoll already started.
+        bool ShowRise()
+        {
+            if (!RiseHeard.On(Who) || MissionProbe.InMissionScene || DragQuiet())
+            {
+                _rising = false;
+                return false;
+            }
+            if (_rising) return true;
+            _rising = true;
+            try
+            {
+                if (!TASK.IS_PED_GETTING_UP(_ped) && !PED.IS_PED_RAGDOLL(_ped))
+                    TASK.CLEAR_PED_TASKS(_ped, false, false);
+            }
+            catch (System.Exception) { }
+            return true;
+        }
 
         bool ShowPlant()
         {

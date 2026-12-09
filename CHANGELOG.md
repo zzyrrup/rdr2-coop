@@ -3,6 +3,10 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.90 - protocol 13
+
+- Getting up after a fall holds the stand-in so the walk does not cut the get-up. A dead partner and a rider stay on their own paths. A scene leaves them to the scene.
+
 ## 0.9.1-beta.89 - protocol 13
 
 - A bow drawn to shoot is an aim, the same as a lock, a free aim, or a gun raised from cover. The aim pose already raises the weapon.

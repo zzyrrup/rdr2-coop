@@ -90,6 +90,7 @@ namespace RDR2Coop.Mod
             WatchBuck(link, ped, now);
             WatchKnock(link, ped, now);
             WatchStyle(link, ped, now);
+            WatchRise(link, ped, now);
             WatchChest(link, ped, now);
             WatchKings(link, ped, now);
             if (link == null || _wrestleUntil == 0 || MissionProbe.StoryMission) return;
@@ -1281,6 +1282,26 @@ namespace RDR2Coop.Mod
             if (style == 0 || style == _style) return;
             _style = style;
             link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, BrawlStyle.Line(style));
+        }
+
+        static long _riseMs;
+        static bool _rising;
+
+        static void WatchRise(ServerLink link, int ped, long now)
+        {
+            if (link == null || ped == 0 || now - _riseMs < 300) return;
+            _riseMs = now;
+            if (MissionProbe.InMissionScene || MissionProbe.EntityHold || MissionProbe.HostQuiet
+                || MissionProbe.ReleaseTick) return;
+            bool on = false;
+            try
+            {
+                on = GettingUp.Rising(TASK.IS_PED_GETTING_UP(ped), ENTITY.IS_ENTITY_DEAD(ped), PED.IS_PED_ON_MOUNT(ped));
+            }
+            catch (Exception) { return; }
+            if (on == _rising) return;
+            _rising = on;
+            link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, GettingUp.Line(on));
         }
 
         static void WatchHorse(ServerLink link)
