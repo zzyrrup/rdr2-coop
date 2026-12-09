@@ -532,6 +532,7 @@ namespace RDR2Coop.Mod
             // started, else their aim, else plain following. Skipping stance and aim meanwhile is safe: both reset after a pause.
             if (now < _upperUntil) return;   // smoke or guitar: that upper-body task stays, and they are not steered
             if (Visuals.Emotes && Emotes.Play(_ped, s, now, _act)) { _lastTaskMs = 0; return; }   // sitting, leaning...: not steered meanwhile
+            if (ShowUse()) return;
             if (_stance.Show(_ped, s, now)) { _lastTaskMs = now; _standing = false; }   // a move plays: Steer only snaps it if it falls far behind
             else if (_aim.OnFoot(_ped, s, now, ref _lastTaskMs)) return;   // aiming: its order walks it (a move that started plays out first)
             if (ShowLead(now)) { _lastTaskMs = 0; _standing = false; return; }
@@ -1294,6 +1295,21 @@ namespace RDR2Coop.Mod
 
         bool _patting;
         bool _planting;
+        bool _using;
+
+        // Using an item. A drink or a bite already played above. This only stops the walk.
+        bool ShowUse()
+        {
+            if (!UseHeard.On(Who) || MissionProbe.InMissionScene || DragQuiet() || MissionProbe.WeaponQuiet)
+            {
+                _using = false;
+                return false;
+            }
+            if (_using) return true;
+            _using = true;
+            try { TASK.CLEAR_PED_TASKS(_ped, false, false); } catch (System.Exception) { }
+            return true;
+        }
         bool _rising;
 
         // Getting up after a fall. The walk waits. The get-up is the one the ragdoll already started.

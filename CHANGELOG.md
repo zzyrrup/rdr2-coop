@@ -3,6 +3,10 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.97 - protocol 13
+
+- Using an item on foot holds the stand-in so the walk does not cut it. A drink or a bite still plays its clip. The item task stays out. A dead partner, a rider, and a scene are left alone.
+
 ## 0.9.1-beta.96 - protocol 13
 
 - A horse's courage, agility, speed, and acceleration are the same ranks on the copy horse. Each rank stays 0 through 10. The copy is the horse already there. A story mission leaves it alone.

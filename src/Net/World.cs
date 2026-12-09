@@ -1058,6 +1058,35 @@ namespace RDR2Coop.Net
         }
     }
 
+    // Using an item on foot. The item task stays out. The stand-in holds still for it.
+    public static class ItemUse
+    {
+        public static bool Using(bool interaction, bool dead, bool mounted) => interaction && !dead && !mounted;
+
+        public static string Line(bool on) => on ? "use" : "use 0";
+
+        public static bool Read(string text, out bool on)
+        {
+            on = text == "use";
+            return on || text == "use 0";
+        }
+    }
+
+    public static class UseHeard
+    {
+        static byte _who;
+        static bool _on;
+
+        public static void Hear(byte who, bool on)
+        {
+            if (who == 0) return;
+            _who = who;
+            _on = on;
+        }
+
+        public static bool On(byte who) => who != 0 && who == _who && _on;
+    }
+
     // The gun is in the holster. Aiming has it back in the hand.
     public static class Holstered
     {

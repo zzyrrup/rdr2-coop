@@ -88,6 +88,7 @@ namespace RDR2Coop.Mod
             WatchWild(link, ped, now);
             WatchBond(link, ped, now);
             WatchPace(link, ped, now);
+            WatchUse(link, ped, now);
             WatchSheath(link, ped, now);
             WatchPlant(link, ped, now);
             WatchBuck(link, ped, now);
@@ -1269,6 +1270,26 @@ namespace RDR2Coop.Mod
             _paceS = speed;
             _paceX = accel;
             link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, HorsePace.Line(courage, agility, speed, accel));
+        }
+
+        static long _useMs;
+        static bool _using;
+
+        static void WatchUse(ServerLink link, int ped, long now)
+        {
+            if (link == null || ped == 0 || now - _useMs < 300) return;
+            _useMs = now;
+            if (MissionProbe.InMissionScene || MissionProbe.EntityHold || MissionProbe.HostQuiet
+                || MissionProbe.ReleaseTick || MissionProbe.WeaponQuiet) return;
+            bool on = false;
+            try
+            {
+                on = ItemUse.Using(TASK.IS_PED_RUNNING_TASK_ITEM_INTERACTION(ped), ENTITY.IS_ENTITY_DEAD(ped), PED.IS_PED_ON_MOUNT(ped));
+            }
+            catch (Exception) { return; }
+            if (on == _using) return;
+            _using = on;
+            link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, ItemUse.Line(on));
         }
 
         static long _sheathMs;
