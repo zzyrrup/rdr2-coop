@@ -453,6 +453,9 @@ namespace RDR2Coop.Net
         public static bool In(PoseFlags pose) =>
             (pose & (PoseFlags.Swimming | PoseFlags.Diving)) != 0;
 
+        // Under the surface is a swim even when the surface stroke is not set.
+        public static bool StrokePose(bool swimming, bool underwater) => swimming || underwater;
+
         public static float Stroke(bool horse, float speed)
         {
             if (float.IsNaN(speed) || speed < 0f) speed = 0f;
@@ -832,6 +835,35 @@ namespace RDR2Coop.Net
     }
 
     public static class FatalHeard
+    {
+        static byte _who;
+        static bool _on;
+
+        public static void Hear(byte who, bool on)
+        {
+            if (who == 0) return;
+            _who = who;
+            _on = on;
+        }
+
+        public static bool On(byte who) => who != 0 && who == _who && _on;
+    }
+
+    // Pulled off a horse. A voluntary get-off is the dismount the packet already sends.
+    public static class HorseJack
+    {
+        public static bool Off(bool jacked, bool mounted) => jacked && mounted;
+
+        public static string Line(bool on) => on ? "jacked" : "jacked 0";
+
+        public static bool Read(string text, out bool on)
+        {
+            on = text == "jacked";
+            return on || text == "jacked 0";
+        }
+    }
+
+    public static class JackHeard
     {
         static byte _who;
         static bool _on;

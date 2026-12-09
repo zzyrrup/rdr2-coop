@@ -3,6 +3,11 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.83 - protocol 13
+
+- Swimming under the surface is the swim pose, so the stand-in enters the water instead of running over it.
+- Being pulled off a horse takes the stand-in off the copy horse and drops them. A scene and a hold leave the mount alone. Throw-rider actions stay off.
+
 ## 0.9.1-beta.82 - protocol 13
 
 - A gun raised from cover is an aim, the same as a lock or a free aim. The stand-in already raises the gun for that pose.

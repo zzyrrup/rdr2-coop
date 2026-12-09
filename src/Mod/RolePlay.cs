@@ -83,6 +83,7 @@ namespace RDR2Coop.Mod
             WatchPat(link, ped, now);
             WatchGrip(link, ped, now);
             WatchFatal(link, ped, now);
+            WatchJack(link, ped, now);
             WatchChest(link, ped, now);
             WatchKings(link, ped, now);
             if (link == null || _wrestleUntil == 0 || MissionProbe.StoryMission) return;
@@ -1126,6 +1127,23 @@ namespace RDR2Coop.Mod
             if (on == _fatal) return;
             _fatal = on;
             link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, FatalFall.Line(on));
+        }
+
+        static long _jackMs;
+        static bool _jacked;
+
+        static void WatchJack(ServerLink link, int ped, long now)
+        {
+            if (link == null || ped == 0 || now - _jackMs < 300) return;
+            _jackMs = now;
+            if (MissionProbe.InMissionScene || Cutscenes.Playing || MissionProbe.EntityHold
+                || MissionProbe.HostQuiet || MissionProbe.ReleaseTick) return;
+            bool on = false;
+            try { on = HorseJack.Off(PED.IS_PED_BEING_JACKED(ped), PED.IS_PED_ON_MOUNT(ped)); }
+            catch (Exception) { return; }
+            if (on == _jacked) return;
+            _jacked = on;
+            link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, HorseJack.Line(on));
         }
 
         static void WatchHorse(ServerLink link)

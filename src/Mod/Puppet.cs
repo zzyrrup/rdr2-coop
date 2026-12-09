@@ -468,6 +468,7 @@ namespace RDR2Coop.Mod
                 TASK.CLEAR_PED_TASKS_IMMEDIATELY(_ped, false, true);
                 _lastTaskMs = 0;
             }
+            if (ShowJack(now)) return;
             if (ShowFatal(s, now)) return;
             if (s.Mounted) { _offMs = 0; FollowMounted(s, now); return; }
             if (_offMs != 0 && now - _offMs < 2800)
@@ -1116,6 +1117,27 @@ namespace RDR2Coop.Mod
 
         uint _gripped;
         long _fatalMs;
+        bool _jackOff;
+
+        bool ShowJack(long now)
+        {
+            if (!JackHeard.On(Who) || MissionProbe.InMissionScene || MissionProbe.EntityHold
+                || MissionProbe.HostQuiet || MissionProbe.ReleaseTick || Cutscenes.Playing)
+            {
+                _jackOff = false;
+                return false;
+            }
+            if (_jackOff) return true;
+            _jackOff = true;
+            try
+            {
+                if (_horse != 0 && PED.IS_PED_ON_MOUNT(_ped))
+                    PED._REMOVE_PED_FROM_MOUNT(_ped, true, false);
+                PED.SET_PED_TO_RAGDOLL(_ped, 8000, 8000, 0, false, false, null);
+            }
+            catch (System.Exception) { }
+            return true;
+        }
 
         bool ShowFatal(PlayerState s, long now)
         {
