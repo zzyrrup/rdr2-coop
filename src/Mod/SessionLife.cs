@@ -71,6 +71,7 @@ namespace RDR2Coop.Mod
             Hideout(link, ped, pos, now);
             HourRoad(link, ped, pos, now);
             ShareCores(link, ped, now);
+            ClaimFish(link, pos);
             if (now - _eyeMs < 2500) return;
             _eyeMs = now;
             if (!PLAYER._IS_SECONDARY_SPECIAL_ABILITY_ACTIVE(PLAYER.PLAYER_ID())) return;
@@ -122,6 +123,15 @@ namespace RDR2Coop.Mod
             }
             if (text == "surrender") { CoopScript.Say("Co-op: your partner surrendered."); return true; }
             if (text == "pay") { CoopScript.Say("Co-op: your partner paid off their bounty."); return true; }
+            if (text != null && text.StartsWith("fish "))
+            {
+                if (SpotOf(text, out Vector3 water))
+                {
+                    SessionBoard.Take(_claims, SessionBoard.Cell(water.X, water.Y, water.Z));
+                    CoopScript.Say("Co-op: that water is already fished.");
+                }
+                return true;
+            }
             if (text != null && text.StartsWith("event "))
             {
                 if (!SpotOf(text, out Vector3 spot)) return false;
@@ -399,6 +409,24 @@ namespace RDR2Coop.Mod
         {
             if (!SpotOf(text, out Vector3 at)) return;
             _hides[SessionBoard.Cell(at.X, at.Y, at.Z)] = now;
+        }
+
+        static uint _fish;
+
+        static void ClaimFish(ServerLink link, Vector3 pos)
+        {
+            uint model = Carrying.HeldModel;
+            if (!Fish.Is(model)) { if (model == 0) _fish = 0; return; }
+            if (model == _fish) return;
+            _fish = model;
+            long cell = SessionBoard.Cell(pos.X, pos.Y, pos.Z);
+            if (!SessionBoard.Take(_claims, cell))
+            {
+                CoopScript.Say("Co-op: that water is already fished.");
+                return;
+            }
+            link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, Spot("fish", pos));
+            CoopScript.Log("fish: this spot is taken");
         }
 
         static long _coreMs = -20000;

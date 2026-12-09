@@ -2261,6 +2261,7 @@ static class NetTests
         Check(SessionBoard.HideoutHot(1000, 1000 + SessionBoard.HideoutMs - 1) && !SessionBoard.HideoutHot(1000, 1000 + SessionBoard.HideoutMs), "a hideout stays clear for 20 minutes");
         Check(SessionBoard.Share(1000, 2) == 500 && SessionBoard.Share(1000, 1) == 1000 && SessionBoard.Share(-5, 2) == 0, "a take splits, a solo keeps it");
         Check(SessionBoard.Star(0) == "poor" && SessionBoard.Star(1) == "good" && SessionBoard.Star(2) == "perfect" && SessionBoard.StarOf("perfect") == 2 && SessionBoard.StarOf("nope") == 0, "a pelt keeps its stars");
+        Check(Fish.Is(LawRules.Joaat("A_C_FISHBLUEGIL_01_MS")) && Fish.Is(LawRules.Joaat("A_C_FISHLAKESTURGEON_01_LG")) && !Fish.Is(0) && !Fish.Is(LawRules.Joaat("A_C_DEER_01")), "a fish model is a catch, a deer is not");
     }
 
     static void EmoteWant()

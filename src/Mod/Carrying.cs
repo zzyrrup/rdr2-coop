@@ -24,6 +24,7 @@ namespace RDR2Coop.Mod
         // ---- what we carry, for the partners ----
         static long _readMs;
         static uint _what;
+        public static uint HeldModel => _what;
         static byte _where;
         static bool _broken;
         static readonly List<int> _mine = new List<int>();   // the real things we carry
