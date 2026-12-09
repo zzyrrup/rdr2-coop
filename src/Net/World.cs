@@ -512,10 +512,13 @@ namespace RDR2Coop.Net
     {
         public const int ByPerson = 5;
         public const int OnHorse = 7;
+        public const int BeingCut = 10;
 
         public static bool OnShoulder(int state) => state == ByPerson;
 
         public static bool StowedOnHorse(int state) => state == OnHorse;
+
+        public static bool Cutting(int state) => state == BeingCut;
 
         public static string Line(bool on) => on ? "shoulder" : "shoulder 0";
 
@@ -539,6 +542,59 @@ namespace RDR2Coop.Net
         }
 
         public static bool On(byte who) => who != 0 && who == _who && _on;
+    }
+
+    // The combat-ready walk. Action mode counts. First person counts only with a weapon out.
+    public static class StanceWalk
+    {
+        public static bool Ready(bool actionMode, bool firstPerson, bool armed) =>
+            actionMode || (firstPerson && armed);
+
+        public static string Line(bool on) => on ? "stance" : "stance 0";
+
+        public static bool Read(string text, out bool on)
+        {
+            on = text == "stance";
+            return on || text == "stance 0";
+        }
+    }
+
+    public static class StanceHeard
+    {
+        static byte _who;
+        static bool _on;
+
+        public static void Hear(byte who, bool on)
+        {
+            if (who == 0) return;
+            _who = who;
+            _on = on;
+        }
+
+        public static bool On(byte who) => who != 0 && who == _who && _on;
+    }
+
+    public static class CutHeard
+    {
+        static byte _who;
+        static bool _on;
+
+        public static void Hear(byte who, bool on)
+        {
+            if (who == 0) return;
+            _who = who;
+            _on = on;
+        }
+
+        public static bool On(byte who) => who != 0 && who == _who && _on;
+
+        public static string Line(bool on) => on ? "free" : "free 0";
+
+        public static bool Read(string text, out bool on)
+        {
+            on = text == "free";
+            return on || text == "free 0";
+        }
     }
 
     public static class TeamHeard

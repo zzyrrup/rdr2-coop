@@ -74,6 +74,8 @@ namespace RDR2Coop.Mod
             WatchHop(link, ped, now);
             WatchTeam(link, ped, now);
             WatchShoulder(link, ped, now);
+            WatchStance(link, ped, now);
+            WatchCut(link, ped, now);
             WatchChest(link, ped, now);
             WatchKings(link, ped, now);
             if (link == null || _wrestleUntil == 0 || MissionProbe.StoryMission) return;
@@ -874,6 +876,58 @@ namespace RDR2Coop.Mod
             if (on == _shoulderOn) return;
             _shoulderOn = on;
             link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, ShoulderCarry.Line(on));
+        }
+
+        static long _stanceMs;
+        static bool _stanceOn;
+        static uint _unarmed;
+
+        static void WatchStance(ServerLink link, int ped, long now)
+        {
+            if (link == null || ped == 0 || now - _stanceMs < 1000) return;
+            _stanceMs = now;
+            if (MissionProbe.StoryMission || MissionProbe.InMissionScene || MissionProbe.EntityHold
+                || MissionProbe.HostQuiet || MissionProbe.ReleaseTick) return;
+            bool on = false;
+            try
+            {
+                if (_unarmed == 0) _unarmed = MISC.GET_HASH_KEY("WEAPON_UNARMED");
+                uint weapon = Peds.CurrentWeapon(ped);
+                bool armed = weapon != 0 && weapon != _unarmed;
+                bool action = PED.IS_PED_USING_ACTION_MODE(ped);
+                bool first = CAM._IS_IN_FULL_FIRST_PERSON_MODE();
+                on = StanceWalk.Ready(action, first, armed);
+            }
+            catch (Exception) { return; }
+            if (on == _stanceOn) return;
+            _stanceOn = on;
+            link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, StanceWalk.Line(on));
+        }
+
+        static long _cutMs;
+        static bool _cutting;
+
+        static void WatchCut(ServerLink link, int ped, long now)
+        {
+            if (link == null || ped == 0 || now - _cutMs < 1000) return;
+            _cutMs = now;
+            if (MissionProbe.StoryMission || MissionProbe.InMissionScene || MissionProbe.EntityHold
+                || MissionProbe.HostQuiet || MissionProbe.ReleaseTick) return;
+            bool cutting = false;
+            try
+            {
+                int seen = 0;
+                foreach (int h in EntityScan.Peds(new[] { Peds.Position(ped) }, 2.5f))
+                {
+                    if (++seen > 8) break;
+                    if (h == ped || !Peds.Exists(h) || ENTITY.IS_ENTITY_DEAD(h) || !PED.IS_PED_HUMAN(h)) continue;
+                    if (ShoulderCarry.Cutting(ENTITY.GET_CARRIABLE_ENTITY_STATE(h))) { cutting = true; break; }
+                }
+            }
+            catch (Exception) { return; }
+            if (cutting == _cutting) return;
+            _cutting = cutting;
+            link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, CutHeard.Line(cutting));
         }
 
         static void WatchHorse(ServerLink link)

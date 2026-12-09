@@ -464,11 +464,13 @@ namespace RDR2Coop.Mod
                 Dismount(true, now);   // the get-off, on this screen
                 if (_dismounting || (_offMs != 0 && now - _offMs < 2800)) return;
             }
+            ShowStance(true, now);
             ShowSpook(now);
             ShowCalm(now);
             ShowFeed(now);
             if ((s.Pose & PoseFlags.Skinning) != 0 && ShowSkin(s, now)) return;
             if (ShowShoulder(s, now)) return;
+            if (ShowCut(s, now)) return;
             if ((s.Pose & PoseFlags.Dragging) != 0)
             {
                 if (Drag(s, now)) return;
@@ -1071,8 +1073,46 @@ namespace RDR2Coop.Mod
                 catch (System.Exception) { }
         }
 
+        bool _stanceOn;
+        bool _cutOn;
+        long _cutMs;
+
+        void ShowStance(bool onFoot, long now)
+        {
+            if (MissionProbe.StoryMission || DragQuiet())
+            {
+                if (!_stanceOn) return;
+                _stanceOn = false;
+                try { PED.SET_PED_USING_ACTION_MODE(_ped, false, -1, ""); } catch (System.Exception) { }
+                return;
+            }
+            bool on = onFoot && now >= _upperUntil && StanceHeard.On(Who);
+            if (on == _stanceOn) return;
+            _stanceOn = on;
+            try { PED.SET_PED_USING_ACTION_MODE(_ped, on, -1, on ? "DEFAULT_ACTION" : ""); }
+            catch (System.Exception) { }
+        }
+
+        bool ShowCut(PlayerState s, long now)
+        {
+            if (!CutHeard.On(Who) || MissionProbe.StoryMission || DragQuiet())
+            {
+                _cutOn = false;
+                return false;
+            }
+            int victim = ShoulderVictim(s);
+            if (victim == 0) return false;
+            if (_cutOn && now - _cutMs < 1500) return true;
+            try { TASK._TASK_CUT_FREE_HOGTIED_TARGET_PED(_ped, victim); }
+            catch (System.Exception) { return false; }
+            _cutOn = true;
+            _cutMs = now;
+            return true;
+        }
+
         void FollowMounted(PlayerState s, long now)
         {
+            ShowStance(false, now);
             bool hold = MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet || MissionProbe.InMissionScene;
             if (s.MountModel == 0)
             {
