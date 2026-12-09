@@ -597,6 +597,7 @@ namespace RDR2Coop.Mod
                 m.AliveReadings++;
                 if (Corpse.StaysDown(m.AliveReadings, false)) return;
                 if (m.KillSentMs != 0 && now - m.KillSentMs < 8000) return;
+                if (m.KillSentMs != 0 && !Corpse.Walks(e.Velocity.Length)) return;
                 m.SeenDead = false;
                 m.KillSentMs = 0;
                 m.KillPending = false;

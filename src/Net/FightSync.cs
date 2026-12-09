@@ -52,6 +52,11 @@ namespace RDR2Coop.Net
 
         public static bool StaysDown(int aliveReadings, bool releaseTick) =>
             releaseTick || aliveReadings < ClearReadings;
+
+        // A kill this screen sent stays a body until the owner has them moving.
+        public const float WalkSpeed = 0.4f;
+
+        public static bool Walks(float speed) => !float.IsNaN(speed) && speed >= WalkSpeed;
     }
 
     public static class HitReact

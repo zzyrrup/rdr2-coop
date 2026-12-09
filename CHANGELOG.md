@@ -3,6 +3,10 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.60 - protocol 13
+
+- A kill this screen sent stays a body until the owner has that person walking. Two alive packets of someone standing still do not stand the copy up. A death only this screen invented still clears after two alive readings.
+
 ## 0.9.1-beta.59 - protocol 13
 
 - A partner who is swimming or diving, on foot or on the horse, is moved with a task that can enter the water. A hold still uses the ordinary steer.
