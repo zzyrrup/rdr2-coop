@@ -77,6 +77,7 @@ namespace RDR2Coop.Mod
             WatchStance(link, ped, now);
             WatchCut(link, ped, now);
             WatchYield(link, ped, now);
+            WatchGraze(link, ped, now);
             WatchChest(link, ped, now);
             WatchKings(link, ped, now);
             if (link == null || _wrestleUntil == 0 || MissionProbe.StoryMission) return;
@@ -963,6 +964,40 @@ namespace RDR2Coop.Mod
                 _pulledOn = pulled;
                 link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, BodyYield.DragLine(pulled));
             }
+        }
+
+        static long _grazeMs;
+        static uint _grazeHash;
+        static bool _grazeSent;
+
+        static void WatchGraze(ServerLink link, int ped, long now)
+        {
+            if (link == null || ped == 0 || now - _grazeMs < 1000) return;
+            _grazeMs = now;
+            if (MissionProbe.StoryMission || MissionProbe.InMissionScene || MissionProbe.EntityHold
+                || MissionProbe.HostQuiet || MissionProbe.ReleaseTick) return;
+            uint hash = 0;
+            try
+            {
+                bool leading = TASK._IS_PED_LEADING_HORSE(ped);
+                bool mounted = PED.IS_PED_ON_MOUNT(ped);
+                int horse = 0;
+                if (!leading && !mounted)
+                {
+                    horse = PLAYER._GET_ACTIVE_HORSE_FOR_PLAYER(PLAYER.PLAYER_ID());
+                    if (horse == 0) horse = PED._GET_LAST_MOUNT(ped);
+                }
+                if (horse != 0 && Peds.Exists(horse) && !ENTITY.IS_ENTITY_DEAD(horse))
+                {
+                    var action = OwnedWorld.ActionOf(horse, out uint scenario);
+                    hash = HorseGraze.Resting(action == EntityAction.Scenario, scenario, ENTITY.GET_ENTITY_SPEED(horse)) ? scenario : 0;
+                }
+            }
+            catch (Exception) { return; }
+            if (_grazeSent && hash == _grazeHash) return;
+            _grazeSent = true;
+            _grazeHash = hash;
+            link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, HorseGraze.Line(hash));
         }
 
         static void WatchHorse(ServerLink link)

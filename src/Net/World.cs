@@ -633,6 +633,38 @@ namespace RDR2Coop.Net
         }
     }
 
+    // A horse standing in a scenario. The hash is the one the owner's horse is already using. 0 clears it.
+    public static class HorseGraze
+    {
+        public static bool Resting(bool scenario, uint hash, float speed) =>
+            scenario && hash != 0 && !float.IsNaN(speed) && speed >= 0f && speed < 0.5f;
+
+        public static string Line(uint hash) =>
+            "graze " + hash.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+        public static bool Read(string text, out uint hash)
+        {
+            hash = 0;
+            if (string.IsNullOrEmpty(text) || !text.StartsWith("graze ")) return false;
+            return uint.TryParse(text.Substring(6), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out hash);
+        }
+    }
+
+    public static class GrazeHeard
+    {
+        static byte _who;
+        static uint _hash;
+
+        public static void Hear(byte who, uint hash)
+        {
+            if (who == 0) return;
+            _who = who;
+            _hash = hash;
+        }
+
+        public static uint Hash(byte who) => who != 0 && who == _who ? _hash : 0;
+    }
+
     public static class YieldHeard
     {
         const int HandsBit = 1, CowerBit = 2, DragBit = 4;

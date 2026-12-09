@@ -479,6 +479,7 @@ namespace RDR2Coop.Mod
                 Dismount(true, now);   // the get-off, on this screen
                 if (_dismounting || (_offMs != 0 && now - _offMs < 2800)) return;
             }
+            ShowGraze(now);
             if (ShowPulled(s, now)) return;
             if (ShowYield(true)) return;
             ShowStance(true, now);
@@ -1092,6 +1093,36 @@ namespace RDR2Coop.Mod
 
         int _yield;
         long _pullMs;
+        uint _grazed;
+        bool _grazeSet;
+
+        void ShowGraze(long now)
+        {
+            if (_horse == 0 || !Peds.Exists(_horse) || MissionProbe.StoryMission || DragQuiet()
+                || HorseLead.Live(Who, now) || HorseSpook.Live(Who, now) || HorseFeed.Live(Who, now))
+            {
+                if (!_grazeSet) return;
+                _grazeSet = false;
+                _grazed = 0;
+                try { TASK.CLEAR_PED_TASKS(_horse, false, false); } catch (System.Exception) { }
+                return;
+            }
+            uint hash = GrazeHeard.Hash(Who);
+            if (_grazeSet && hash == _grazed) return;
+            _grazed = hash;
+            _grazeSet = true;
+            if (hash == 0)
+            {
+                try { TASK.CLEAR_PED_TASKS(_horse, false, false); } catch (System.Exception) { }
+                return;
+            }
+            try
+            {
+                float heading = ENTITY.GET_ENTITY_HEADING(_horse);
+                TASK.TASK_START_SCENARIO_IN_PLACE_HASH(_horse, hash, 0, true, 0, heading, false);
+            }
+            catch (System.Exception) { }
+        }
 
         bool ShowPulled(PlayerState s, long now)
         {

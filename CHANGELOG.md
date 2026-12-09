@@ -3,6 +3,10 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.77 - protocol 13
+
+- A horse standing in a scenario plays that same scenario on the copy horse. A walk, a lead, or a spook leaves it. A story mission does not start it.
+
 ## 0.9.1-beta.76 - protocol 13
 
 - Hands up, a cower, or being dragged shows on the stand-in. A story mission leaves that pose alone.
