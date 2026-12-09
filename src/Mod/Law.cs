@@ -10,6 +10,7 @@
 // Story missions run their own law: nothing happens in them.
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using RDR2;
 using RDR2.Math;
@@ -36,7 +37,8 @@ namespace RDR2Coop.Mod
         readonly Dictionary<int, Victim> _victims = new Dictionary<int, Victim>();
         readonly LawGate _gate = new LawGate();
         IDictionary<byte, Puppet> _followers = new Dictionary<byte, Puppet>();
-        long _lastGuestHitMs = -60000, _lastOwnMs = -60000, _lastCheckMs, _lastRefusedMs = -60000, _lastHeldLogMs = -60000, _pursuitMs, _pursuitLogMs = -60000, _ownHeatUntil, _askMs = -20000, _rideMs, _watchMs;
+        long _lastGuestHitMs = -60000, _lastOwnMs = -60000, _lastCheckMs, _lastRefusedMs = -60000, _lastHeldLogMs = -60000, _pursuitMs, _pursuitLogMs = -60000, _ownHeatUntil, _askMs = -20000, _rideMs, _watchMs, _bountyMs = -20000;
+        int _bountyTold;
         bool _asking;
         readonly Dictionary<byte, List<int>> _after = new Dictionary<byte, List<int>>();
         bool _holding;
@@ -198,6 +200,14 @@ namespace RDR2Coop.Mod
             }
             int bounty = LAW.GET_BOUNTY(PLAYER.PLAYER_ID());
             int player = PLAYER.PLAYER_ID();
+            if (SessionLife.Masked)
+            {
+                try { LAW._REPORT_CRIME(player, crime, 0, 0, false); } catch (Exception) { }
+                SessionLife.RememberHeat(LawRules.Name(crime));
+                CoopScript.Log($"law: {who}'s world saw us {LawRules.Name(crime)} with the mask up: no face on the report");
+                Say("Co-op: the mask was up. The law has no face for it.");
+                return;
+            }
             LAW._REPORT_CRIME(player, crime, 0, 0, true);   // as Rockstar's scripts do: the game's own bounty, where we are
             int score = 0;
             try { score = LAW.GET_WANTED_SCORE(player); } catch (Exception) { }
@@ -218,7 +228,7 @@ namespace RDR2Coop.Mod
         // otherwise deletes them as soon as they spawn, which is why a wanted guest saw nobody.
         public static bool KeepingRiders { get; private set; }
 
-        public void WatchLocal(long now)
+        public void WatchLocal(ServerLink link, long now)
         {
             if (!Sync.Law) return;
             if (MissionProbe.EntityHold || MissionProbe.RestartHold || MissionProbe.HostQuiet
@@ -239,6 +249,23 @@ namespace RDR2Coop.Mod
             KeepingRiders = true;
             var me = Game.Player.Character;
             if (me == null || !me.Exists() || me.IsDead) return;
+            try
+            {
+                string place = LawRegions.Name(LAW._0x148E7AC8141C9E64(PLAYER.PLAYER_ID()));
+                if (place != null) SessionLife.RememberPlace(place);
+            }
+            catch (Exception) { }
+            if (link != null)
+            {
+                int bounty = 0;
+                try { bounty = LAW.GET_BOUNTY(PLAYER.PLAYER_ID()); } catch (Exception) { bounty = 0; }
+                if (bounty > 0 && bounty != _bountyTold && now - _bountyMs > 15000)
+                {
+                    _bountyTold = bounty;
+                    _bountyMs = now;
+                    link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, "bounty " + bounty.ToString(CultureInfo.InvariantCulture));
+                }
+            }
             AskRiders(score >= 80 ? LawRules.MurderLaw : LawRules.Murder, me.Position, now);
         }
 

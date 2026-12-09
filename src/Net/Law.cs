@@ -63,6 +63,56 @@ namespace RDR2Coop.Net
             if (last <= 0) return true;
             return now >= last && now - last >= AgainMs;
         }
+
+        // A quarter of the poster, at least $5, and never more than $100 for one chat bribe.
+        public static int BribeCents(int bountyDollars)
+        {
+            if (bountyDollars < 1) bountyDollars = 5;
+            int cents = bountyDollars * 25;
+            if (cents < 500) cents = 500;
+            if (cents > 10000) cents = 10000;
+            return cents;
+        }
+    }
+
+    // The story law regions, as the game names them. An unknown hash is no place.
+    public static class LawRegions
+    {
+        public static string Name(uint hash)
+        {
+            switch (hash)
+            {
+                case 0xA7A3F0C3: case 0x123582FE: return "Valentine";
+                case 0x68CAFD50: return "Annesburg";
+                case 0xF0B90756: return "Armadillo";
+                case 0x60D4886D: case 0x66553576: return "Blackwater";
+                case 0x89222928: case 0xB1181671: return "Rhodes";
+                case 0x5CF7C268: return "Saint Denis";
+                case 0x4FD5331A: return "the Saint Denis countryside";
+                case 0xDD932620: return "Strawberry";
+                case 0x0EFAF8DC: return "Tumbleweed";
+                case 0x619B528E: return "Van Horn";
+                case 0xAD14DA65: return "the Heartlands";
+                case 0x5FDD9717: return "Scarlett Meadows";
+                case 0xB20573FA: case 0x9862FF7C: return "the Great Plains";
+                case 0xBB936031: return "the Grizzlies";
+                case 0xD939B758: case 0x084B17DF: return "Tall Trees";
+                case 0x46386A9A: return "Roanoke Ridge";
+                case 0x3DF1559A: return "Big Valley";
+                case 0x80966B1C: return "Bayou Nwa";
+                case 0x1D6AED8E: return "Bluegill Marsh";
+                case 0x81A78306: return "Cumberland Forest";
+                case 0x200DFF42: return "Guarma";
+                case 0x2B6BBA52: return "Sisika";
+                case 0x5C069DF3: return "Emerald Ranch";
+                case 0xC64808D3: return "Lagras";
+                case 0x3D0C2EB6: case 0x61C450F3: return "Thieves Landing";
+                case 0x7A976E02: return "Wapiti";
+                case 0x0AF25192: return "Fort Wallace";
+                case 0x2B3E1822: return "Butcher Creek";
+                default: return null;
+            }
+        }
     }
 
     // NoticeKind.Law text: "<crime hex> <x> <y> <z>" (where it happened), from the

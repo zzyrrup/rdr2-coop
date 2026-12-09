@@ -108,6 +108,16 @@ namespace RDR2Coop.Mod
                 return true;
             }
             if (text == "ask") { CoopScript.Say("Co-op: the law is asking around where your partner is."); return true; }
+            if (text == "mask") { CoopScript.Say("Co-op: your partner covered their face."); return true; }
+            if (text == "face") { CoopScript.Say("Co-op: your partner's face is showing."); return true; }
+            if (text == "bribe") { CoopScript.Say("Co-op: your partner paid off the law."); return true; }
+            if (text != null && text.StartsWith("bounty "))
+            {
+                var bits = text.Split(' ');
+                if (bits.Length > 1 && int.TryParse(bits[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int dollars) && dollars > 0)
+                    CoopScript.Say("Co-op: their bounty is " + Money.Dollars(dollars * 100) + ".");
+                return true;
+            }
             if (text == "surrender") { CoopScript.Say("Co-op: your partner surrendered."); return true; }
             if (text == "pay") { CoopScript.Say("Co-op: your partner paid off their bounty."); return true; }
             if (text == null || (!text.StartsWith("field ") && !text.StartsWith("mark "))) return false;
@@ -226,7 +236,32 @@ namespace RDR2Coop.Mod
             }
             if (w == "heat")
             {
-                CoopScript.Say(string.IsNullOrEmpty(_heat) ? "Co-op: no heat on you." : "Co-op: last heat was " + _heat + ".");
+                string where = string.IsNullOrEmpty(_place) ? "" : " in " + _place;
+                CoopScript.Say(string.IsNullOrEmpty(_heat) ? "Co-op: no heat on you." : "Co-op: last heat was " + _heat + where + ".");
+                return true;
+            }
+            if (w == "mask")
+            {
+                Masked = !Masked;
+                link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, Masked ? "mask" : "face");
+                CoopScript.Say(Masked ? "Co-op: your face is covered." : "Co-op: your face is showing.");
+                return true;
+            }
+            if (w == "bribe")
+            {
+                if (MissionProbe.StoryMission) { CoopScript.Say("Co-op: a story mission keeps its own law."); return true; }
+                int bounty = 0;
+                try { bounty = LAW.GET_BOUNTY(PLAYER.PLAYER_ID()); } catch (Exception) { }
+                int price = LawDispatch.BribeCents(bounty);
+                if (!Money.Take(price)) { CoopScript.Say("Co-op: a bribe costs " + Money.Dollars(price) + "."); return true; }
+                try
+                {
+                    LAW.CLEAR_WANTED_SCORE(PLAYER.PLAYER_ID());
+                    LAW.CLEAR_BOUNTY(PLAYER.PLAYER_ID());
+                }
+                catch (Exception) { }
+                link.SendNotice(Protocol.Broadcast, NoticeKind.Atmosphere, "bribe");
+                CoopScript.Say("Co-op: you paid " + Money.Dollars(price) + " and the heat is off.");
                 return true;
             }
             if (w == "surrender" || w == "pay")
@@ -246,10 +281,17 @@ namespace RDR2Coop.Mod
 
         public static string Heat => _heat;
         static string _heat;
+        static string _place;
+        public static bool Masked { get; private set; }
 
         public static void RememberHeat(string name)
         {
             if (!string.IsNullOrEmpty(name)) _heat = name;
+        }
+
+        public static void RememberPlace(string place)
+        {
+            if (!string.IsNullOrEmpty(place)) _place = place;
         }
 
         public static void Bleed(ServerLink link, int seconds, long now)

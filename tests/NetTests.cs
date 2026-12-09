@@ -4631,6 +4631,8 @@ static class NetTests
         Check(LawDispatch.Response(LawRules.Murder) == LawRules.Joaat("LAW_CUSTOM_COMBAT") && LawDispatch.Response(LawRules.MurderLaw) == LawDispatch.Combat && LawDispatch.Response(LawRules.AssaultLaw) == LawDispatch.Combat && LawDispatch.Response(0) == 0, "a killing asks the game for its combat riders");
         Check(LawDispatch.Due(100000, 0, false) && !LawDispatch.Due(100000, 80000, false) && LawDispatch.Due(100000, 100000 - LawDispatch.AgainMs, false) && !LawDispatch.Due(100000, 0, true), "riders go out once, then after the gap, and not while a posse is already out");
         Check(LawDispatch.Near < LawDispatch.Ideal && LawDispatch.Ideal < LawDispatch.Far, "riders spawn out of arm's reach and inside a short ride");
+        Check(LawDispatch.BribeCents(0) == 500 && LawDispatch.BribeCents(40) == 1000 && LawDispatch.BribeCents(10000) == 10000, "a bribe is a quarter of the poster, at least five dollars, and at most a hundred");
+        Check(LawRegions.Name(0xA7A3F0C3) == "Valentine" && LawRegions.Name(0x5CF7C268) == "Saint Denis" && LawRegions.Name(1) == null, "a law region is a place");
         Check(LawRules.Name(LawRules.Murder) != null && LawRules.Name(Joaat("CRIME_ASSAULT")) == null, "only the passed-on crimes have names");
     }
 
